@@ -451,3 +451,25 @@ node _tools/wire-images.mjs        # 批量把图片槽位写进 HTML
 node _tools/retint-art.mjs         # 换主题后刷新合成视觉底色
 sh   _tools/probe-video.sh <视频ID> # 探测 Pexels 视频 CDN 的真实文件名
 ```
+
+## 11. 发布与回滚手册（A7）
+
+### 发布前
+1. `node _tools/bump.mjs` —— 一键升级全站 CSS/JS 缓存版本号（改版必做，防浏览器缓存）。
+2. `node --check assets/js/main.js`（及其它改动文件）—— 语法自检。
+3. `node server/index.js` 起本地服务过一遍：首屏、方案轮播、FAQ、弹窗提交、后台。
+
+### 发布（任选）
+- `git push` 后由 Vercel / Cloudflare Pages 自动部署；
+- 或 Docker：`docker build -t summonmecha .` 然后 `docker run -p 8788:8788 -v ./server/data:/app/server/data summonmecha`。
+
+### 一键回滚
+```
+git log --oneline           # 找到要回到的提交
+git revert HEAD             # 撤销最近一次提交（安全，保留历史）
+git reset --hard <提交号>    # 整站回到某快照（危险：未提交改动会丢）
+```
+线索数据在 `server/data/`（已 gitignore，git 回滚不影响数据），另有每日自动备份在 `server/data/backup/`。
+
+### 提交规范
+每完成一个功能批次提交一次，message 用「任务号: 一句话」，例如 `F2-F3: 卡片角标与报价按钮`。

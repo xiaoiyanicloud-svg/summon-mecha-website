@@ -567,7 +567,7 @@
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
 
-  $('[data-open-contact]').forEach(function (b) {
+  $$('[data-open-contact]').forEach(function (b) {
     b.addEventListener('click', function () { window.__smSource = 'cta'; openModal('client'); });
   });
   $$('[data-open-partner]').forEach(function (b) {
