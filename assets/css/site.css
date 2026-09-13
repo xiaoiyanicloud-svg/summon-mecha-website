@@ -1633,12 +1633,3 @@ a:focus-visible,button:focus-visible{ outline:2px solid var(--blue); outline-off
 
 /* ══ F8: 非首屏渲染优化 ══ */
 .sec--sol,.sec--net,.sec--partners,.sec--faq,.band,.footer{ content-visibility:auto; contain-intrinsic-size:auto 760px; }
-
-/* ══ 站点公告条（A4）：低噪声细条 ══ */
-.site-notice{
-  position:sticky; top:0; z-index:120;
-  background:rgba(47,128,255,.08); color:var(--blue-ink);
-  font-size:14.5px; text-align:center;
-  padding:9px 16px; border-bottom:1px solid rgba(47,128,255,.18);
-  backdrop-filter:blur(8px);
-}

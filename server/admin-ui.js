@@ -17,14 +17,6 @@ a{color:#1B5FD9}
 input,textarea,select{font:inherit;border:1px solid #d8dee8;border-radius:8px;padding:8px 10px;background:#fff;width:100%}
 textarea{resize:vertical}
 .wrap{max-width:1080px;margin:0 auto;padding:24px 20px}
-@media (max-width:720px){
-  .wrap{padding:16px 12px}
-  .pcard,.faq__item{padding:16px}
-  #tabs{flex-wrap:wrap}
-  input,select,textarea{font-size:16px}
-  table{font-size:12px}
-  .btn{padding:8px 14px}
-}
 `;
 
 function page(inner, script) {
@@ -102,10 +94,7 @@ function renderDash(){
   var el=document.getElementById('tab-dash');
   el.innerHTML='<p style="color:#667085">加载中…</p>';
   api('/api/admin/summary').then(function(s){
-    var trend=s.daily.map(function(x){var max=1;return x;});var mx=Math.max.apply(null,s.daily.map(function(x){return x.n;}))||1;
-    var bars=s.daily.map(function(x){return '<div style="flex:1;text-align:center"><div style="height:'+(8+Math.round(x.n/mx*52))+'px;background:#2F80FF;opacity:'+(x.n?0.9:0.25)+';border-radius:4px 4px 0 0"></div><div style="font-size:11px;color:#667085">'+x.d+'</div><div style="font-size:12px">'+x.n+'</div></div>';}).join('');
-    el.innerHTML='<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px"><div style="color:#667085;font-size:13px;margin-bottom:10px">近 7 天新增线索</div><div style="display:flex;gap:10px;align-items:flex-end">'+bars+'</div></div>'
-      +'<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px">'
+    el.innerHTML='<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px">'
       +card('今日新增',s.today,'#2F80FF')+card('待跟进',s.pending,'#d9822b')+card('累计线索',s.total)
       +card('垃圾拦截',s.spam,'#d64545')+'</div>'
       +'<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px">'
@@ -117,35 +106,30 @@ function renderDash(){
 }
 
 /* ── 线索管理 ── */
-var leadFilter='all',leadQ='',leadRange='all';
+var leadFilter='all',leadQ='';
 var STATUS={new:'新','contacted':'已联系',won:'已成交',closed:'已关闭'};
 function renderLeads(){
   var el=document.getElementById('tab-leads');
   el.innerHTML='<div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap">'
     +'<input id="lq" placeholder="搜索姓名/邮箱/公司/需求…" style="flex:2;min-width:200px" value="'+esc(leadQ)+'"/>'
-    +'<select id="lr" style="flex:0 0 120px">'
-    +['all:全部时间','today:今天','7d:近7天'].map(function(o){var p=o.split(':');return '<option value="'+p[0]+'"'+(leadRange===p[0]?' selected':'')+'>'+p[1]+'</option>';}).join('')
-    +'</select>'
     +'<select id="lf" style="flex:0 0 140px">'
     +['all:全部','pending:待跟进','client:企业客户','partner:生态合作','spam:垃圾'].map(function(o){var p=o.split(':');return '<option value="'+p[0]+'"'+(leadFilter===p[0]?' selected':'')+'>'+p[1]+'</option>';}).join('')
     +'</select><button class="btn" id="lgo">查询</button><a class="btn btn--ghost" style="text-decoration:none" href="/api/admin/leads/export">导出 CSV</a></div><div id="ltable">加载中…</div>';
   document.getElementById('lgo').onclick=loadLeads;
   document.getElementById('lf').onchange=function(){leadFilter=this.value;loadLeads();};
-  document.getElementById('lr').onchange=function(){leadRange=this.value;loadLeads();};
   document.getElementById('lq').addEventListener('keydown',function(e){if(e.key==='Enter'){leadQ=this.value;loadLeads();}});
   loadLeads();
 }
 function loadLeads(){
   var el=document.getElementById('ltable');
-  api('/api/admin/leads?filter='+leadFilter+'&range='+leadRange+'&q='+encodeURIComponent(leadQ)).then(function(r){
+  api('/api/admin/leads?filter='+leadFilter+'&q='+encodeURIComponent(leadQ)).then(function(r){
     if(!r.leads.length){el.innerHTML='<p style="color:#667085;padding:20px 0">没有符合条件的线索。</p>';return;}
-    window.solLeadCache=r.leads;
     el.innerHTML='<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e3e8f0;border-radius:12px;font-size:13px">'
       +'<tr style="text-align:left;color:#667085;background:#f8fafc">'
       +['时间','姓名','邮箱','公司','需求','类型','语言','状态','操作'].map(function(h){return '<th style="padding:10px;border-bottom:1px solid #e3e8f0;white-space:nowrap">'+h+'</th>';}).join('')+'</tr>'
       +r.leads.map(function(l){
         var spamBadge=l.spam?' <span style="color:#d64545;font-size:11px">垃圾</span>':'';
-        return '<tr id="row-'+l.id+'">'
+        return '<tr>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc((l.receivedAt||'').slice(0,16).replace('T',' '))+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc(l.name)+spamBadge+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6">'+esc(l.email)+'</td>'
@@ -161,19 +145,6 @@ function loadLeads(){
       +'</table></div>';
   }).catch(function(e){el.innerHTML='<p style="color:#d64545">'+esc(e.message)+'</p>';});
 }
-window.__exp=function(id){
-  var row=document.getElementById('det-'+id);
-  if(row){row.remove();return;}
-  var lead=solLeadCache.filter(function(l){return l.id===id;})[0];if(!lead)return;
-  var tr=document.createElement('tr');tr.id='det-'+id;
-  tr.innerHTML='<td colspan="9" style="padding:14px;background:#f8fafc;border-bottom:1px solid #eef1f6">'
-    +'<div style="margin-bottom:8px"><b>完整需求：</b>'+esc(lead.message||'—')+'</div>'
-    +'<div style="margin-bottom:8px"><b>来源：</b>'+esc(lead.source||'—')+' ｜ <b>引荐页：</b>'+esc(lead.referrer||'—')+(lead.dupCount?' ｜ <b>重复提交：</b>'+lead.dupCount+' 次':'')+'</div>'
-    +'<div><b>跟进备注：</b><br><textarea id="note-'+id+'" rows="2" style="width:100%;margin-top:6px">'+esc(lead.note||'')+'</textarea>'
-    +'<button class="btn" style="margin-top:6px" onclick="window.__note(''+id+'')">保存备注</button></div></td>';
-  row1=document.getElementById('row-'+id);if(row1)row1.after(tr);
-};
-window.__note=function(id){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,note:document.getElementById('note-'+id).value})}).then(function(){toast('备注已保存');}).catch(function(e){toast(e.message);});};
 window.__st=function(id,status){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,status:status})}).then(function(){toast('状态已更新');}).catch(function(e){toast(e.message);});};
 window.__del=function(id){if(!confirm('确认删除这条线索？不可恢复。'))return;api('/api/admin/leads/delete',{method:'POST',body:JSON.stringify({id:id})}).then(function(){toast('已删除');loadLeads();}).catch(function(e){toast(e.message);});};
 
@@ -205,9 +176,7 @@ function drawSol(el,isCustom){
       +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
       +'<span style="flex:3;min-width:240px">标签 中/英/日'+f('tag','zh','如 商业零售 · Retail')+f('tag','en','Retail')+f('tag','ja','小売')+'</span>'
       +'<span style="flex:1;min-width:150px">图片路径<input data-sol="'+i+'" data-f="img" value="'+esc(c.img||'')+'" placeholder="assets/img/xx.jpg"/></span>'
-      +'<span style="flex:1;min-width:130px">服务模式<select data-sol="'+i+'" data-f="type">'
-  +['rent:可租','sale:可售','custom:可定制'].map(function(o){var p=o.split(':');return '<option value="'+p[0]+'"'+((c.type||'rent')===p[0]?' selected':'')+'>'+p[1]+'</option>';}).join('')+'</select></span>'
-  +'<span style="flex:1;min-width:130px">内置视觉<select data-sol="'+i+'" data-f="art">'
+      +'<span style="flex:1;min-width:130px">内置视觉<select data-sol="'+i+'" data-f="art">'
       +ARTS.map(function(a){return '<option value="'+a+'"'+(c.art===a?' selected':'')+'>'+a+'</option>';}).join('')+'</select></span>'
       +'<span style="display:flex;gap:6px;margin-top:14px">'
       +'<button class="btn btn--ghost" onclick="window.__solmv('+i+',-1)" title="上移">↑</button>'
@@ -273,22 +242,9 @@ function renderRules(){
 function renderSettings(){
   var el=document.getElementById('tab-settings');
   api('/api/admin/settings').then(function(r){
-    el.innerHTML='<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px">'+'<div style="font-weight:600;margin-bottom:10px">站点公告条（官网顶部，即时生效）</div>'
-    +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
-    +'<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="annOn" style="width:auto"/> 启用</label>'
-    +'<input id="annText" placeholder="公告文案，如：新上方企业客户专享 9 折活动" style="flex:1;min-width:260px"/>'
-    +'<button class="btn" id="annSave">保存公告</button><span id="annErr" style="color:#d64545"></span></div></div>'
-    +'<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px">'+'<div style="font-weight:600;margin-bottom:10px">联系方式（官网页脚实时显示）</div>'+'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">'+'<input id="cemail" placeholder="邮箱，如 hello@summonmecha.com" style="flex:1;min-width:220px"/>'+'<input id="cphone" placeholder="电话，如 +86 21 1234 5678" style="flex:1;min-width:220px"/><input id="cicp" placeholder="ICP备案号，如 京ICP备2026000000号-1" style="flex:1;min-width:220px"/><input id="cps" placeholder="公安备案号，如 京公网安备11010000000000号" style="flex:1;min-width:220px"/>'+'<button class="btn" id="csave">保存联系方式</button></div>'+'<span id="cerr" style="color:#d64545"></span></div>'+'<p style="color:#667085;margin-bottom:10px">通用扩展位：保存任意 JSON 对象（如公告、开关）。前端可经 GET /api/settings 读取。其中 contact.email / contact.phone 即上方表单写入的联系方式。</p>'
+    el.innerHTML='<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px">'+'<div style="font-weight:600;margin-bottom:10px">联系方式（官网页脚实时显示）</div>'+'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">'+'<input id="cemail" placeholder="邮箱，如 hello@summonmecha.com" style="flex:1;min-width:220px"/>'+'<input id="cphone" placeholder="电话，如 +86 21 1234 5678" style="flex:1;min-width:220px"/><input id="cicp" placeholder="ICP备案号，如 京ICP备2026000000号-1" style="flex:1;min-width:220px"/><input id="cps" placeholder="公安备案号，如 京公网安备11010000000000号" style="flex:1;min-width:220px"/>'+'<button class="btn" id="csave">保存联系方式</button></div>'+'<span id="cerr" style="color:#d64545"></span></div>'+'<p style="color:#667085;margin-bottom:10px">通用扩展位：保存任意 JSON 对象（如公告、开关）。前端可经 GET /api/settings 读取。其中 contact.email / contact.phone 即上方表单写入的联系方式。</p>'
       +'<textarea id="sjson" rows="12" style="font-family:Consolas,monospace;font-size:12px">'+esc(JSON.stringify(r.settings||{},null,2))+'</textarea>'
       +'<div style="margin-top:10px"><button class="btn" id="ssave">保存</button> <span id="serr" style="color:#d64545"></span></div>';
-    var ann=(r.settings&&r.settings.announcement)||{};
-    document.getElementById('annOn').checked=!!ann.enabled;
-    document.getElementById('annText').value=ann.text||'';
-    document.getElementById('annSave').onclick=function(){
-      var errE=document.getElementById('annErr');errE.textContent='';
-      api('/api/admin/settings',{method:'PUT',body:JSON.stringify({settings:Object.assign({},r.settings,{announcement:{enabled:document.getElementById('annOn').checked,text:document.getElementById('annText').value}})})})
-        .then(function(){toast('公告已更新');}).catch(function(e){errE.textContent=e.message;});
-    };
     var ce=document.getElementById('cemail');
     if(ce){
       document.getElementById('cemail').value=(r.settings&&r.settings.contact&&r.settings.contact.email)||'';
