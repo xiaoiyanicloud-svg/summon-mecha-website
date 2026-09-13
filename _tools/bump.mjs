@@ -6,7 +6,7 @@ import fs from 'node:fs';
 const v = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 12);
 let h = fs.readFileSync('index.html', 'utf8');
 let n = 0;
-h = h.replace(/([.](?:css|js))[?]v=[a-zA-Z0-9]+/g, function (m, ext) {
+h = h.replace(/([.](?:css|js))[?]v=[a-zA-Z0-9]*/g, function (m, ext) {
   n++;
   return ext + '?v=' + v;
 });
