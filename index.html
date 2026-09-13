@@ -50,14 +50,13 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffffff'/%3E%3Cpath d='M16 5.5 25.5 11v10L16 26.5 6.5 21V11z' fill='none' stroke='%230B0D11' stroke-width='1.6'/%3E%3Cpath d='M16 11.5 20.5 14v4L16 20.5 11.5 18v-4z' fill='%232F80FF'/%3E%3C/svg%3E" />
 <link rel="icon" type="image/png" sizes="any" href="assets/img/logo-mark.png" />
 <link rel="apple-touch-icon" href="assets/img/logo-mark.png" />
-<link rel="stylesheet" href="assets/css/base.css?v=202609132019" />
-<link rel="stylesheet" href="assets/css/site.css?v=202609132019" />
-<link rel="stylesheet" href="assets/css/responsive.css?v=202609132019" />
+<link rel="stylesheet" href="assets/css/base.css?v=20260914final" />
+<link rel="stylesheet" href="assets/css/site.css?v=20260914final" />
+<link rel="stylesheet" href="assets/css/responsive.css?v=20260914final" />
 <noscript><style>.reveal,.anim{opacity:1!important;transform:none!important}</style></noscript>
 
 <!-- 结构化数据 -->
-<script type="application/ld+json">
-{
+<script type="application/ld+json">{
   "@context": "https://schema.org",
   "@graph": [
     {
@@ -71,47 +70,153 @@
       "description": "全球商用机器人场景服务品牌运营商。通过 AI 智能匹配、全球机器人生态合作伙伴与本地化服务网络，帮助企业快速实现机器人商业落地。A global commercial robotics deployment platform connecting businesses with intelligent robots and local service networks.",
       "email": "hello@summonmecha.com",
       "slogan": "One Call. Robots Everywhere.",
-      "knowsLanguage": ["zh-CN", "en", "ja"],
+      "knowsLanguage": [
+        "zh-CN",
+        "en",
+        "ja"
+      ],
       "areaServed": [
-        { "@type": "AdministrativeArea", "name": "China" },
-        { "@type": "AdministrativeArea", "name": "United States" },
-        { "@type": "AdministrativeArea", "name": "Japan" },
-        { "@type": "AdministrativeArea", "name": "Singapore" },
-        { "@type": "AdministrativeArea", "name": "United Arab Emirates" },
-        { "@type": "AdministrativeArea", "name": "Saudi Arabia" }
+        {
+          "@type": "AdministrativeArea",
+          "name": "China"
+        },
+        {
+          "@type": "AdministrativeArea",
+          "name": "United States"
+        },
+        {
+          "@type": "AdministrativeArea",
+          "name": "Japan"
+        },
+        {
+          "@type": "AdministrativeArea",
+          "name": "Singapore"
+        },
+        {
+          "@type": "AdministrativeArea",
+          "name": "United Arab Emirates"
+        },
+        {
+          "@type": "AdministrativeArea",
+          "name": "Saudi Arabia"
+        }
       ],
       "contactPoint": {
         "@type": "ContactPoint",
         "contactType": "sales",
         "email": "hello@summonmecha.com",
-        "availableLanguage": ["zh-CN", "en", "ja"]
-      }
+        "availableLanguage": [
+          "zh-CN",
+          "en",
+          "ja"
+        ]
+      },
+      "makesOffer": [
+        {
+          "@type": "Offer",
+          "itemOffered": {
+            "@type": "Service",
+            "name": "机器人短期租赁（按活动/按天）"
+          }
+        },
+        {
+          "@type": "Offer",
+          "itemOffered": {
+            "@type": "Service",
+            "name": "机器人长期租售与驻场服务"
+          }
+        },
+        {
+          "@type": "Offer",
+          "itemOffered": {
+            "@type": "Service",
+            "name": "品牌定制机器人解决方案"
+          }
+        }
+      ]
     },
     {
       "@type": "WebSite",
       "@id": "https://www.summonmecha.com/#website",
       "url": "https://www.summonmecha.com/",
       "name": "SUMMON MECHA 召唤机甲",
-      "publisher": { "@id": "https://www.summonmecha.com/#organization" },
-      "inLanguage": ["zh-CN", "en", "ja"]
+      "publisher": {
+        "@id": "https://www.summonmecha.com/#organization"
+      },
+      "inLanguage": [
+        "zh-CN",
+        "en",
+        "ja"
+      ]
     },
     {
       "@type": "Service",
       "@id": "https://www.summonmecha.com/#service",
       "name": "Global Robot Deployment Service",
       "serviceType": "Commercial robotics deployment and on-site operations",
-      "provider": { "@id": "https://www.summonmecha.com/#organization" },
-      "areaServed": ["China", "United States", "Japan", "Singapore", "United Arab Emirates", "Saudi Arabia"],
+      "provider": {
+        "@id": "https://www.summonmecha.com/#organization"
+      },
+      "areaServed": [
+        "China",
+        "United States",
+        "Japan",
+        "Singapore",
+        "United Arab Emirates",
+        "Saudi Arabia"
+      ],
       "hasOfferCatalog": {
         "@type": "OfferCatalog",
         "name": "Robotics Solutions For Every Industry",
         "itemListElement": [
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Retail Robot Experience",       "description": "Enhance customer engagement with intelligent robots." } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Hotel Concierge Robotics",      "description": "Intelligent service from check-in guidance to in-room delivery." } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Exhibition Robot Guide",        "description": "Turn your booth into the centre of attention for visitors and press." } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Tourism Interactive Performance","description": "Immersive cultural experiences powered by visitor-facing robots." } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Education & Research Platform", "description": "Programmable robotics platforms for campuses and laboratories." } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Enterprise Brand Showcase",     "description": "Communicate your brand's technology vision through robotics." } }
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Service",
+              "name": "Retail Robot Experience",
+              "description": "Enhance customer engagement with intelligent robots."
+            }
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Service",
+              "name": "Hotel Concierge Robotics",
+              "description": "Intelligent service from check-in guidance to in-room delivery."
+            }
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Service",
+              "name": "Exhibition Robot Guide",
+              "description": "Turn your booth into the centre of attention for visitors and press."
+            }
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Service",
+              "name": "Tourism Interactive Performance",
+              "description": "Immersive cultural experiences powered by visitor-facing robots."
+            }
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Service",
+              "name": "Education & Research Platform",
+              "description": "Programmable robotics platforms for campuses and laboratories."
+            }
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Service",
+              "name": "Enterprise Brand Showcase",
+              "description": "Communicate your brand's technology vision through robotics."
+            }
+          }
         ]
       }
     },
@@ -120,63 +225,142 @@
       "@id": "https://www.summonmecha.com/#solutions-list",
       "name": "机器人场景解决方案",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "定制机器人", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 2, "name": "商场机器人互动体验", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 3, "name": "酒店智能接待服务", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 4, "name": "展会机器人导览", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 5, "name": "文旅互动演艺", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 6, "name": "教育与科研平台", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 7, "name": "企业品牌科技展示", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 8, "name": "人形机器人", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 9, "name": "服务机器人", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 10, "name": "AI 互动机器人", "url": "https://www.summonmecha.com/#solutions" },
-        { "@type": "ListItem", "position": 11, "name": "工业机器人", "url": "https://www.summonmecha.com/#solutions" }
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "定制机器人",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "商场机器人互动体验",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "酒店智能接待服务",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "展会机器人导览",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 5,
+          "name": "文旅互动演艺",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 6,
+          "name": "教育与科研平台",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 7,
+          "name": "企业品牌科技展示",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 8,
+          "name": "人形机器人",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 9,
+          "name": "服务机器人",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 10,
+          "name": "AI 互动机器人",
+          "url": "https://www.summonmecha.com/#solutions"
+        },
+        {
+          "@type": "ListItem",
+          "position": 11,
+          "name": "工业机器人",
+          "url": "https://www.summonmecha.com/#solutions"
+        }
       ]
     },
     {
       "@type": "FAQPage",
       "@id": "https://www.summonmecha.com/#faq",
       "mainEntity": [
-      {
-        "@type": "Question",
-        "name": "你们覆盖哪些地区？",
-        "acceptedAnswer": { "@type": "Answer", "text": "服务覆盖 6 国 51+ 城：中国大陆、美国、日本、新加坡、阿联酋、沙特，由本地团队完成交付与运维。" }
-      },
-      {
-        "@type": "Question",
-        "name": "你们自己制造机器人吗？",
-        "acceptedAnswer": { "@type": "Answer", "text": "不是。我们是场景服务运营商，整合全球生态伙伴的机器人，按场景整包交付。" }
-      },
-      {
-        "@type": "Question",
-        "name": "提供哪些类型的机器人？",
-        "acceptedAnswer": { "@type": "Answer", "text": "人形、服务、AI 互动、工业机器人，以及品牌定制机器人，按场景需求配置。" }
-      },
-      {
-        "@type": "Question",
-        "name": "多久能落地？",
-        "acceptedAnswer": { "@type": "Answer", "text": "提交需求后顾问 1 个工作日内联系；常规场景两周内部署，按活动/按周期/长期驻场均可。" }
-      },
-      {
-        "@type": "Question",
-        "name": "怎么开始合作？",
-        "acceptedAnswer": { "@type": "Answer", "text": "在 AI 召唤中心描述场景即时获得方案框架，或通过联系我们表单提交需求。" }
-      },
-      {
-        "@type": "Question",
-        "name": "费用如何计算？",
-        "acceptedAnswer": { "@type": "Answer", "text": "按机器人数量 × 服务周期报价，含部署、操作员与远程运维，无隐藏费用。" }
-      },
         {
-        "@type": "Question",
-        "name": "可以短期租赁吗？按天收费吗？",
-        "acceptedAnswer": { "@type": "Answer", "text": "可以。活动类场景一天起租，费用含机器人、操作员与现场运维，租期越长单价越低。" }
-      },
+          "@type": "Question",
+          "name": "你们覆盖哪些地区？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "服务覆盖 6 国 51+ 城：中国大陆、美国、日本、新加坡、阿联酋、沙特，由本地团队完成交付与运维。"
+          }
+        },
         {
-        "@type": "Question",
-        "name": "美国和日本有本地团队吗？",
-        "acceptedAnswer": { "@type": "Answer", "text": "有。中国、美国、日本等 6 国均有本地交付与运维团队，跨国项目由总部统一调度。" }
-      }
+          "@type": "Question",
+          "name": "你们自己制造机器人吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "不是。我们是场景服务运营商，整合全球生态伙伴的机器人，按场景整包交付。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "提供哪些类型的机器人？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "人形、服务、AI 互动、工业机器人，以及品牌定制机器人，按场景需求配置。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "多久能落地？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "提交需求后顾问 1 个工作日内联系；常规场景两周内部署，按活动/按周期/长期驻场均可。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "怎么开始合作？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "在 AI 召唤中心描述场景即时获得方案框架，或通过联系我们表单提交需求。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "费用如何计算？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "按机器人数量 × 服务周期报价，含部署、操作员与远程运维，无隐藏费用。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "可以短期租赁吗？按天收费吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "可以。活动类场景一天起租，费用含机器人、操作员与现场运维，租期越长单价越低。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "美国和日本有本地团队吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "有。中国、美国、日本等 6 国均有本地交付与运维团队，跨国项目由总部统一调度。"
+          }
+        }
       ]
     },
     {
@@ -184,14 +368,21 @@
       "@id": "https://www.summonmecha.com/#webpage",
       "url": "https://www.summonmecha.com/",
       "name": "召唤机甲 SUMMON MECHA — 全球机器人场景服务平台",
-      "isPartOf": { "@id": "https://www.summonmecha.com/#website" },
-      "about": { "@id": "https://www.summonmecha.com/#organization" },
+      "isPartOf": {
+        "@id": "https://www.summonmecha.com/#website"
+      },
+      "about": {
+        "@id": "https://www.summonmecha.com/#organization"
+      },
       "dateModified": "2026-09-14",
-      "inLanguage": ["zh-CN", "en", "ja"]
+      "inLanguage": [
+        "zh-CN",
+        "en",
+        "ja"
+      ]
     }
   ]
-}
-</script>
+}</script>
 </head>
 <body>
   <div class="site-notice" id="siteNotice" hidden></div>
@@ -738,9 +929,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/js/i18n.js?v=202609132019"></script>
-<script src="assets/js/map.js?v=202609132019"></script>
-<script src="assets/js/main.js?v=202609132019"></script>
-<script src="assets/js/carousel.js?v=202609132019"></script>
+<script src="assets/js/i18n.js?v=20260914final"></script>
+<script src="assets/js/map.js?v=20260914final"></script>
+<script src="assets/js/main.js?v=20260914final"></script>
+<script src="assets/js/carousel.js?v=20260914final"></script>
 </body>
 </html>
