@@ -567,8 +567,8 @@
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
 
-  $$('[data-open-contact]').forEach(function (b) {
-    b.addEventListener('click', function () { openModal('client'); });
+  $('[data-open-contact]').forEach(function (b) {
+    b.addEventListener('click', function () { window.__smSource = 'cta'; openModal('client'); });
   });
   $$('[data-open-partner]').forEach(function (b) {
     b.addEventListener('click', function () { openModal('partner'); });
@@ -652,6 +652,8 @@
       company: ($('input[name="company"]', contactForm).value || '').trim(),
       message: ($('textarea[name="message"]', contactForm).value || '').trim(),
       kind: mode,
+      source: window.__smSource || 'contact',
+      referrer: (document.referrer || '').slice(0, 200),
       lang: window.I18N ? window.I18N.lang : 'zh',
       website: ($('input[name="website"]', contactForm) || {}).value || '',
       elapsedMs: Date.now() - pageLoadedAt
@@ -835,6 +837,7 @@
   if (track) track.addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('.card__quote') : null;
     if (!btn) return;
+    window.__smSource = 'card:' + (btn.getAttribute('data-name') || '');
     openModal('client');
     var f = $('textarea[name="message"]', contactForm);
     if (f) f.value = (window.I18N ? t('contact.quotePrefill') : '我想了解「{n}」的租赁报价。').replace('{n}', btn.getAttribute('data-name') || '');

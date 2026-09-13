@@ -221,7 +221,16 @@ const server = http.createServer(function (req, res) {
 
   /* API（限频对公网部署建议再套一层网关/CDN 限流） */
   if (pathname === '/api/health' && req.method === 'GET') {
-    return send(res, 200, { ok: true, uptime: Math.round(process.uptime()), ts: new Date().toISOString() });
+    let leads = 0;
+    try { leads = store.readLeads().length; } catch (e) { /* noop */ }
+    return send(res, 200, {
+      ok: true,
+      version: '2.0.0',
+      uptime: Math.round(process.uptime()),
+      leads: leads,
+      memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
+      ts: new Date().toISOString(),
+    });
   }
 
   /* 公开只读：扩展配置（管理后台维护，前端/合作方可消费） */
@@ -292,6 +301,22 @@ const server = http.createServer(function (req, res) {
   }
   serveStatic(req, res, pathname);
 });
+
+/* B5: 数据备份 —— 启动时 + 每 24h，把 leads.jsonl 复制为带日期快照 */
+const storeMod = require('./store');
+function backupLeads() {
+  try {
+    const src = require('path').join(storeMod.DATA_DIR, 'leads.jsonl');
+    if (fs.existsSync(src)) {
+      const dir = require('path').join(storeMod.DATA_DIR, 'backup');
+      fs.mkdirSync(dir, { recursive: true });
+      const dst = require('path').join(dir, 'leads-' + new Date().toISOString().slice(0, 10) + '.jsonl');
+      if (!fs.existsSync(dst)) fs.copyFileSync(src, dst);
+    }
+  } catch (e) { console.error('[backup]', e.message); }
+}
+backupLeads();
+setInterval(backupLeads, 24 * 3600 * 1000);
 
 server.listen(PORT, function () {
   console.log('SUMMON MECHA server → http://localhost:' + PORT);

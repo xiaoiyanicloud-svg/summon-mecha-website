@@ -1630,3 +1630,6 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 }
 .skip-link:focus{ top:12px; }
 a:focus-visible,button:focus-visible{ outline:2px solid var(--blue); outline-offset:3px; border-radius:4px; }
+
+/* ══ F8: 非首屏渲染优化 ══ */
+.sec--sol,.sec--net,.sec--partners,.sec--faq,.band,.footer{ content-visibility:auto; contain-intrinsic-size:auto 760px; }

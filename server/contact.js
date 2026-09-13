@@ -61,11 +61,29 @@ module.exports = async function handleContact(body, req) {
   const elapsed = parseInt(body.elapsedMs, 10) || 0;
   const spam = !!hp || (elapsed > 0 && elapsed < 2500);
 
+  /* B2 去重：同邮箱 24h 内重复提交 → 合并到原记录（计数+1，需求追加），不新增行 */
+  const leads = store.readLeads();
+  const dupIdx = leads.findIndex(function (l) {
+    return !l.spam && l.email.toLowerCase() === email.toLowerCase() &&
+      (Date.now() - new Date(l.receivedAt).getTime()) < 86400000;
+  });
+  if (dupIdx >= 0) {
+    const d = leads[dupIdx];
+    const merged = store.updateLead(d.id, {
+      dupCount: (d.dupCount || 0) + 1,
+      lastAt: new Date().toISOString(),
+      message: (message && d.message !== message) ? (d.message + ' | ' + message).slice(0, 2000) : d.message,
+    });
+    return { status: 202, body: { ok: true, id: d.id, merged: true } };
+  }
+
   const lead = {
     id: 'LD-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex'),
     receivedAt: new Date().toISOString(),
     name, email, company, message, kind, lang,
     status: 'new',
+    source: clean(body.source, 120) || 'contact',
+    referrer: clean(body.referrer, 200),
     spam,
     ipHash: hashIp(req.socket.remoteAddress || 'unknown'),
     ua: clean(req.headers['user-agent'], 200),

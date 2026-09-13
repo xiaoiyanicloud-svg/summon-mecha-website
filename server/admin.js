@@ -10,6 +10,7 @@ const auth = require('./auth');
 const store = require('./store');
 const content = require('./content');
 const ui = require('./admin-ui');
+const DATA_DIR_LOG = require('./store').DATA_DIR;
 
 const LOGIN_RATE_MAX = parseInt(process.env.ADMIN_LOGIN_RATE_MAX || '8', 10);
 const loginBuckets = new Map();
@@ -90,7 +91,13 @@ module.exports = async function handleAdmin(req, res, pathname) {
         req.on('error', reject);
       });
     } catch (e) { return send(res, 400, { error: 'bad request' }); }
-    if (!auth.checkPassword(String(body.password || ''))) {
+    const okPw = auth.checkPassword(String(body.password || ''));
+    try {
+      require('fs').mkdirSync(DATA_DIR_LOG, { recursive: true });
+      require('fs').appendFileSync(require('path').join(DATA_DIR_LOG, 'admin-log.jsonl'),
+        JSON.stringify({ at: new Date().toISOString(), ip: ip, ok: okPw }) + String.fromCharCode(10));
+    } catch (e) { /* noop */ }
+    if (!okPw) {
       return send(res, 403, { error: '口令不对' });
     }
     const token = auth.mintToken();
@@ -156,7 +163,13 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const patch = {};
     if (['new', 'contacted', 'won', 'closed'].indexOf(body.status) >= 0) patch.status = body.status;
     if (typeof body.note === 'string') patch.note = body.note.slice(0, 1000);
-    const hit = store.updateLead(body.id, patch);
+    let hit = store.readLeads().find(function (l) { return l.id === body.id; });
+    if (!hit) return send(res, 404, { error: 'not found' });
+    const patch2 = Object.assign({}, patch);
+    if (patch.status && patch.status !== hit.status) {
+      patch2.history = (hit.history || []).concat([{ at: new Date().toISOString(), from: hit.status || 'new', to: patch.status }]);
+    }
+    hit = store.updateLead(body.id, patch2);
     return hit ? send(res, 200, { ok: true, lead: hit }) : send(res, 404, { error: 'not found' });
   }
 
