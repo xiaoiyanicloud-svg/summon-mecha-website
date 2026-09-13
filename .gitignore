@@ -1,0 +1,8 @@
+# 截图工具产物
+.shots/
+_shot.html
+_dbg.html
+
+# server runtime data
+server/data/
+.env

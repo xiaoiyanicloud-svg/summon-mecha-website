@@ -1,0 +1,6 @@
+# Vercel / 静态托管排除：辅助目录不随部署上线
+_tools/
+_scaffold-backup/
+.shots/
+server/data/
+*.mp4.bak

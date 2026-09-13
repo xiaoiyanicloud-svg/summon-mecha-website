@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" width="320" height="80" role="img" aria-label="SUMMON MECHA 召唤机甲">
+  <rect width="320" height="80" fill="#ffffff"/>
+  <g transform="translate(20 18)">
+    <path d="M22 2 42 13.5v23L22 48 2 36.5v-23z" fill="none" stroke="#0B0D11" stroke-width="2"/>
+    <path d="M22 13 33 19.3v12.4L22 38 11 31.7V19.3z" fill="#2F80FF"/>
+    <circle cx="22" cy="25.5" r="3.4" fill="#ffffff"/>
+  </g>
+  <text x="82" y="38" fill="#0B0D11" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif"
+        font-size="19" font-weight="600" letter-spacing="3.4">SUMMON MECHA</text>
+  <text x="83" y="56" fill="#5A6472" font-family="'PingFang SC','Microsoft YaHei',sans-serif"
+        font-size="10.5" letter-spacing="7">召唤机甲</text>
+</svg>

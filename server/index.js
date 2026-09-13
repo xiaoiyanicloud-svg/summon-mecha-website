@@ -1,0 +1,302 @@
+/* ═══════════════════════════════════════════════════════════
+   SUMMON MECHA — server/index.js
+   零依赖 Node ≥18 静态托管 + API 服务
+   启动：node server/index.js   （或见根目录 Dockerfile）
+   ═══════════════════════════════════════════════════════════ */
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+
+const handleContact = require('./contact');
+const handleRecommend = require('./recommend');
+const handleAdmin = require('./admin');
+const store = require('./store');
+
+const PORT = parseInt(process.env.PORT || '8788', 10);
+const ROOT = path.resolve(__dirname, '..');
+
+/* 部署辅助目录一律不许经 HTTP 读出 */
+const BLOCKED = ['/server/', '/_tools/', '/_scaffold-backup/', '/.shots/', '/.git/'];
+const BLOCKED_FILES = ['/team.md', '/dockerfile', '/.env', '/.dockerignore', '/.vercelignore'];
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+};
+
+/* ── 安全响应头。CSP 里 style-src 'unsafe-inline' 是必需的：
+      页面的图片槽位把 background-image 写在 style 属性上。 ── */
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data:; media-src 'self'; connect-src 'self'; " +
+    "font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+};
+
+/* 管理后台与接口绝不允许进入任何搜索引擎索引 */
+const NOINDEX = { 'X-Robots-Tag': 'noindex, nofollow, noarchive' };
+
+function send(res, status, body, headers) {
+  const h = Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, headers || {});
+  res.writeHead(status, h);
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+/* 读取 JSON body，超限直接断 */
+function readJson(req, limit) {
+  return new Promise(function (resolve, reject) {
+    let size = 0;
+    const chunks = [];
+    req.on('data', function (c) {
+      size += c.length;
+      if (size > limit) { reject(new Error('PAYLOAD_TOO_LARGE')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', function () {
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch (e) { reject(new Error('BAD_JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+/* 内存限频：每 key 在 windowMs 内最多 max 次（重启即清零，够用） */
+const buckets = new Map();
+function rateLimit(key, max, windowMs) {
+  const now = Date.now();
+  const arr = (buckets.get(key) || []).filter(function (t) { return now - t < windowMs; });
+  if (arr.length >= max) { buckets.set(key, arr); return false; }
+  arr.push(now);
+  buckets.set(key, arr);
+  if (buckets.size > 10000) buckets.clear();   // 防止 Map 无限膨胀
+  return true;
+}
+
+function clientIp(req) {
+  const xf = req.headers['x-forwarded-for'];
+  if (typeof xf === 'string' && xf.length) return xf.split(',')[0].trim();
+  return req.socket.remoteAddress || 'unknown';
+}
+
+/* ── 静态文件（gzip + ETag 协商缓存）── */
+const GZIP_TYPES = /^text\/|application\/json|application\/xml|image\/svg/;
+
+function serveStatic(req, res, pathname) {
+  let p;
+  try { p = decodeURIComponent(pathname); } catch (e) { return send(res, 400, { error: 'bad path' }); }
+  if (p.endsWith('/')) p += 'index.html';
+
+  /* 浏览器默认会来要 favicon；没有就给 logo，避免 404 噪声 */
+  if (p === '/favicon.ico') p = '/assets/img/logo-mark.png';
+
+  const lower = p.toLowerCase();
+  if (BLOCKED.some(function (b) { return lower.startsWith(b); }) ||
+      BLOCKED_FILES.some(function (f) { return lower === f; }) ||
+      lower.includes('/..') || path.basename(p).startsWith('.')) {
+    return send(res, 404, { error: 'not found' });
+  }
+
+  const file = path.join(ROOT, p);
+  if (!file.startsWith(ROOT)) return send(res, 404, { error: 'not found' });
+
+  fs.stat(file, function (err, st) {
+    if (err || !st.isFile()) {
+      /* 浏览器导航类请求给 HTML 404 页，接口/资源类给 JSON */
+      if ((req.headers.accept || '').indexOf('text/html') >= 0) {
+        return send(res, 404, HTML_404, { 'Content-Type': 'text/html; charset=utf-8' });
+      }
+      return send(res, 404, { error: 'not found' });
+    }
+    const ext = path.extname(file).toLowerCase();
+    const isAsset = p.startsWith('/assets/');
+
+    /* HTML 页面：按访客来源注入语言提示（国内→中文，日本→日文，其余→英文）。
+       判定依据：CDN 国家头（Cloudflare / Vercel 等会带）优先，
+       没有则按 Accept-Language 降级近似。用户手动切过语言则前端以其为准。 */
+    if (ext === '.html' || ext === '') {
+      const country = (req.headers['cf-ipcountry']
+        || req.headers['x-vercel-ip-country']
+        || req.headers['x-country-code'] || '').toUpperCase();
+      const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
+      let geoLang;
+      if (['CN', 'HK', 'TW', 'MO', 'SG'].indexOf(country) >= 0) geoLang = 'zh';
+      else if (country === 'JP') geoLang = 'ja';
+      else if (country) geoLang = 'en';
+      else if (acceptLang.indexOf('zh') === 0) geoLang = 'zh';
+      else if (acceptLang.indexOf('ja') === 0) geoLang = 'ja';
+      else geoLang = 'en';
+
+      return fs.readFile(file, 'utf8', function (err, content) {
+        if (err) return send(res, 404, { error: 'not found' });
+        /* ETag 必须带上语言变体，否则不同国家的访客会互相命中对方的 304 缓存 */
+        const etagH = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + '"';
+        if (req.headers['if-none-match'] === etagH) {
+          return send(res, 304, '', { ETag: etagH, 'Cache-Control': 'no-cache' });
+        }
+        const injected = content.replace(/<html([^>]*)>/i,
+          '<html$1 data-geo="' + geoLang + '">');
+        const buf = Buffer.from(injected, 'utf8');
+        const headers = Object.assign({
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': Buffer.byteLength(injected),
+          ETag: etagH,
+          'Cache-Control': 'no-cache',
+          'Vary': 'CF-IPCountry, Accept-Language',
+        }, SECURITY_HEADERS);
+        if ((req.headers['accept-encoding'] || '').includes('gzip')) {
+          headers['Content-Encoding'] = 'gzip';
+          delete headers['Content-Length'];
+          res.writeHead(200, headers);
+          zlib.gzip(buf, function (e2, gz) { if (e2 || gz.length >= buf.length) return res.end(buf); res.end(gz); });
+        } else {
+          res.writeHead(200, headers);
+          res.end(buf);
+        }
+      });
+    }
+
+    /* HTML 引用带 ?v= 版本号，内容变更即换 URL —— 可以放心给超长 immutable 缓存，
+       这是 LCP/回访速度最直接的杠杆 */
+    const etag = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '"';
+    if (req.headers['if-none-match'] === etag) {
+      return send(res, 304, '', { ETag: etag, 'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache' });
+    }
+    const type = MIME[ext] || 'application/octet-stream';
+    const headers = Object.assign({
+      'Content-Type': type,
+      ETag: etag,
+      'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'Accept-Ranges': 'bytes',
+    }, SECURITY_HEADERS);
+    if (GZIP_TYPES.test(type) && (req.headers['accept-encoding'] || '').includes('gzip') && st.size > 1024) {
+      headers['Content-Encoding'] = 'gzip';
+      headers['Vary'] = 'Accept-Encoding';
+      delete headers['Content-Length'];
+      res.writeHead(200, headers);
+      fs.createReadStream(file).pipe(zlib.createGzip({ level: 6 })).pipe(res);
+    } else {
+      headers['Content-Length'] = st.size;
+      res.writeHead(200, headers);
+      fs.createReadStream(file).pipe(res);
+    }
+  });
+}
+
+/* HTML 404 兜底页 */
+const HTML_404 = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
+  + '<meta name="robots" content="noindex">'
+  + '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
+  + '<title>404 · SUMMON MECHA</title><style>'
+  + 'body{font-family:system-ui,sans-serif;background:#f5f7fa;color:#1c1f26;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}'
+  + '.c{text-align:center}h1{font-size:64px;margin:0;color:#2F80FF}p{color:#667085;margin:12px 0 24px}'
+  + 'a{display:inline-block;padding:10px 24px;background:#2F80FF;color:#fff;border-radius:8px;text-decoration:none}'
+  + '</style></head><body><div class="c"><h1>404</h1><p>页面不存在或已移动</p>'
+  + '<a href="/">返回首页</a></div></body></html>';
+
+/* ── 路由 ── */
+const server = http.createServer(function (req, res) {
+  let pathname;
+  try { pathname = new URL(req.url, 'http://x').pathname; }
+  catch (e) { return send(res, 400, { error: 'bad url' }); }
+
+  /* API（限频对公网部署建议再套一层网关/CDN 限流） */
+  if (pathname === '/api/health' && req.method === 'GET') {
+    return send(res, 200, { ok: true, uptime: Math.round(process.uptime()), ts: new Date().toISOString() });
+  }
+
+  /* 公开只读：扩展配置（管理后台维护，前端/合作方可消费） */
+  if (pathname === '/api/settings' && req.method === 'GET') {
+    return send(res, 200, { settings: store.readJson('settings.json', {}) });
+  }
+
+  /* 公开只读：场景方案卡（后台「场景方案」编辑，前台轮播动态渲染） */
+  if (pathname === '/api/content/solutions' && req.method === 'GET') {
+    return send(res, 200, { solutions: require('./content').getSolutions() });
+  }
+
+  /* 管理后台（登录 + 会话内 API + 页面） */
+  if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin/login'
+      || pathname.startsWith('/api/admin/')) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    return handleAdmin(req, res, pathname);
+  }
+
+  /* 公开 API 允许跨域：file:// 本地打开的官网也能把线索提交到本服务
+     （仅限这两个只写端点；预检 OPTIONS 直接放行） */
+  if (pathname === '/api/contact' || pathname === '/api/recommend') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Max-Age', '86400');
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  }
+
+  if (pathname === '/api/contact' && req.method === 'POST') {
+    if (!rateLimit('c:' + clientIp(req),
+        parseInt(process.env.CONTACT_RATE_MAX || '5', 10), 3600000)) {
+      return send(res, 429, { error: 'too many requests' });
+    }
+    return readJson(req, 16 * 1024)
+      .then(function (body) { return handleContact(body, req); })
+      .then(function (r) { send(res, r.status, r.body); })
+      .catch(function (e) {
+        if (e.message === 'BAD_JSON' || e.message === 'PAYLOAD_TOO_LARGE') return send(res, 400, { error: 'bad request' });
+        console.error('[contact]', e);
+        send(res, 500, { error: 'internal error' });
+      });
+  }
+
+  if (pathname === '/api/recommend' && req.method === 'POST') {
+    if (!rateLimit('r:' + clientIp(req),
+        parseInt(process.env.RECOMMEND_RATE_MAX || '30', 10), 60000)) {
+      return send(res, 429, { error: 'too many requests' });
+    }
+    return readJson(req, 4 * 1024)
+      .then(function (body) { return handleRecommend(body); })
+      .then(function (r) { send(res, 200, r); })
+      .catch(function (e) {
+        if (e.message === 'BAD_JSON' || e.message === 'PAYLOAD_TOO_LARGE') return send(res, 400, { error: 'bad request' });
+        console.error('[recommend]', e);
+        send(res, 500, { error: 'internal error' });
+      });
+  }
+
+  if (pathname.startsWith('/api/')) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return send(res, 404, { error: 'not found' });
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD');
+    return send(res, 405, { error: 'method not allowed' });
+  }
+  serveStatic(req, res, pathname);
+});
+
+server.listen(PORT, function () {
+  console.log('SUMMON MECHA server → http://localhost:' + PORT);
+  console.log('管理后台         → http://localhost:' + PORT + '/admin');
+  if (!process.env.ADMIN_PASSWORD) {
+    console.warn('⚠ 未设置 ADMIN_PASSWORD，管理后台使用默认口令 "summon2026" —— 公网部署前务必在 .env 中修改！');
+  }
+});

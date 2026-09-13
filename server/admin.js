@@ -1,0 +1,231 @@
+/* ═══════════════════════════════════════════════════════════
+   SUMMON MECHA — server/admin.js
+   管理后台路由：登录 + 线索管理 + 规则/扩展配置
+   页面 UI 见 admin-ui.js（单文件 SPA，无外部依赖）
+   ═══════════════════════════════════════════════════════════ */
+'use strict';
+
+const crypto = require('crypto');
+const auth = require('./auth');
+const store = require('./store');
+const content = require('./content');
+const ui = require('./admin-ui');
+
+const LOGIN_RATE_MAX = parseInt(process.env.ADMIN_LOGIN_RATE_MAX || '8', 10);
+const loginBuckets = new Map();
+
+function send(res, status, body, headers) {
+  const h = Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, headers || {});
+  res.writeHead(status, h);
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+function html(res, page) {
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  });
+  res.end(page);
+}
+
+function limited(ip) {
+  const now = Date.now();
+  const arr = (loginBuckets.get(ip) || []).filter(function (t) { return now - t < 15 * 60 * 1000; });
+  loginBuckets.set(ip, arr);
+  if (loginBuckets.size > 5000) loginBuckets.clear();
+  if (arr.length >= LOGIN_RATE_MAX) return true;
+  arr.push(now);
+  return false;
+}
+
+/* 汇总数据 */
+function summary() {
+  const leads = store.readLeads();
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    total: leads.length,
+    today: leads.filter(function (l) { return (l.receivedAt || '').slice(0, 10) === today; }).length,
+    pending: leads.filter(function (l) { return l.status === 'new' && !l.spam; }).length,
+    spam: leads.filter(function (l) { return l.spam; }).length,
+    client: leads.filter(function (l) { return l.kind === 'client'; }).length,
+    partner: leads.filter(function (l) { return l.kind === 'partner'; }).length,
+    hasCustomRules: !!store.readJson('rules.json', null),
+  };
+}
+
+/* 规则保存校验：test/result 四字段必须齐 */
+function validateRules(rules) {
+  if (!Array.isArray(rules)) return '必须是一个数组';
+  for (let i = 0; i < rules.length; i++) {
+    const r = rules[i];
+    if (!r || typeof r.test !== 'string') return '第 ' + (i + 1) + ' 条缺少 test（正则字符串）';
+    try { new RegExp(r.test, 'i'); } catch (e) { return '第 ' + (i + 1) + ' 条 test 不是合法正则：' + e.message; }
+    if (!r.result) return '第 ' + (i + 1) + ' 条缺少 result';
+    for (const k of ['robot', 'scene', 'deploy', 'delivery']) {
+      const v = r.result[k];
+      const ok = v && typeof v === 'object'
+        ? ['zh', 'en', 'ja'].every(function (lg) { return typeof v[lg] === 'string' && v[lg].trim(); })
+        : false;
+      if (!ok) return '第 ' + (i + 1) + ' 条 result.' + k + ' 必须是 {zh,en,ja} 三语文本';
+    }
+  }
+  return null;
+}
+
+module.exports = async function handleAdmin(req, res, pathname) {
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+
+  /* ── 登录（无需会话）── */
+  if (pathname === '/api/admin/login' && req.method === 'POST') {
+    if (limited(ip)) return send(res, 429, { error: '尝试过多，请 15 分钟后再试' });
+    let body = {};
+    try {
+      body = await new Promise(function (resolve, reject) {
+        let size = 0; const chunks = [];
+        req.on('data', function (c) { size += c.length; if (size > 4096) { reject(new Error()); req.destroy(); return; } chunks.push(c); });
+        req.on('end', function () { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { resolve({}); } });
+        req.on('error', reject);
+      });
+    } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    if (!auth.checkPassword(String(body.password || ''))) {
+      return send(res, 403, { error: '口令不对' });
+    }
+    const token = auth.mintToken();
+    return send(res, 200, { ok: true }, {
+      'Set-Cookie': 'sm_admin=' + token + '; HttpOnly; Path=/; SameSite=Strict; Max-Age=' + (12 * 3600),
+    });
+  }
+
+  if (pathname === '/admin/login') return html(res, ui.loginPage());
+
+  /* ── 以下全部要会话 ── */
+  const token = auth.tokenOf(req);
+  const authed = auth.verifyToken(token);
+  if (!authed) {
+    if (pathname === '/admin' || pathname === '/admin/') {
+      res.writeHead(302, { Location: '/admin/login' });
+      return res.end();
+    }
+    return send(res, 401, { error: '未登录' });
+  }
+
+  if (pathname === '/admin' || pathname === '/admin/') return html(res, ui.adminPage());
+
+  if (pathname === '/api/admin/summary' && req.method === 'GET') {
+    return send(res, 200, Object.assign(summary(), { uptime: Math.round(process.uptime()) }));
+  }
+
+  if (pathname === '/api/admin/leads/export' && req.method === 'GET') {
+    /* CSV 导出（Excel 直接打开；前缀 BOM 防中文乱码） */
+    const leads = store.readLeads().reverse();
+    const head = ['id', 'receivedAt', 'name', 'email', 'company', 'message', 'kind', 'lang', 'status', 'spam'];
+    const rows = leads.map(function (l) {
+      return head.map(function (k) {
+        let v = l[k] == null ? '' : String(l[k]);
+        if (/[",\n]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
+        return v;
+      }).join(',');
+    });
+    const csv = '\uFEFF' + head.join(',') + '\n' + rows.join('\n');
+    return send(res, 200, csv, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="leads-' + new Date().toISOString().slice(0, 10) + '.csv"',
+    });
+  }
+
+  if (pathname === '/api/admin/leads' && req.method === 'GET') {
+    let leads = store.readLeads().reverse();       // 最新在前
+    const url = new URL(req.url, 'http://x');
+    const q = (url.searchParams.get('q') || '').toLowerCase();
+    const filter = url.searchParams.get('filter') || 'all';
+    if (filter === 'pending') leads = leads.filter(function (l) { return l.status === 'new' && !l.spam; });
+    if (filter === 'spam') leads = leads.filter(function (l) { return l.spam; });
+    if (filter === 'client' || filter === 'partner') leads = leads.filter(function (l) { return l.kind === filter; });
+    if (q) leads = leads.filter(function (l) {
+      return [l.name, l.email, l.company, l.message].some(function (v) { return (v || '').toLowerCase().indexOf(q) >= 0; });
+    });
+    return send(res, 200, { leads: leads.slice(0, 500) });
+  }
+
+  if (pathname === '/api/admin/leads/update' && req.method === 'POST') {
+    const body = await readBody(req, res); if (body === null) return;
+    if (!body.id) return send(res, 400, { error: 'id required' });
+    const patch = {};
+    if (['new', 'contacted', 'won', 'closed'].indexOf(body.status) >= 0) patch.status = body.status;
+    if (typeof body.note === 'string') patch.note = body.note.slice(0, 1000);
+    const hit = store.updateLead(body.id, patch);
+    return hit ? send(res, 200, { ok: true, lead: hit }) : send(res, 404, { error: 'not found' });
+  }
+
+  if (pathname === '/api/admin/leads/delete' && req.method === 'POST') {
+    const body = await readBody(req, res); if (body === null) return;
+    return store.deleteLead(body.id)
+      ? send(res, 200, { ok: true })
+      : send(res, 404, { error: 'not found' });
+  }
+
+  /* 场景方案卡（编辑/添加/排序/删除，保存即对前台生效） */
+  if (pathname === '/api/admin/solutions' && req.method === 'GET') {
+    return send(res, 200, { solutions: content.getSolutions(), isCustom: !!store.readJson('solutions.json', null) });
+  }
+  if (pathname === '/api/admin/solutions' && req.method === 'PUT') {
+    const body = await readBody(req, res); if (body === null) return;
+    const err = content.validateSolutions(body.solutions);
+    if (err) return send(res, 400, { error: err });
+    if (!body.solutions.length) { store.writeJson('solutions.json', null); return send(res, 200, { ok: true, cleared: true }); }
+    content.saveSolutions(body.solutions);
+    return send(res, 200, { ok: true, count: body.solutions.length });
+  }
+
+  /* 推荐规则（改后台即改前端 AI 匹配行为） */
+  if (pathname === '/api/admin/rules' && req.method === 'GET') {
+    return send(res, 200, { rules: store.readJson('rules.json', null) });
+  }
+  if (pathname === '/api/admin/rules' && req.method === 'PUT') {
+    const body = await readBody(req, res); if (body === null) return;
+    const err = validateRules(body.rules);
+    if (err) return send(res, 400, { error: err });
+    if (!body.rules.length) { store.writeJson('rules.json', null); return send(res, 200, { ok: true, cleared: true }); }
+    store.writeJson('rules.json', body.rules);
+    return send(res, 200, { ok: true, count: body.rules.length });
+  }
+
+  /* 扩展配置：通用 JSON，前端可经 GET /api/settings 消费（预留扩展位） */
+  if (pathname === '/api/admin/settings' && req.method === 'GET') {
+    return send(res, 200, { settings: store.readJson('settings.json', {}) });
+  }
+  if (pathname === '/api/admin/settings' && req.method === 'PUT') {
+    const body = await readBody(req, res); if (body === null) return;
+    if (typeof body.settings !== 'object' || body.settings === null || Array.isArray(body.settings)) {
+      return send(res, 400, { error: 'settings 必须是对象' });
+    }
+    store.writeJson('settings.json', body.settings);
+    return send(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/admin/logout' && req.method === 'POST') {
+    auth.revoke(token);
+    return send(res, 200, { ok: true }, { 'Set-Cookie': 'sm_admin=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0' });
+  }
+
+  return send(res, 404, { error: 'not found' });
+};
+
+function readBody(req, res) {
+  return new Promise(function (resolve) {
+    let size = 0; const chunks = [];
+    req.on('data', function (c) {
+      size += c.length;
+      if (size > 256 * 1024) { send(res, 413, { error: 'too large' }); resolve(null); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', function () {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch (e) { send(res, 400, { error: 'bad json' }); resolve(null); }
+    });
+    req.on('error', function () { resolve(null); });
+  });
+}

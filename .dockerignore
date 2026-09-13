@@ -1,0 +1,11 @@
+_tools/
+_scaffold-backup/
+.shots/
+server/data/
+.git/
+.env
+*.md
+!README.md
+Dockerfile
+.dockerignore
+.vercelignore

@@ -1,0 +1,431 @@
+/* ═══════════════════════════════════════════════════════════
+   SUMMON MECHA — base.css
+   设计令牌 / 重置 / 排版 / 按钮 / 动效基元
+   ═══════════════════════════════════════════════════════════ */
+
+/* ---------- 1. Design tokens ---------- */
+/*
+  主题：科技白（Technology White）
+  设计基准是「白底 + 细描边 + 大留白 + 品牌蓝点缀」的企业级科技感，
+  参照 Apple / Stripe / NVIDIA 白底版块，而不是电商白。
+
+  注意：--ink-* 是明度阶梯，000 最浅、900 最深。
+  整站的分区底色、卡片面、次要文字都走这套阶梯，不要再写死 hex。
+*/
+:root{
+  /* 品牌色 */
+  --black:      #080808;        /* 仅在需要纯黑文字/反白按钮时使用 */
+  --white:      #ffffff;
+  --blue:       #2F80FF;
+  --blue-ink:   #1B5FD9;        /* 浅底上的蓝：文字/图标用，对比度达标 */
+  --blue-soft:  rgba(47,128,255,.10);
+
+  /* 明度阶梯：000 最浅 → 900 最深 */
+  --ink-000:    #ffffff;
+  --ink-050:    #f7f9fc;
+  --ink-100:    #eef2f7;
+  --ink-150:    #e4e9f0;
+  --ink-200:    #d8dee7;
+  --ink-300:    #c2cad6;
+  --ink-400:    #9aa5b4;
+  --ink-500:    #737f8f;
+  --ink-600:    #566171;
+  --ink-700:    #3d4655;
+  --ink-800:    #232a35;
+  --ink-900:    #0f1319;
+
+  /* 语义 */
+  --bg:         #ffffff;
+  --bg-soft:    #f5f7fa;        /* 交替分区的浅灰底 */
+  --surface:    #ffffff;        /* 卡片面 */
+  --surface-2:  #f8fafc;
+
+  --fg:         #0b0d11;
+  --fg-2:       rgba(11,13,17,.68);
+  --fg-3:       rgba(11,13,17,.48);
+  --fg-4:       rgba(11,13,17,.34);
+
+  --hair:       rgba(11,13,17,.10);
+  --hair-2:     rgba(11,13,17,.18);
+
+  --panel:      rgba(11,13,17,.02);
+  --panel-2:    rgba(11,13,17,.04);
+
+  /* 压在图片上的遮罩：浅色主题用白遮罩 */
+  --scrim:      rgba(255,255,255,.86);
+  --scrim-2:    rgba(255,255,255,.96);
+
+  /* 字体 */
+  --sans-latin: "Inter","SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --sans-cn:    "PingFang SC","HarmonyOS Sans SC","Source Han Sans SC","Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --sans:       var(--sans-latin),var(--sans-cn);
+  --mono:       "SF Mono","JetBrains Mono","IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+
+  /* 版心 */
+  --wrap:       1440px;
+  --wrap-narrow:1140px;
+  --pad:        clamp(20px, 4.2vw, 76px);
+  --sec-y:      clamp(88px, 11vh, 180px);
+
+  /* 圆角 */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 30px;
+  --r-pill: 999px;
+
+  /* 缓动 */
+  --e-out:  cubic-bezier(.22,.61,.36,1);
+  --e-io:   cubic-bezier(.65,.05,.36,1);
+  --e-soft: cubic-bezier(.16,.84,.44,1);
+
+  /* 阴影 / 发光（浅色主题靠柔和投影分层，不靠描边） */
+  --sh-sm:  0 1px 2px rgba(16,24,40,.05), 0 6px 16px -8px rgba(16,24,40,.10);
+  --sh-card:0 1px 2px rgba(16,24,40,.04), 0 18px 44px -24px rgba(16,24,40,.22);
+  --sh-lift:0 2px 4px rgba(16,24,40,.05), 0 32px 64px -28px rgba(16,24,40,.28);
+  --glow-blue: 0 0 0 1px rgba(47,128,255,.35), 0 18px 60px -18px rgba(47,128,255,.45);
+}
+
+/* ---------- 2. Reset ---------- */
+*,*::before,*::after{ box-sizing:border-box; }
+html{ -webkit-text-size-adjust:100%; }
+body,h1,h2,h3,h4,p,figure,blockquote,ul,ol,dl,dd{ margin:0; }
+ul,ol{ padding:0; list-style:none; }
+button{ font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+input,textarea,select{ font:inherit; color:inherit; }
+a{ color:inherit; text-decoration:none; }
+img,svg,video{ display:block; max-width:100%; }
+table{ border-collapse:collapse; }
+
+html{ scroll-behavior:smooth; }
+@media (prefers-reduced-motion:reduce){ html{ scroll-behavior:auto; } }
+
+/* 防横向溢出兜底 */
+html{ overflow-x:clip; }
+
+body{
+  background:var(--bg);
+  color:var(--fg);
+  font-family:var(--sans);
+  font-size:16px;
+  line-height:1.62;
+  font-weight:400;
+  letter-spacing:.006em;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility;
+}
+
+body.is-locked{ overflow:hidden; }
+
+::selection{ background:var(--blue); color:#fff; }
+
+:focus-visible{
+  outline:2px solid var(--blue);
+  outline-offset:3px;
+  border-radius:4px;
+}
+
+/* 滚动条 */
+::-webkit-scrollbar{ width:10px; height:10px; }
+::-webkit-scrollbar-track{ background:var(--ink-050); }
+::-webkit-scrollbar-thumb{ background:var(--ink-300); border-radius:99px; border:3px solid var(--ink-050); }
+::-webkit-scrollbar-thumb:hover{ background:var(--ink-400); }
+
+/* ---------- 3. Layout ---------- */
+.wrap{
+  width:100%;
+  max-width:var(--wrap);
+  margin-inline:auto;
+  padding-inline:var(--pad);
+  position:relative;
+  z-index:2;
+}
+.wrap--narrow{ max-width:var(--wrap-narrow); }
+
+.sec{
+  position:relative;
+  padding-block:var(--sec-y);
+  isolation:isolate;
+}
+.sec + .sec{ border-top:1px solid var(--hair); }
+
+/* ---------- 4. Typography ---------- */
+.h2{
+  font-size:clamp(34px, 4.6vw, 72px);
+  line-height:1.05;
+  font-weight:600;
+  letter-spacing:-.028em;
+  color:var(--fg);
+  text-wrap:balance;
+}
+.lead{
+  font-size:clamp(17px, 1.65vw, 26px);
+  line-height:1.72;
+  color:var(--fg-2);
+  max-width:64ch;
+  font-weight:400;
+  letter-spacing:.01em;
+}
+
+.eyebrow{
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  font-family:var(--mono);
+  font-size:11px;
+  font-weight:500;
+  letter-spacing:.24em;
+  text-transform:uppercase;
+  color:var(--ink-700);
+  margin-bottom:22px;
+}
+.eyebrow__dot{
+  width:6px; height:6px;
+  border-radius:50%;
+  background:var(--blue);
+  box-shadow:0 0 0 4px rgba(47,128,255,.14);
+  animation:pulseDot 2.6s var(--e-io) infinite;
+  flex:none;
+}
+@keyframes pulseDot{
+  0%,100%{ box-shadow:0 0 0 3px rgba(47,80,255,.10); opacity:1; }
+  50%    { box-shadow:0 0 0 8px rgba(47,128,255,0); opacity:.72; }
+}
+
+.head{ margin-bottom:clamp(48px, 6vw, 86px); max-width:900px; }
+.head .h2 + .lead{ margin-top:26px; }
+.head--center{ margin-inline:auto; text-align:center; max-width:1080px; }
+.head--center .lead{ margin-inline:auto; }
+.head--split{
+  max-width:none;
+  display:grid;
+  grid-template-columns:minmax(0,1.05fr) minmax(0,.85fr);
+  gap:clamp(24px,5vw,80px);
+  align-items:end;
+}
+.head--split .lead{ padding-bottom:6px; }
+
+/* ---------- 5. Buttons ---------- */
+.btn{
+  --btn-bg:transparent;
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  padding:16px 30px;
+  border-radius:var(--r-pill);
+  font-size:14.5px;
+  font-weight:500;
+  letter-spacing:.02em;
+  white-space:nowrap;
+  cursor:pointer;
+  isolation:isolate;
+  overflow:hidden;
+  transition:transform .45s var(--e-out), background-color .35s var(--e-out),
+             border-color .35s var(--e-out), color .35s var(--e-out), box-shadow .45s var(--e-out);
+}
+.btn .ico{
+  width:15px; height:15px; flex:none;
+  fill:none; stroke:currentColor; stroke-width:1.6;
+  stroke-linecap:round; stroke-linejoin:round;
+  transition:transform .45s var(--e-out);
+}
+.btn:hover{ transform:translateY(-2px); }
+.btn:active{ transform:translateY(0); }
+.btn:hover .ico{ transform:translateX(4px); }
+
+.btn--solid{
+  background:var(--ink-900);
+  color:var(--white);
+  border:1px solid var(--ink-900);
+  box-shadow:var(--sh-sm);
+}
+.btn--solid:hover{
+  background:var(--blue);
+  border-color:var(--blue);
+  color:var(--white);
+  box-shadow:0 16px 40px -14px rgba(47,128,255,.7);
+}
+
+.btn--line{
+  background:rgba(255,255,255,.68);
+  color:var(--fg);
+  border:1px solid var(--hair-2);
+  backdrop-filter:blur(10px) saturate(140%);
+  -webkit-backdrop-filter:blur(10px) saturate(140%);
+}
+.btn--line:hover{
+  border-color:rgba(47,128,255,.6);
+  background:var(--blue-soft);
+  color:var(--blue-ink);
+  box-shadow:0 14px 36px -18px rgba(47,128,255,.5);
+}
+
+.btn--ghost{
+  background:transparent;
+  color:var(--fg-2);
+  border:1px solid transparent;
+}
+.btn--ghost:hover{ color:var(--fg); border-color:var(--hair-2); }
+
+.btn--sm{ padding:11px 20px; font-size:13px; }
+
+/* ---------- 6. Chip / Tag ---------- */
+.chip{
+  padding:9px 17px;
+  border-radius:var(--r-pill);
+  border:1px solid var(--hair-2);
+  /* 浅色玻璃底：压在图片亮部上依然可读 */
+  background:rgba(255,255,255,.74);
+  color:var(--fg-2);
+  font-size:12.5px;
+  letter-spacing:.02em;
+  white-space:nowrap;
+  backdrop-filter:blur(10px) saturate(140%);
+  -webkit-backdrop-filter:blur(10px) saturate(140%);
+  transition:all .38s var(--e-out);
+}
+.chip:hover{ color:var(--fg); border-color:var(--ink-400); background:rgba(255,255,255,.92); }
+.chip.is-active{
+  color:var(--white);
+  border-color:var(--blue);
+  background:var(--blue);
+  box-shadow:0 10px 26px -12px rgba(47,128,255,.85);
+}
+
+.tag{
+  display:inline-block;
+  font-family:var(--mono);
+  font-size:13px;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--blue-ink);
+  margin-bottom:14px;
+}
+.tagpill{
+  display:inline-flex;
+  align-items:center;
+  padding:10px 20px;
+  border:1px solid var(--hair-2);
+  border-radius:var(--r-pill);
+  font-size:13px;
+  color:var(--fg-2);
+  letter-spacing:.03em;
+  transition:all .4s var(--e-out);
+}
+.tagpill:hover{ border-color:rgba(47,128,255,.55); color:var(--fg); background:rgba(47,128,255,.07); }
+
+/* ---------- 7. Media & CSS 合成视觉（图片槽位） ---------- */
+/*
+  用法：<div class="media">
+          <div class="art art--xxx"></div>                      ← CSS 合成视觉（兜底）
+          <div class="media__photo"
+               style="background-image:url('assets/img/xxx.jpg')"></div>  ← 实拍图
+        </div>
+  图片路径必须直接写在 background-image 上。
+  不要用 var(--src) 间接传入：相对 url() 会以 CSS 文件所在目录为基准解析，
+  而不是以页面为基准，路径会错。
+  文件不存在时 background-image 静默失败，下方 .art 自动接管。
+*/
+.media{
+  position:relative;
+  overflow:hidden;
+  background:var(--ink-100);
+  isolation:isolate;
+}
+.media__photo{
+  position:absolute; inset:0; z-index:3;
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+  /* 浅色主题下图片保持通透，只做轻微统一；hover 时提亮回魂 */
+  filter:saturate(.78) contrast(1.02) brightness(1.02);
+  transition:transform 1.1s var(--e-out), filter .7s var(--e-out), opacity .6s var(--e-out);
+}
+.eco:hover .media__photo,
+.ind:hover .media__photo{ filter:saturate(1) contrast(1.02) brightness(1.06); }
+.media::after{               /* 边缘压亮 + 品牌色倾向（轻，可被具体板块覆盖） */
+  content:"";
+  position:absolute; inset:0; z-index:4;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.20) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,.10) 70%, rgba(255,255,255,.46) 100%),
+    radial-gradient(120% 80% at 50% 0%, rgba(47,128,255,.07), transparent 60%);
+  pointer-events:none;
+}
+.art{
+  position:absolute; inset:0; z-index:2;
+  transition:transform 1.2s var(--e-out), filter .6s var(--e-out);
+}
+
+/* ---------- 8. 滚动进入动画 ---------- */
+.reveal{
+  opacity:0;
+  transform:translateY(26px);
+  transition:opacity 1s var(--e-soft), transform 1.1s var(--e-soft);
+  transition-delay:var(--d, 0ms);
+  will-change:opacity, transform;
+}
+.reveal.in{ opacity:1; transform:none; }
+
+.anim{
+  opacity:0;
+  transform:translateY(22px);
+  animation:heroIn 1.15s var(--e-soft) forwards;
+  animation-delay:calc(var(--i,1) * 130ms + 220ms);
+}
+@keyframes heroIn{ to{ opacity:1; transform:none; } }
+
+/* ---------- 9. 颗粒 / 进度条 ---------- */
+.grain{
+  position:fixed; inset:0; z-index:9998;
+  pointer-events:none;
+  opacity:.026;
+  mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.progress{
+  position:fixed; top:0; left:0; z-index:9999;
+  height:2px; width:0;
+  background:linear-gradient(90deg, rgba(47,128,255,0), var(--blue) 45%, #8fc0ff);
+  box-shadow:0 0 14px rgba(47,128,255,.8);
+  transition:width .12s linear;
+}
+
+/* ---------- 10. 无障碍 ---------- */
+.skip{
+  position:fixed; top:-100px; left:20px; z-index:10000;
+  padding:12px 20px; background:var(--ink-900); color:var(--white);
+  border-radius:var(--r-pill); font-size:13px; font-weight:600;
+  transition:top .3s var(--e-out);
+}
+.skip:focus{ top:20px; }
+
+/* 视觉隐藏但保留在无障碍树里：给屏幕阅读器的标签/播报区用。
+   不能用 display:none 或 visibility:hidden —— 那会把元素移出无障碍树，
+   aria-live 播报和 <label> 关联都会失效。 */
+.sr-only{
+  position:absolute; width:1px; height:1px;
+  padding:0; margin:-1px; overflow:hidden;
+  clip:rect(0 0 0 0); clip-path:inset(50%);
+  white-space:nowrap; border:0;
+}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+  }
+  .reveal{ opacity:1 !important; transform:none !important; }
+  .anim{ opacity:1 !important; transform:none !important; }
+}
+
+/* ---------- 11. 语言模式微调 ---------- */
+html[data-lang="en"] .h2,
+html[data-lang="en"] .hero__title{ letter-spacing:-.035em; }
+html[data-lang="en"] .band__lead{ letter-spacing:-.03em; }
+html[data-lang="en"] body{ letter-spacing:.002em; }

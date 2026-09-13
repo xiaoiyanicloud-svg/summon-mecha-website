@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>filmstrip</title>
+<style>
+  body { margin:0; background:#111; color:#eee; font:13px/1.5 ui-monospace,Consolas,monospace; }
+  #head { padding:14px 18px; }
+  #grid { display:grid; grid-template-columns:repeat(4, 420px); gap:10px; padding:0 18px 20px; }
+  .cell { position:relative; }
+  .cell canvas { display:block; width:420px; height:236px; background:#000; }
+  .cell b { position:absolute; left:6px; top:6px; background:#000c; padding:1px 7px; border-radius:3px; font-weight:400; }
+  #err { color:#ff8080; padding:20px; }
+</style>
+<div id="head">载入中…</div>
+<div id="grid"></div>
+<div id="err"></div>
+<script>
+const SRC = encodeURI('file:///D:/召唤机甲-全球官网/assets/video/Introducing Figure 03.mp4');
+const Q = new URLSearchParams(location.search);
+const FROM = Number(Q.get('from') ?? 6), TO = Number(Q.get('to') ?? 20);
+const STEP = Number(Q.get('step') ?? 1), COLS = Number(Q.get('cols') ?? 4);
+const grid = document.getElementById('grid');
+const head = document.getElementById('head');
+
+const v = document.createElement('video');
+v.src = SRC; v.muted = true; v.playsInline = true; v.preload = 'auto';
+document.body.appendChild(v);
+v.style.display = 'none';
+
+function seek(t) {
+  return new Promise((res, rej) => {
+    const ok = () => { cleanup(); res(); };
+    const bad = () => { cleanup(); rej(new Error('seek 失败 @' + t)); };
+    function cleanup() { v.removeEventListener('seeked', ok); v.removeEventListener('error', bad); }
+    v.addEventListener('seeked', ok, { once: true });
+    v.addEventListener('error', bad, { once: true });
+    v.currentTime = t;
+  });
+}
+
+async function run() {
+  await new Promise((res, rej) => {
+    if (v.readyState >= 1) return res();
+    v.addEventListener('loadedmetadata', res, { once: true });
+    v.addEventListener('error', () => rej(new Error('视频无法解码/载入')), { once: true });
+  });
+  head.textContent = `Introducing Figure 03.mp4 — 时长 ${v.duration.toFixed(2)}s · ${v.videoWidth}×${v.videoHeight} · 抽取 ${FROM}~${TO}s 每 ${STEP}s 一帧`;
+  grid.style.gridTemplateColumns = `repeat(${COLS}, 420px)`;
+
+  for (let t = FROM; t <= TO + 1e-6; t += STEP) {
+    await seek(t);
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const c = document.createElement('canvas');
+    c.width = 840; c.height = 472;                       // 2x 便于看清
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    const b = document.createElement('b');
+    b.textContent = t + 's';
+    cell.append(c, b);
+    grid.appendChild(cell);
+  }
+  v.remove();
+  head.textContent += '  ✓完成';
+}
+run().catch((e) => {
+  document.getElementById('err').textContent = 'ERR: ' + e.message;
+  head.textContent = 'ERR';
+});
+</script>

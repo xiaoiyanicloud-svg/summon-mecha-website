@@ -1,0 +1,545 @@
+/* ═══════════════════════════════════════════════════════════
+   SUMMON MECHA — main.js
+   导航 / 滚动动效 / 场景切换 / AI 召唤演示 / 表单弹窗
+   ═══════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  var $  = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var t  = function (k) { return window.I18N ? window.I18N.t(k) : k; };
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ───────────── 1. 入场动画序次 ───────────── */
+  $$('.anim').forEach(function (el) {
+    el.style.setProperty('--i', el.getAttribute('data-anim') || 1);
+  });
+
+  /* ───────────── 2. 滚动进入 ───────────── */
+  var revealIO = null;
+  function initReveal() {
+    var items = $$('.reveal');
+    if (!items.length) return;
+
+    /* 同一父级内错开 70ms */
+    var groups = new Map();
+    items.forEach(function (el) {
+      var p = el.parentElement;
+      if (!groups.has(p)) groups.set(p, []);
+      groups.get(p).push(el);
+    });
+    groups.forEach(function (list) {
+      list.forEach(function (el, i) {
+        el.style.setProperty('--d', Math.min(i, 6) * 70 + 'ms');
+      });
+    });
+
+    if (!('IntersectionObserver' in window)) {
+      items.forEach(function (el) { el.classList.add('in'); });
+      $$('[data-count]').forEach(countUp);
+      return;
+    }
+
+    revealIO = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        en.target.classList.add('in');
+        $$('[data-count]', en.target).forEach(countUp);
+        revealIO.unobserve(en.target);
+      });
+    }, { threshold: 0.14, rootMargin: '0px 0px -8% 0px' });
+
+    items.forEach(function (el) { revealIO.observe(el); });
+  }
+
+  /* 数字滚动 */
+  function countUp(el) {
+    if (el.dataset.counted) return;
+    el.dataset.counted = '1';
+
+    var target = parseFloat(el.dataset.count) || 0;
+    var suffix = el.dataset.suffix || '';
+    var pad = parseInt(el.dataset.pad || '0', 10);
+    var dur = reduced ? 0 : 1700;
+    var t0 = null;
+
+    function paint(v) {
+      var s = pad ? String(v).padStart(pad, '0') : String(v);
+      el.textContent = s + suffix;
+    }
+    if (!dur) { paint(target); return; }
+
+    function step(ts) {
+      if (t0 === null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      paint(Math.round(target * e));
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* ───────────── 3. 导航 ───────────── */
+  var nav = $('#nav');
+  var burger = $('#burger');
+  var progress = $('#progress');
+  var lastY = -1;
+
+  function onScroll() {
+    var y = window.scrollY || document.documentElement.scrollTop;
+    if (y === lastY) return;
+    lastY = y;
+
+    nav.classList.toggle('is-stuck', y > 24);
+
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    progress.style.width = (max > 0 ? (y / max) * 100 : 0) + '%';
+
+    /* Hero 轻微视差 */
+    if (!reduced && y < window.innerHeight * 1.2) {
+      var art = $('#heroArt');
+      if (art) art.style.transform = 'translate3d(0,' + (y * 0.08).toFixed(1) + 'px,0) scale(1.04)';
+    }
+  }
+  window.addEventListener('scroll', function () {
+    window.requestAnimationFrame(onScroll);
+  }, { passive: true });
+
+  /* 汉堡菜单 */
+  function closeMenu() {
+    nav.classList.remove('is-menu');
+    burger.classList.remove('is-open');
+    burger.setAttribute('aria-expanded', 'false');
+  }
+  burger.addEventListener('click', function () {
+    var open = nav.classList.toggle('is-menu');
+    burger.classList.toggle('is-open', open);
+    burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  $$('#navMenu a').forEach(function (a) { a.addEventListener('click', closeMenu); });
+
+  /* 当前区块高亮 */
+  var navLinks = $$('#navMenu a');
+  var sections = navLinks.map(function (a) {
+    return document.querySelector(a.getAttribute('href'));
+  }).filter(Boolean);
+
+  if ('IntersectionObserver' in window && sections.length) {
+    var secIO = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        navLinks.forEach(function (a) {
+          a.classList.toggle('is-current', a.getAttribute('href') === '#' + en.target.id);
+        });
+      });
+    }, { rootMargin: '-46% 0px -50% 0px', threshold: 0 });
+    sections.forEach(function (s) { secIO.observe(s); });
+  }
+
+  /* ───────────── 4. Hero 场景轮播 ─────────────
+     4 个真实部署场景自动循环：交叉淡入 + 慢速推拉 + 换场光扫。
+     用户点场景按钮 = 接管控制权，自动播放停止。 */
+  var DWELL = 7000;                                   // 每个场景停留时长
+  var SCENE_ORDER = ['mall', 'hotel', 'expo', 'event'];
+  var SCENE_HUD = {
+    mall:  'MALL / NYC',
+    hotel: 'HOTEL / DUBAI',
+    expo:  'EXPO / BERLIN',
+    event: 'EVENT / SHANGHAI'
+  };
+
+  var hero = $('#hero');
+  var heroArt = $('#heroArt');
+  var hudScene = $('#hudScene');
+  var heroReel = $('#heroReel');
+  var heroSweep = $('#heroSweep');
+  var sceneProg = $('#sceneProg');
+  var sceneLayers = heroReel ? $$('.hero__scene', heroReel) : [];
+  var sceneChips = $$('#sceneList .chip');
+
+  var sceneIdx = 0;
+  var autoPlay = !reduced && sceneLayers.length > 1;
+  var dwellTimer = null;
+  var heroVisible = true;
+
+  if (hero) hero.style.setProperty('--dwell', DWELL + 'ms');
+
+  /* 重新触发一次性 CSS 动画：必须先摘掉类并强制重排 */
+  function restart(el, cls) {
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
+  function showScene(index, animate) {
+    if (!sceneLayers.length) return;
+    sceneIdx = (index + SCENE_ORDER.length) % SCENE_ORDER.length;
+    var key = SCENE_ORDER[sceneIdx];
+
+    hero.setAttribute('data-scene', key);
+    heroArt.className = 'art art--sc-' + key;
+    if (hudScene) hudScene.textContent = SCENE_HUD[key] || 'DEPLOYED';
+
+    sceneLayers.forEach(function (el) {
+      var on = el.getAttribute('data-scene') === key;
+      // 同一层被重复选中时也要重启动画，否则推拉会停住
+      if (on && el.classList.contains('is-on')) restart(el, 'is-on');
+      else el.classList.toggle('is-on', on);
+    });
+
+    sceneChips.forEach(function (c) {
+      c.classList.toggle('is-active', c.getAttribute('data-scene') === key);
+    });
+
+    if (animate) restart(heroSweep, 'is-run');
+    if (autoPlay) restart(sceneProg, 'is-run');
+  }
+
+  function startAuto() {
+    if (!autoPlay || !heroVisible || document.hidden) return;
+    clearInterval(dwellTimer);
+    dwellTimer = setInterval(function () { showScene(sceneIdx + 1, true); }, DWELL);
+    restart(sceneProg, 'is-run');
+  }
+
+  function stopAuto() {
+    clearInterval(dwellTimer);
+    dwellTimer = null;
+    if (sceneProg) sceneProg.classList.remove('is-run');
+  }
+
+  /* 用户点场景按钮 → 停止自动播放，交出控制权；
+     若 Hero 上盖着视频，同时让视频退场，否则切的是被视频遮住的图层 */
+  sceneChips.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      autoPlay = false;
+      stopAuto();
+      if (heroVideo) {
+        heroVideo.classList.add('is-off');
+        try { heroVideo.pause(); } catch (e) { /* noop */ }
+      }
+      if (hero) hero.classList.remove('is-video');   // 让 SVG 机器人回来
+      showScene(SCENE_ORDER.indexOf(btn.getAttribute('data-scene')), true);
+    });
+  });
+
+  /* 首屏滚出视口 / 切到别的标签页 → 暂停轮播 */
+  if ('IntersectionObserver' in window && hero) {
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        heroVisible = en.isIntersecting;
+        if (heroVisible) startAuto(); else stopAuto();
+      });
+    }, { threshold: 0.12 }).observe(hero);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopAuto(); else startAuto();
+  });
+
+  startAuto();
+
+  /* ───────────── 4b. Hero 背景视频 ─────────────
+     策略：静态大图先上屏（LCP），视频在页面加载完成后再起播；
+     仅在桌面端 + 未开启减弱动效 + 非省流模式下加载 */
+  var heroVideo = $('#heroVideo');
+
+  /* 素材是品牌宣传片，不是循环背景片：只用其中一段最有代表性的镜头循环。
+     改这两个数就能换镜头段（单位：秒）。 */
+  var VID_SEGMENT = { start: 0, end: 2 };
+
+  /* 视频只是「可选增强」：文件不存在 / 解码失败 / 自动播放被拒时，
+     直接从 DOM 里摘掉，Hero 交给场景轮播。绝不留下一个空的黑框。 */
+  function dropHeroVideo() {
+    if (heroVideo && heroVideo.parentNode) heroVideo.parentNode.removeChild(heroVideo);
+    heroVideo = null;
+    if (hero) hero.classList.remove('is-video');
+  }
+
+  function initHeroVideo() {
+    if (!heroVideo) return;
+
+    var v = heroVideo;
+    v.addEventListener('error', dropHeroVideo);
+    $$('source', v).forEach(function (s) {
+      s.addEventListener('error', dropHeroVideo);
+    });
+
+    if (reduced) return dropHeroVideo();
+    if (window.innerWidth <= 1024) return dropHeroVideo();
+    if (navigator.connection && navigator.connection.saveData) return dropHeroVideo();
+
+    var started = false;
+
+    // 分段循环：播到 end 就跳回 start
+    v.addEventListener('timeupdate', function () {
+      if (v.currentTime >= VID_SEGMENT.end) v.currentTime = VID_SEGMENT.start;
+    });
+    v.addEventListener('playing', function () {
+      v.classList.add('is-on');
+      if (hero) hero.classList.add('is-video');
+      // 视频盖在上面时，底下那套场景轮播不该继续空转（进度条会误导）
+      stopAuto();
+      if (sceneProg) sceneProg.classList.add('is-hidden');
+    }, { once: true });
+    v.addEventListener('loadedmetadata', function () {
+      if (v.duration && v.duration > VID_SEGMENT.start) v.currentTime = VID_SEGMENT.start;
+    }, { once: true });
+
+    function start() {
+      if (started || !heroVideo) return;
+      started = true;
+      try { heroVideo.currentTime = VID_SEGMENT.start; } catch (e) { /* 元数据还没到 */ }
+      var p = heroVideo.play();
+      if (p && p.catch) p.catch(function () { /* 自动播放被拒 → 场景轮播继续，无影响 */ });
+    }
+
+    // 加载完成后延迟起播，避免和首屏渲染抢带宽
+    var kick = function () { setTimeout(start, 500); };
+    if (document.readyState === 'complete') kick();
+    else window.addEventListener('load', kick, { once: true });
+
+    // 滚出视口就暂停，省电省流量
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!heroVideo) return;
+          if (en.isIntersecting) { if (started) heroVideo.play().catch(function () {}); }
+          else { heroVideo.pause(); }
+        });
+      }, { threshold: 0.05 }).observe($('#hero'));
+    }
+  }
+
+  /* ───────────── 5. AI 召唤中心 ───────────── */
+  var form = $('#summonForm');
+  var input = $('#summonInput');
+  var btn = $('#summonBtn');
+  var result = $('#summonResult');
+  var badge = $('#resultBadge');
+  var refEl = $('#resultId');
+  var stateEl = $('#consoleState');
+  var chains = $$('#resultChain .chain');
+  var busy = false;
+
+  /* 关键词 → 结果集 */
+  function pickSet(text) {
+    var s = (text || '').toLowerCase();
+    var S = window.I18N ? window.I18N.sets : null;
+    if (!S) return null;
+    if (/商场|购物|开业|零售|mall|shopping|retail|store/.test(s)) return S.mall;
+    if (/酒店|客房|接待|hotel|hospitality|concierge/.test(s)) return S.hotel;
+    if (/展会|展台|展览|导览|expo|exhibition|booth|guide/.test(s)) return S.expo;
+    return S.default;
+  }
+
+  function runSummon(text) {
+    if (busy) return;
+    busy = true;
+
+    var set = pickSet(text) || (window.I18N.sets.default);
+    var pick = window.I18N.pick;
+
+    /* 复位 */
+    result.classList.remove('is-done');
+    chains.forEach(function (c) { c.classList.remove('is-on'); });
+    form.classList.add('is-busy');
+    btn.disabled = true;
+    stateEl.textContent = t('summon.matching');
+    stateEl.classList.add('is-busy');
+    badge.querySelector('span').textContent = t('summon.matching');
+    refEl.textContent = 'REF —';
+
+    var step = reduced ? 60 : 480;
+
+    chains.forEach(function (c, i) {
+      setTimeout(function () { c.classList.add('is-on'); }, step * (i + 1));
+    });
+
+    setTimeout(function () {
+      $$('.rcell__v', result).forEach(function (el) {
+        var k = el.getAttribute('data-slot');
+        if (set[k]) el.textContent = pick(set[k]);
+      });
+
+      var ref = 'REF SM-' + String(Math.floor(Math.random() * 9000) + 1000);
+      refEl.textContent = ref;
+      result.classList.add('is-done');
+      badge.querySelector('span').textContent = t('summon.done');
+
+      stateEl.textContent = 'READY';
+      stateEl.classList.remove('is-busy');
+      form.classList.remove('is-busy');
+      btn.disabled = false;
+      busy = false;
+    }, step * (chains.length + 1.6));
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    runSummon(input.value);
+  });
+
+  /* 示例：填入 + 直接生成 */
+  var EX_MAP = { mall: 'summon.s1', hotel: 'summon.s2', expo: 'summon.s3' };
+  $$('.ex').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var key = EX_MAP[b.getAttribute('data-example')];
+      if (key) input.value = t(key);
+      runSummon(input.value);
+    });
+  });
+
+  /* Ctrl / ⌘ + Enter 提交 */
+  input.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+  });
+
+  /* 语言切换后复位结果文案 */
+  document.addEventListener('langchange', function () {
+    var placeholder = input.getAttribute('placeholder');
+    if (input.value && input.dataset.auto === '1') input.value = '';
+
+    $$('.rcell__v', result).forEach(function (el) {
+      var k = el.getAttribute('data-slot');
+      if (k) el.textContent = window.I18N.pick(window.I18N.sets.default[k]);
+    });
+    result.classList.remove('is-done');
+    chains.forEach(function (c) { c.classList.remove('is-on'); });
+    badge.querySelector('span').textContent = t('summon.ready');
+    refEl.textContent = 'REF —';
+    input.setAttribute('placeholder', placeholder);
+  });
+
+  /* ───────────── 6. 联系 / 合作弹窗 ───────────── */
+  var modal = $('#modal');
+  var modalBg = $('.modal__bg');
+  var panel = $('.modal__panel');
+  var contactForm = $('#contactForm');
+  var msgLabel = $('#msgLabel');
+  var submitBtn = $('#contactForm button[type="submit"]');
+  var lastFocus = null;
+  var mode = 'client';
+
+  function setModalMode(m) {
+    mode = m === 'partner' ? 'partner' : 'client';
+    var P = mode === 'partner';
+
+    $('#modalKind').setAttribute('data-i18n', P ? 'modal.labelPartner' : 'modal.label');
+    $('#modalTitle').setAttribute('data-i18n', P ? 'modal.titlePartner' : 'modal.title');
+    $('.modal__sub').setAttribute('data-i18n', P ? 'modal.subPartner' : 'modal.sub');
+    msgLabel.setAttribute('data-i18n', P ? 'modal.msgPartner' : 'modal.msg');
+    $('textarea[name="message"]', contactForm)
+      .setAttribute('data-i18n-placeholder', P ? 'modal.msgPartnerPh' : 'modal.msgPh');
+    submitBtn.setAttribute('data-i18n', P ? 'modal.submitPartner' : 'modal.submit');
+
+    window.I18N.apply(window.I18N.lang);
+  }
+
+  function openModal(m) {
+    setModalMode(m);
+    lastFocus = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('is-locked');
+    requestAnimationFrame(function () { modal.classList.add('is-open'); });
+    setTimeout(function () {
+      var first = $('input[name="name"]', contactForm);
+      if (first) first.focus();
+    }, 260);
+  }
+
+  function closeModal() {
+    modal.classList.remove('is-open');
+    document.body.classList.remove('is-locked');
+    setTimeout(function () {
+      modal.hidden = true;
+      contactForm.reset();
+      $$('.field', contactForm).forEach(function (f) { f.classList.remove('is-error'); });
+    }, 340);
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  $$('[data-open-contact]').forEach(function (b) {
+    b.addEventListener('click', function () { openModal('client'); });
+  });
+  $$('[data-open-partner]').forEach(function (b) {
+    b.addEventListener('click', function () { openModal('partner'); });
+  });
+  $$('[data-close-modal]').forEach(function (b) {
+    b.addEventListener('click', closeModal);
+  });
+  modalBg.addEventListener('click', closeModal);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!modal.hidden) closeModal();
+    closeMenu();
+  });
+
+  /* 焦点锁在弹窗内 */
+  modal.addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab') return;
+    var f = $$('a[href],button,input,textarea,select', panel)
+      .filter(function (el) { return !el.disabled && el.offsetParent !== null; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+
+  /* 提交（无后端：本地校验 + 成功提示） */
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  contactForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var nameEl = $('input[name="name"]', contactForm);
+    var mailEl = $('input[name="email"]', contactForm);
+    var ok = true;
+
+    [ [nameEl, !!nameEl.value.trim()], [mailEl, EMAIL_RE.test(mailEl.value.trim())] ]
+      .forEach(function (pair) {
+        var wrap = pair[0].closest('.field');
+        wrap.classList.toggle('is-error', !pair[1]);
+        if (!pair[1]) ok = false;
+      });
+
+    if (!ok) {
+      var bad = $('.field.is-error input', contactForm);
+      if (bad) bad.focus();
+      toast(t(mode === 'partner' ? 'modal.errName' : 'modal.errEmail'));
+      return;
+    }
+
+    closeModal();
+    toast(t(mode === 'partner' ? 'toast.okPartner' : 'toast.ok'));
+  });
+
+  /* ───────────── 7. Toast ───────────── */
+  var toastEl = $('#toast');
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('is-show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('is-show'); }, 4600);
+  }
+
+  /* ───────────── 8. 启动 ───────────── */
+  function boot() {
+    initReveal();
+    initHeroVideo();
+    onScroll();
+    /* 首屏文案动画需要重排一次，确保语言切换后序次正确 */
+    if (window.I18N) window.I18N.apply(window.I18N.lang);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

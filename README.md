@@ -1,0 +1,453 @@
+# 召唤机甲 SUMMON MECHA — 全球官网
+
+> 全球领先的商用机器人场景服务品牌运营商官网
+> A global commercial robotics deployment platform.
+> **One Call. Robots Everywhere.**
+
+纯静态站点，零依赖、零构建。双击 `index.html` 即可预览，也可直接丢到任意静态托管 / CDN。
+
+---
+
+## 1. 快速开始
+
+### 本地预览
+
+```bash
+# 方式一：直接打开（file:// 即可正常运行）
+start index.html
+
+# 方式二：起个本地服务器（推荐，行为与线上一致）
+npx serve .
+# 或
+python -m http.server 8080
+```
+
+> 直接双击打开也能跑，但**视频背景在 `file://` 下可能被浏览器策略拦截**，
+> 用本地服务器预览最接近真实效果。
+
+### 部署
+
+把整个目录（排除 `_tools/`、`.shots/`、`_scaffold-backup/`）上传到任意静态托管：
+
+- Vercel / Netlify / Cloudflare Pages：根目录直接拖拽
+- 对象存储 + CDN（OSS / S3 / COS）：整目录同步，`index.html` 设为默认首页
+- Nginx：`root /path/to/site; try_files $uri $uri/ /index.html;`
+
+---
+
+## 2. 目录结构
+
+```
+召唤机甲-全球官网/
+├── index.html                  # 单页官网（全部 7 个板块）
+├── robots.txt                  # 搜索引擎抓取规则
+├── sitemap.xml                 # 站点地图（含 hreflang）
+│
+├── server/                     # 零依赖 Node 后端（静态托管 + API，详见 §9）
+│   ├── index.js                # HTTP 服务 / 路由 / 安全头 / 限频 / 静态文件
+│   ├── contact.js              # POST /api/contact 线索收集
+│   ├── recommend.js            # POST /api/recommend AI 匹配（LLM 可选，规则兜底）
+│   └── data/                   # 运行时线索落盘（JSONL，已 gitignore）
+│
+├── assets/
+│   ├── css/
+│   │   ├── base.css            # 设计令牌 / 重置 / 排版 / 按钮 / 动效基元
+│   │   ├── site.css            # 导航 / Hero / 各板块 / 页脚 / 弹窗
+│   │   └── responsive.css      # 断点：1440 / 1280 / 1024 / 900 / 720 / 520
+│   │
+│   ├── js/
+│   │   ├── i18n.js             # 中英日三语文案字典 + 语言切换
+│   │   ├── map.js              # 点阵世界地图（数据生成，无地图图片）
+│   │   └── main.js             # 导航 / 滚动动效 / 场景切换 / AI 演示 / 表单
+│   │
+│   ├── img/                    # 实拍图（详见 §4 图片槽位）
+│   └── video/
+│       └── hero.mp4            # 首屏背景视频
+│
+├── _tools/                     # 截图 / 批处理辅助脚本，部署时可删
+│   ├── shot.mjs                # CDP 截图（支持真机视口仿真 + 截图前执行交互脚本）
+│   ├── make-shot-page.mjs      # 生成截图用临时页 _shot.html
+│   ├── shots.sh                # 批量截图
+│   ├── wire-images.mjs         # 把图片槽位批量写进 HTML
+│   ├── retint-art.mjs          # 换主题时刷新 .art--* 合成视觉的底色
+│   └── probe-video.sh          # 探测 Pexels 视频 CDN 的真实文件名
+│
+├── _scaffold-backup/           # 原 uni-app 脚手架备份，确认无用后可删
+└── CREDITS.md                  # 素材来源与授权
+```
+
+---
+
+## 3. 页面结构
+
+| # | 板块 | 锚点 | 说明 |
+|---|------|------|------|
+| — | 导航栏 | — | 固定顶部，滚动后毛玻璃 + 阴影；自动高亮当前板块 |
+| 1 | Hero | `#hero` | 大标题 + **AI 提问条**（原独立区块已并入，见下）+ 场景切换；背景是 4 个真实部署场景自动轮播（慢速推拉 + 交叉淡入 + 换场光扫），可点击接管；可选视频覆盖层 |
+| 2 | 场景解决方案 | `#solutions` | **11 卡自动缓速左滑轮播**（约 60px/s 循环；悬停不暂停，拖拽/滚轮/箭头/键盘接管时暂停，停手 3 秒恢复）。自动滑动的驱动逻辑**内联在 index.html 底部**（自包含：自带样式注入，不依赖外部 JS 的缓存新鲜度），调速改其中的 `SPEED`。手动交互（拖拽/滚轮横滚/箭头/键盘 ←→）在 `main.js` 的 `initCarousel`：定制机器人固定第 1 位，其后 6 张行业方案卡 + 4 张机器人卡（人形 / 服务 / AI 互动 / 工业），行业栅格锚点 `#industries`。原独立"机器人生态"板块已并入此轮播 |
+| 3 | 全球服务网络 | `#network` | 太平洋居中点阵世界地图（中国在左 / 美国在右）+ 中美市场高亮 + 枢纽脉冲 + 网络弧线（中国→四个市场 4 条 + 阿联酋↔沙特 1 条 + 美国国内链 3 条）+ 数据滚动 |
+| 4 | 合作伙伴 | `#partners` | 企业客户 / 机器人服务商双入口 |
+| 5 | 关于我们 | `#company` | 品牌定位声明（非制造商、非商城） |
+| — | 页脚 | — | 品牌 + 四栏导航 + 版权 |
+| — | 联系弹窗 | — | 客户 / 服务商两种模式，含校验 |
+
+---
+
+## 4. 图片槽位（换成自己的实拍图）
+
+**所有图片都是「实拍图 + CSS 合成视觉」双层结构**：
+
+```html
+<div class="media">
+  <div class="art art--humanoid"></div>   <!-- CSS 合成视觉：兜底 -->
+  <div class="media__photo"
+       style="background-image:url('assets/img/eco-humanoid.jpg')"></div>  <!-- 实拍图 -->
+</div>
+```
+
+实拍图写在 `.media__photo` 的 `background-image` 上。**文件不存在时静默失败，
+下层 CSS 合成视觉自动接管**——所以换图只需覆盖同名文件，不用改任何代码。
+
+> ⚠️ 路径**必须直接写在 `background-image` 上**，不要抽成 `var(--src)`。
+> 相对 `url()` 在自定义属性里会以 CSS 文件所在目录为基准解析（`assets/css/`），
+> 而不是以页面为基准，路径会错。踩过这个坑，已在 `base.css` 注释里标明。
+
+卡片图片默认只做轻微统一（`filter:saturate(.78) contrast(1.02) brightness(1.02)`），
+鼠标悬停时提亮回魂 —— 见 `base.css` 的 `.media__photo`。
+浅色主题下**不要**把图片压暗，否则整站会糊成灰。
+
+### 当前图片清单
+
+| 文件 | 用在哪 | 主题 |
+|------|--------|------|
+| `assets/img/hero-mall.jpg` | Hero 默认图 + OG 分享图 | 现代购物中心中庭 |
+| `assets/img/hero-hotel.jpg` | Hero 场景「五星酒店大厅」 | 酒店大堂 |
+| `assets/img/hero-expo.jpg` | Hero 场景「CES 科技展会」 | 科技活动现场 |
+| `assets/img/hero-event.jpg` | Hero 场景「企业活动现场」 | 舞台演出 |
+| `assets/img/eco-humanoid.jpg` | 方案轮播 · 人形机器人 | 机器人头部特写 |
+| `assets/img/eco-ai.jpg` | 方案轮播 · AI 互动机器人 | 机器人躯干 |
+| `assets/img/eco-industrial.jpg` | 方案轮播 · 工业机器人 | 协作机械臂 |
+| `assets/img/sol-retail.jpg` | 方案 · 商业零售 | 商场中庭 |
+| `assets/img/sol-hospitality.jpg` | 方案 · 酒店服务 | 酒店接待 |
+| `assets/img/sol-events.jpg` | 方案 · 活动展会 | 展会现场 |
+| `assets/img/sol-tourism.jpg` | 方案 · 文旅娱乐 | 舞台演出 |
+| `assets/img/sol-education.jpg` | 方案 · 教育科研 | 教室 / 学习场景 |
+| `assets/img/sol-enterprise.jpg` | 方案 · 企业展示 | 现代建筑立面 |
+| `assets/video/hero.mp4` | 首屏背景视频 | 科技 / 机器人 |
+
+> 方案轮播中的「服务机器人」「定制机器人」两张的实拍图槽位**已预接好**
+> （2026-09-13）：把素材放到 `assets/img/eco-service.jpg`、`assets/img/eco-custom.jpg`
+> 即自动升级为实拍图；文件不存在时静默失败，由重做后的 CSS 机身剪影兜底
+> （旧版淡网格/雷达合成视觉图面太虚，已废弃）。
+
+### Hero 视频（当前已接入）
+
+当前 `assets/video/hero.mp4` 是**从 Figure AI《Introducing Figure 03》里切好的 15.02s 片**
+（源片 8–23s）。**接入方式：**
+
+- `hero.mp4` **本身就是一个循环片**，所以 `assets/js/main.js` 里的
+  `VID_SEGMENT = { start: 0, end: 15 }` 是覆盖整片，不再是"从长片里截一段"。
+  换素材时把新片覆盖到 `hero.mp4`，再把 `end` 改成新片时长即可。
+- 规格：1280×720 / 23.976fps / H.264 Main / **无音轨** / 557KB / 360 帧。
+- 播放时底层场景轮播会停止、进度条隐藏（否则进度条指向一个没在跑的东西）。
+
+#### 播完停留 3 秒再重播
+
+需求是「播到片尾 → 停在最后一帧 3 秒 → 从头重播」，这**不是**原生循环，由 JS 实现：
+
+- `main.js` 的 `HOLD_MS = 3000` 控制停留时长。
+- ⚠️ **`<video>` 上绝不能加 `loop` 属性**——浏览器原生 loop 会立刻重播，
+  停留不会发生。`index.html` 里已去掉并留了注释。
+- 实现：`timeupdate` 里到 `VID_SEGMENT.end` → `pause()` + 起定时器 →
+  到时 seek 回 `start` 再 `play()`。若用户已点场景按钮接管（`is-off`）
+  或已滚出视口，则不再自动起播。
+
+实测时间线（每 500ms 采样，`duration=15.015`）：`ct` 递增到 15.02 → `paused=true`
+保持约 3 秒（`ct` 恒为 15.02）→ `ct` 回到 0.04 继续播放。
+
+#### ⚠️ 前 9 秒在页面上是空白的（已知，选择保留）
+
+源片 **8–17s 本身就是一段过曝白的"幽灵"镜头**（白底白影，机器人只有极淡的轮廓），
+再叠上 Hero 的白色蒙版 `.hero__grade`，页面上就什么都不剩了。
+即这 15 秒里有约 9 秒首屏看起来像"视频没加载出来"，只有后 6 秒（源片 17–23s）机器人可见。
+
+实测截图：`.shots/clip03-src11.png`（空白）、`.shots/clip12-src20.png`（可见）。
+
+这是**明确知情后保留的取舍**（2026-09-13 确认）。若要改观，只需把源片区间换成 17.5–23s
+（6s，全程可见）。
+
+#### ⚠️ 整体被白色蒙版冲淡（未解决）
+
+Figure 03 素材是**高调黑白片**（背景全白）。Hero 的 `.hero__grade` 是一层白色
+蒙版（为保住标题在实拍图上的可读性），盖上去之后机器人几乎褪成浅灰幽灵。
+换成这段素材前用的 1X 片子**主体是深色头部**，能透过白蒙版立住，所以看不出这个问题。
+要让它显出来，只能调低 `.hero__grade` 或选主体更深的镜头——但降蒙版会影响标题可读性，
+属于设计取舍，**没有擅自改**。
+
+#### 接缝实测（含旧素材对照）
+
+这段素材**不存在任何循环动作**（机器人一直在位移并转向，全区间搜不到周期），
+所以循环接缝是"选最不难看的一处"，不是无缝。用「回绕 PSNR vs 自然帧间连续 PSNR」
+衡量（工具：`_tools/findseam.mjs`）：
+
+| 素材 | 循环长度 | 回绕接缝 | 自然连续 | gap |
+|---|---|---|---|---|
+| 旧 1X 片（0→2s 硬切） | 2.0s | 17.54 dB | 34.68 dB | 17.14 dB |
+| 曾选点 22.63–24.55 | 1.92s | **21.03 dB**（最好） | 35.93 dB | 14.90 dB |
+| **当前 8–23s** | 15.02s | **13.79 dB**（最差） | 41.52 dB | 27.73 dB |
+
+**注意当前这版的接缝比旧素材还差 3.8 dB**——这是"要 15 秒长度"换来的代价，
+换个角度看：15 秒才跳一次，频次比旧素材的 2 秒低得多。取舍已确认。
+
+⚠️ 最早的选点结论来自 `_tools/findloop.mjs` 的 MAE 度量，
+**那个度量不可信**——机器人在画面里占比小、背景又过曝，整帧平均绝对差对腿部姿态
+几乎不敏感，会选出"看着吻合、回绕时姿态跳变可见"的假最优。**要判断接缝请用 findseam.mjs。**
+
+> ### ⚠️ 版权风险（上线前必须处理）
+>
+> 这段素材是 **Figure AI 的官方宣传片**，与之前的 1X 片子属于同一类：
+> 第三方品牌宣传物料，**不是免版权素材**。
+> 未经授权用在召唤机甲的商用官网上有法律风险。
+> 上线前请换成**自有素材**、**已购授权素材**，或取得对方书面许可。
+> 换法：直接覆盖 `assets/video/hero.mp4`，不用改任何代码。
+
+> ### 📦 未裁剪的源片
+>
+> `assets/video/Introducing Figure 03.mp4`（**32.8MB**，379s 全片）是切片的素材源，
+> **不参与页面加载**，但会随目录一起被部署上去。
+> 上线前把它移出 `assets/video/`（挪到仓库外的素材目录）。
+
+### 关于素材本身
+
+Figure 03 全片是高调黑白产品片，与品牌定位（商用机器人场景服务）仍有偏差——
+画面里是**产品展示棚**，不是商场/酒店/展会的真实部署场景。若后续要换，优先找：
+
+- 商用场景（商场 / 酒店 / 展会 / 工厂）
+- 机器人本体清晰出镜，且**主体色调偏深**（否则会被白蒙版冲淡，见上）
+- 1920×1080 起，避免在首屏被放大后发虚（当前素材是 1280×720）
+
+---
+
+## 5. 多语言
+
+**按访客来源自动出语言版（2026-09-13）**：后端在返回 index.html 时按
+CDN 国家头（`CF-IPCountry` / `X-Vercel-IP-Country` / `X-Country-Code`，无 CDN 时降级按 Accept-Language）
+判定访客归属，注入 `<html data-geo>`。优先级：**用户手动切换（localStorage）> 地域归属 > 浏览器语言**。
+映射：中国大陆/港台/新加坡→中文，日本→日文，其它（含美国）→英文。
+注意：ETag 含语言变体（不同国家访客不会互相命中 304 缓存）；HTML 响应带 `Vary: CF-IPCountry, Accept-Language`，
+套 CDN 时确认 CDN 遵循 Vary 缓存多变体。
+
+- 右上角 `中 / EN` 切换，默认跟随浏览器语言，选择会存 `localStorage`
+- 文案全部集中在 `assets/js/i18n.js` 的 `DICT` 对象里，按 `zh` / `en` / `ja` 三组
+- HTML 上通过 `data-i18n="key"` 绑定；占位符用 `data-i18n-placeholder`
+- 切换时派发 `langchange` 事件，`main.js` / `map.js` 监听后同步动态文案
+  （地图里城市名是 JS 生成的 SVG `<text>`，不走 `data-i18n`；map.js 监听
+  `langchange` 后**只改标签文本和 SVG 的 `aria-label`，不重建 SVG**——
+  重建会让入场动画重放一遍）
+- **新增文案**：在三处 `DICT` 各加一行，HTML 上加 `data-i18n` 即可
+
+---
+
+## 6. SEO 清单
+
+已具备：
+
+- 语义化结构：`<header> <nav> <main> <section> <article> <footer>`，单一 `<h1>`
+- 完整 meta：title / description / keywords / robots / author
+- Open Graph + Twitter Card（含 `og:image`，社交分享出大图）
+- `canonical` + `hreflang`（`zh-CN` / `en` / `x-default`）
+- JSON-LD 结构化数据：`Organization` + `WebSite` + `Service`（含 6 项 OfferCatalog）
+- `robots.txt` + `sitemap.xml`
+- 首屏关键资源 `preload`，`fetchpriority="high"`
+- 图片为 CSS 背景 —— 装饰性内容，不占 `<img>` 语义，避免空 alt 扣分
+
+上线后要做的：
+
+1. 把 `index.html`、`robots.txt`、`sitemap.xml`、JSON-LD 里的
+   `www.summonmecha.com` 全部替换成真实域名
+2. 补 `assets/img/og-cover.jpg`（1200×630，社交分享专用裁切）
+3. Google Search Console / Bing 站长工具提交 `sitemap.xml`
+
+---
+
+## 6b. 搜索引擎适配（2026-09-14）
+
+- **robots.txt** 已逐一声明：Google / Baiduspider / YisouSpider（神马）/ Sogou / 360Spider / bingbot / Bytespider 全部 Allow，外加 OAI-SearchBot（ChatGPT 搜索）、GPTBot、ClaudeBot、PerplexityBot 等 AI 爬虫；`/admin`、`/api`、内部目录屏蔽。
+- **百度特殊性**：Baiduspider 不渲染 JS —— 方案卡虽由后台动态渲染，但 index.html 内置静态卡 + JSON-LD ItemList 兜底，爬虫可读。已加 `applicable-device`（移动适配声明）与 `no-transform`（禁转码）。
+- **百度收录三件套（需人工，代码做不了）**：① 网站托管在国内 + 完成 ICP 备案（否则收录和排名都会受压制）；② 到[百度搜索资源平台](https://ziyuan.baidu.com)验证站点并提交 sitemap / 用 API 推送；③ 用 site:summonmecha.com 观察收录。
+- **谷歌（美国）**：Search Console 提交 sitemap；结构化数据（Organization / WebSite / Service / ItemList / FAQPage / WebPage+dateModified）已齐，可用 Rich Results Test 验证。
+- **FAQPage 双形态**：`#faq` 板块可见问答 + 同内容 FAQPage JSON-LD，是 Google 精选摘要与 ChatGPT 搜索引用的首选内容形态。改问答口径时两处要同步改（index.html 板块 + JSON-LD + i18n faq.*）。
+
+## 7. 性能与降级策略
+
+| 场景 | 行为 |
+|------|------|
+| 有视频（桌面端） | 循环播放指定镜头段，SVG 悬浮机器人退场，底层轮播停止 |
+| 没有视频 / 移动端 ≤1024px | 4 张实拍场景自动轮播（7 秒一场，Ken Burns 推拉），SVG 机器人出镜 |
+| 点了场景按钮 | 视频退场 + SVG 机器人回归，切到该场景照片，自动播放交出控制权 |
+| `prefers-reduced-motion` | 不播视频、不轮播、不推拉，停在首个场景；所有内容直接可见 |
+| `prefers-reduced-data` / 浏览器省流 | 不加载视频 |
+| 视频加载失败 / 自动播放被拒 | 视频元素从 DOM 移除，轮播无感接管 |
+| 滚出首屏 / 切到别的标签页 | 视频与轮播自动暂停，省电省流量 |
+| JS 完全禁用 | `<noscript>` 兜底，所有内容可见、双语默认中文 |
+
+### Hero 可读性策略（改这块前先读）
+
+背景要「看得见的实拍场景」，文字又要「读得清」，这两件事天然打架。
+本项目主题是**科技白**，所以做法是**用白色遮罩分区，而不是把画面压暗**：
+
+- `.hero__grade` 的横向渐变只把**左侧约 40%（文字区）压成接近实底的白**，
+  右侧大幅放开让实拍场景露出来。改这个渐变时别整体加深白色，否则场景就看不见了。
+- `.chip` / `.btn--line` 用**浅色玻璃底**（`rgba(255,255,255,.7x)` + `backdrop-filter:blur`），
+  压在画面的任何亮部上都成立，不依赖背景够不够白。
+- `.hero__sub` / `.eyebrow` / `.hero__hint` 加**白色光晕** `text-shadow`，
+  深色文字压在照片上也能立住。
+- ⚠️ **标题 `.hero__title` 不能用 `text-shadow`，也不要加 `filter:drop-shadow`**：
+  它用了 `background-clip:text` + `color:transparent`，`text-shadow` 会从透明字里透出来糊成一块；
+  `filter` 会强制分层，把渐变色栅格化得发灰发虚。标题的锐利度靠左侧白色遮罩保证。
+
+### 主题与配色
+
+主题是 **科技白（Technology White）**：白底 + 细描边 + 大留白 + 品牌蓝点缀，
+参照 Apple / Stripe / NVIDIA 的白底版块，不是电商白。
+
+改配色**只动 `assets/css/base.css` 的 `:root` 令牌**，不要在组件里写死 hex：
+
+- `--ink-000 … --ink-900` 是**明度阶梯，000 最浅、900 最深**。
+  分区底色、卡片面、次要文字全走这套阶梯。
+- 语义令牌：`--bg` / `--bg-soft`（交替分区）/ `--surface`（卡片面）/
+  `--fg`–`--fg-4`（文字层级）/ `--hair` `--hair-2`（描边）/ `--panel`。
+- 品牌蓝有两档：`--blue`（#2F80FF，用于色块、描边、图标）
+  和 `--blue-ink`（#1B5FD9，**用于白底上的文字**，对比度才达标）。
+- 阴影走 `--sh-sm` / `--sh-card` / `--sh-lift`，浅色主题靠柔和投影分层，不靠描边。
+- `.art--*` 是图片缺失时的 CSS 合成兜底视觉，底色也要跟着主题走（见 `_tools/retint-art.mjs`）。
+
+---
+
+## 8. 已知事项
+
+- **联系表单后端已就位（2026-09）**：http(s) 环境下提交到 `POST /api/contact`
+  （`main.js` 的 `CONTACT_ENDPOINT`）；后端不可达 / `file://` 打开时静默回退为本地成功体验，
+  静态托管场景不受影响。反垃圾为双保险：隐藏蜜罐字段（`.hp-field`）+ 提交速度检测，
+  命中时后端返回假成功（202）但只落盘标记、不通知。后端详见 §9。
+- **首屏 AI 提问条已可接真实后端（2026-09）**：http(s) 环境下默认请求同源
+  `POST /api/recommend`（`main.js` 的 `SUMMON_ENDPOINT` 自动赋值）；`file://` 下
+  保持本地关键词演示（`pickSet()`）。后端契约：
+  ```
+  POST JSON  { need: "用户原话", lang: "zh" | "en" | "ja" }
+  → 200 JSON { robot, scene, deploy, delivery, ref? }
+  ```
+  四个字段可以是纯字符串，也可以是 `{ zh, en, ja }` 对象（`readSlot()` 两种都吃）。
+  `ref` 缺省时前端自生成 `REF SM-####`。8s 超时；后端不可用会**静默降级成本地演示结果**，
+  首屏不会出现错误态（所以后端挂了也不会露馅，但也意味着故障不易察觉——排查时先看 Network）。
+- **首屏 AI 提问条的布局约束**（改之前务必先量，别按纸面推）：
+  - `.hero` 是 `min-height:100svh`，左栏内容必须装进 `100vh − padding(130+52) − .hero__foot(54)`。
+    1920×1080 下默认态正好 1080（刚好装满）；出结果后首屏会高约 53px 可滚。
+  - 因此**出结果时提问条会收成一条**（`.console--hero.is-done` 隐藏标签行与示例/步骤行，
+    268px → 130px），腾出的高度正好让结果面板落进折叠线以上。结果面板本身**不可再长高**
+    （`.result--hero` 是紧凑 4 格，字号已收紧）。
+  - 提问条上挂着 `.anim`，而 `heroIn` 是 `animation-fill-mode:forwards` —— 动画结束后
+    `opacity/transform` 以**动画优先级**参与层叠，普通声明压不过。所以不要在这条上做
+    opacity 隐藏或压暗（`.console.is-busy{opacity}` 对它是无效的，已有注释标明）。
+  - `.scenes` 与标题/副标的间距用 `vh` 感知的 `clamp()`：高屏把左栏铺开、矮屏自动收紧。
+- **⚠️ Hero 视频是第三方品牌片，上线前必须解决版权**：当前素材来自
+  Figure AI《Introducing Figure 03》，不是免版权素材。详见 §4 的警示框。
+- **地图（`assets/js/map.js`）是数据生成的抽象点阵图，不是地理精确投影**，用于表达「全球网络」意象。
+  2026-09 改版后：等距圆柱投影、**太平洋居中**（经度 180° 在正中），所以中国在左、美国在右，
+  **欧洲和非洲被 0° 经线切在左右两条边缘**——这是该投影的固有结果。重点市场为中国与美国
+  （`CHINA` / `US` 两个手写多边形做国境高亮），次要为东京、新加坡、迪拜、利雅得。底图大陆是 119 个椭圆的并集近似。
+  - 改底图几何后**必须截图校准**：椭圆全手调，补一个洞很可能顺手吃掉一段海岸线
+  - 图上只保留具名枢纽（`CHINA` 国名 + 上海总部 + 美国旧金山/洛杉矶/奥斯汀/达拉斯-沃斯堡/休斯顿/纽约
+    + 东京 / 新加坡 / 迪拜 / 利雅得），弧线分三组：中国→四个市场 4 条（全部从上海发出，
+    其中跨太平洋那条用**负弧度系数朝南拱**，刻意绕开东京那条）、阿联酋↔沙特 1 条、
+    美国国内 旧金山—洛杉矶—奥斯汀—纽约 一条链。
+    2026-09 曾出现过一组无标注的覆盖城市点群，因图面太乱、且名单是自拟未经核实，
+    **已整组删除**（要恢复：`map.js` 里 `COVERAGE` 处留了说明）
+  - 德州两城（达拉斯-沃斯堡 `dfw` / 休斯顿 `hou`）**不能用 tier 2**：美国陆地点阵本身
+    就是蓝色、半径 1.5，tier 2 的小点（r=2 + 淡色）会淹没在同色点阵里看不见。
+    但也不能给光环——三城投影后只相距 6.4–9.2 单位，而光环半径 7（直径 14），
+    三个光环必然糊成一坨。所以用 `tier:1` + **`halo:false`**（保留大点径、去掉脉冲光环）。
+    奥斯汀的标签也因此从右侧改到左侧，腾出德州右侧给两个新城
+  - 页面上的「51+ 覆盖城市」是**公司口径的数字，不由这张图支撑**；图上能点名的只有 11 个城市，
+    要对外点名叫城市需业务方确认
+  - 但「6 服务国家」**是图上能对上的**：中国、美国、日本、新加坡、阿联酋（迪拜）、沙特（利雅得）
+    = 6 个有具名枢纽的国家。改这两个数字时注意区分：城市数无图上依据，国家数有
+  - 阿联酋只标迪拜：国土太小，迪拜与阿布扎比在图上是 3px，画两个只会糊成一团
+  - 窄屏（≤720px）地图等比缩到 37%，城市标签只剩 3.5px，所以那里隐藏 `.wm-label` 与
+    脉冲光环，改用 `.mapbox__cities` 文字行列城市
+- **主题是后改的**：原始规范写的是「主色 #080808 黑色」，后经确认改为**科技白**全站浅色。
+  黑底版本没有保留分支，如需回退只能按 §7「主题与配色」把 `:root` 令牌改回去，
+  同时要重跑 `_tools/retint-art.mjs` 并复原各卡片/弹窗/地图的颜色——不是一行的事。
+- **`sol-tourism.jpg` 和 `hero-event.jpg` 是相近的舞台演出照**，文旅娱乐那张是黑白调，
+  在浅色页面里偏灰，建议后续换成更贴合主题的素材（换图方法见 §4）。
+
+---
+
+## 9. 后端服务（server/）
+
+零依赖 Node ≥18（只用内置模块 + 全局 `fetch`），一个进程同时干两件事：
+**静态托管整站 + 提供 3 个 API**。
+
+```bash
+node server/index.js                      # 默认端口 8788
+node --env-file=.env server/index.js      # 带配置启动（复制 .env.example 改名 .env）
+docker compose up -d                      # 或 docker build -t summonmecha . && docker run -p 8788:8788
+```
+
+### API
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `/api/health` | GET | 存活探针 `{ok,uptime,ts}` |
+| `/api/contact` | POST | 线索收集：校验 → 蜜罐/速度反垃圾 → `server/data/leads.jsonl` 落盘 → 可选 Webhook 通知。蜜罐命中返回假成功（202），非法请求 400，超频 429 |
+| `/api/recommend` | POST | 首屏 AI 匹配，契约见 §8。配了 `LLM_API_KEY` 走 OpenAI 兼容大模型（6s 超时），任何失败回落内置三语规则引擎（`server/recommend.js` 的 `RULES`） |
+
+### 管理后台（/admin）
+
+浏览器访问 `http://localhost:8788/admin`，输入口令进入（`ADMIN_PASSWORD`，未配置时为默认值 `summon2026` 并会在启动日志中警告——**公网部署务必修改**）。会话为 HttpOnly Cookie，12 小时有效；登录 15 分钟内限试 8 次。
+
+| 标签页 | 功能 |
+|--------|------|
+| 数据看板 | 今日新增 / 待跟进 / 累计线索 / 垃圾拦截 / 客户与合作分类 / 自定义规则状态 |
+| 线索管理 | 联系表单数据的查询（关键词 + 类型筛选）、状态流转（新→已联系→已成交→已关闭）、删除 |
+| 场景方案 | 官网轮播 11 张方案卡的可视化编辑：名称/描述/标签三语、图片路径、内置视觉样式，支持添加/删除/上下排序，保存即对前台生效；可一键恢复内置默认 |
+| 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则 |
+| 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
+
+数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置。新增后台能力时在 `server/admin.js` 加路由、`server/admin-ui.js` 加标签页即可。
+### 环境变量（见 `.env.example`）
+
+`PORT` / `DATA_DIR` / `NOTIFY_WEBHOOK_URL`（新线索通知，可选）/
+`IP_SALT`（公网部署务必改随机串；落盘只存 IP 哈希前 16 位）/
+`CONTACT_RATE_MAX`(5/时/IP) / `RECOMMEND_RATE_MAX`(30/分/IP) /
+`LLM_API_KEY` `LLM_BASE_URL` `LLM_MODEL`（可选真实 AI）。
+
+### 安全与合规基线
+
+- 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy）；
+  CSP 的 `style-src 'unsafe-inline'` 是必需的——图片槽位把 `background-image` 写在 style 属性上。
+- `_tools/` `_scaffold-backup/` `.shots/` `server/` 自身及点文件一律 404，路径穿越被拒。
+- 只收集姓名 / 邮箱 / 公司 / 需求四项；IP 只落哈希。对外接第三方（Webhook / LLM）
+  都会把你填的内容发出去——上线前请过一遍隐私政策口径。
+- 限频是进程内存实现（重启清零），上公网建议前面再套一层 CDN/网关限流。
+
+## 10. 辅助脚本（部署时可删）
+
+```bash
+node _tools/shot.mjs <url> <out.png> [宽] [高] [缩放] [等待ms] [evalJs]
+#   例：node _tools/shot.mjs "file:///.../index.html" shot.png 390 844 2 4000
+#   用 CDP 精确设定 CSS 视口 —— 不要用 chrome --window-size 截移动端，
+#   headless 的窗口有最小宽度（约 494px），请求 390 只会得到裁切后的假象。
+#   ⚠ 截 #network 地图时：evalJs 里加的 .is-live 会触发入场动画，而 evalJs 之后
+#     只等 900ms 就截图 —— 弧线动画 3.2s、末条延迟 2.55s，拍到的几乎是空图。
+#     要在 evalJs 里再插一段 CSS 把动画定格到终态：
+#       #mapHost.is-live .wm-arc{animation:none;stroke-dashoffset:0}
+#       #mapHost.is-live .wm-band{animation:none;opacity:1}
+#       #mapHost.is-live .wm-hubs{opacity:1;transition:none}
+
+node _tools/make-shot-page.mjs     # 生成截图用临时页 _shot.html（?e=板块&lang=en&click=选择器）
+sh   _tools/shots.sh [mobile]      # 批量截图到 .shots/
+node _tools/wire-images.mjs        # 批量把图片槽位写进 HTML
+node _tools/retint-art.mjs         # 换主题后刷新合成视觉底色
+sh   _tools/probe-video.sh <视频ID> # 探测 Pexels 视频 CDN 的真实文件名
+```

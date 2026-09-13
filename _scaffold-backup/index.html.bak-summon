@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>召唤机甲 SUMMON MECHA — 全球机器人场景服务平台</title>
+<meta name="description" content="召唤机甲 SUMMON MECHA 是全球商用机器人场景服务品牌运营商。通过 AI 智能匹配、全球机器人生态合作伙伴与本地化服务网络，帮助企业快速实现机器人商业落地。" />
+<meta name="theme-color" content="#ffffff" />
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+<meta name="author" content="SUMMON MECHA 召唤机甲" />
+<link rel="canonical" href="https://www.summonmecha.com/" />
+<link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/" />
+<link rel="alternate" hreflang="en" href="https://www.summonmecha.com/?lang=en" />
+<link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/" />
+
+<!-- Open Graph -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SUMMON MECHA 召唤机甲" />
+<meta property="og:url" content="https://www.summonmecha.com/" />
+<meta property="og:title" content="召唤机甲 SUMMON MECHA — One Call. Robots Everywhere." />
+<meta property="og:description" content="全球机器人场景服务平台。通过 AI 智能匹配、全球机器人生态合作伙伴与本地化服务网络，帮助企业快速实现机器人商业落地。" />
+<meta property="og:image" content="https://www.summonmecha.com/assets/img/hero-mall.jpg" />
+<meta property="og:image:width" content="1920" />
+<meta property="og:image:height" content="1280" />
+<meta property="og:locale" content="zh_CN" />
+<meta property="og:locale:alternate" content="en_US" />
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="召唤机甲 SUMMON MECHA — One Call. Robots Everywhere." />
+<meta name="twitter:description" content="A global robot deployment platform helping businesses access intelligent robotic solutions instantly." />
+<meta name="twitter:image" content="https://www.summonmecha.com/assets/img/hero-mall.jpg" />
+
+<!-- 首屏关键资源预载 -->
+<link rel="preload" as="image" href="assets/img/hero-mall.jpg" fetchpriority="high" />
+<link rel="preload" as="video" href="assets/video/hero.mp4" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffffff'/%3E%3Cpath d='M16 5.5 25.5 11v10L16 26.5 6.5 21V11z' fill='none' stroke='%230B0D11' stroke-width='1.6'/%3E%3Cpath d='M16 11.5 20.5 14v4L16 20.5 11.5 18v-4z' fill='%232F80FF'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/css/base.css" />
+<link rel="stylesheet" href="assets/css/site.css" />
+<link rel="stylesheet" href="assets/css/responsive.css" />
+<noscript><style>.reveal,.anim{opacity:1!important;transform:none!important}</style></noscript>
+
+<!-- 结构化数据 -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://www.summonmecha.com/#organization",
+      "name": "召唤机甲 SUMMON MECHA",
+      "alternateName": "SUMMON MECHA",
+      "url": "https://www.summonmecha.com/",
+      "logo": "https://www.summonmecha.com/assets/img/logo.svg",
+      "image": "https://www.summonmecha.com/assets/img/hero-mall.jpg",
+      "description": "全球商用机器人场景服务品牌运营商。通过 AI 智能匹配、全球机器人生态合作伙伴与本地化服务网络，帮助企业快速实现机器人商业落地。A global commercial robotics deployment platform connecting businesses with intelligent robots and local service networks.",
+      "email": "hello@summonmecha.com",
+      "slogan": "One Call. Robots Everywhere.",
+      "knowsLanguage": ["zh-CN", "en"],
+      "areaServed": [
+        { "@type": "AdministrativeArea", "name": "China" },
+        { "@type": "AdministrativeArea", "name": "United States" },
+        { "@type": "AdministrativeArea", "name": "Japan" },
+        { "@type": "AdministrativeArea", "name": "Singapore" },
+        { "@type": "AdministrativeArea", "name": "United Arab Emirates" },
+        { "@type": "AdministrativeArea", "name": "Saudi Arabia" }
+      ],
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "contactType": "sales",
+        "email": "hello@summonmecha.com",
+        "availableLanguage": ["zh-CN", "en"]
+      }
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://www.summonmecha.com/#website",
+      "url": "https://www.summonmecha.com/",
+      "name": "SUMMON MECHA 召唤机甲",
+      "publisher": { "@id": "https://www.summonmecha.com/#organization" },
+      "inLanguage": ["zh-CN", "en"]
+    },
+    {
+      "@type": "Service",
+      "@id": "https://www.summonmecha.com/#service",
+      "name": "Global Robot Deployment Service",
+      "serviceType": "Commercial robotics deployment and on-site operations",
+      "provider": { "@id": "https://www.summonmecha.com/#organization" },
+      "areaServed": ["China", "United States", "Japan", "Singapore", "United Arab Emirates", "Saudi Arabia"],
+      "hasOfferCatalog": {
+        "@type": "OfferCatalog",
+        "name": "Robotics Solutions For Every Industry",
+        "itemListElement": [
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Retail Robot Experience",       "description": "Enhance customer engagement with intelligent robots." } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Hotel Concierge Robotics",      "description": "Intelligent service from check-in guidance to in-room delivery." } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Exhibition Robot Guide",        "description": "Turn your booth into the centre of attention for visitors and press." } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Tourism Interactive Performance","description": "Immersive cultural experiences powered by visitor-facing robots." } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Education & Research Platform", "description": "Programmable robotics platforms for campuses and laboratories." } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Enterprise Brand Showcase",     "description": "Communicate your brand's technology vision through robotics." } }
+        ]
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<div class="grain" aria-hidden="true"></div>
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<a class="skip" href="#main" data-i18n="a11y.skip">跳到主要内容</a>
+
+<!-- ══════════════ NAV ══════════════ -->
+<header class="nav" id="nav">
+  <div class="nav__inner">
+    <a class="brand" href="#hero" aria-label="SUMMON MECHA">
+      <span class="brand__mark brand__mark--img" aria-hidden="true">
+        <img src="assets/img/logo-mark.png" alt="" width="60" height="34" decoding="async" />
+      </span>
+      <span class="brand__text">
+        <span class="brand__en">SUMMON MECHA</span>
+        <span class="brand__cn" data-i18n="brand.cn">召唤机甲</span>
+      </span>
+    </a>
+
+    <nav class="nav__menu" id="navMenu" aria-label="Main">
+      <a href="#solutions"  data-i18n="nav.solutions">解决方案</a>
+      <a href="#ecosystem"  data-i18n="nav.robots">机器人生态</a>
+      <a href="#industries" data-i18n="nav.industries">行业应用</a>
+      <a href="#partners"   data-i18n="nav.partners">合作伙伴</a>
+      <a href="#company"    data-i18n="nav.company">关于我们</a>
+    </nav>
+
+    <div class="nav__actions">
+      <div class="lang" id="lang" role="group" aria-label="Language">
+        <button type="button" class="lang__btn is-active" data-lang-set="zh" aria-pressed="true">中</button>
+        <span class="lang__sep" aria-hidden="true"></span>
+        <button type="button" class="lang__btn" data-lang-set="en" aria-pressed="false">EN</button>
+      </div>
+      <button type="button" class="btn btn--line btn--sm nav__cta" data-open-contact>
+        <span data-i18n="nav.contact">联系我们</span>
+      </button>
+      <button type="button" class="burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="navMenu">
+        <span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ══════════════ 1. HERO ══════════════ -->
+<section class="hero" id="hero" data-scene="mall">
+  <div class="hero__bg" aria-hidden="true">
+    <!-- 可选：若 assets/video/hero.mp4 存在则自动播放并覆盖在场景轮播之上；
+         文件缺失时静默移除，由下方的 4 场景轮播接管。
+         ⚠️ 这里**不能加 loop**：播完要停在最后一帧停留 3 秒再重播，
+         交给浏览器原生 loop 会立刻重播，停留无从谈起（逻辑在 main.js）。 -->
+    <video class="hero__video" id="heroVideo" muted playsinline preload="none">
+      <source src="assets/video/hero.mp4" type="video/mp4" />
+    </video>
+
+    <!-- 真实部署场景轮播：慢速推拉 + 交叉淡入 -->
+    <div class="hero__reel" id="heroReel">
+      <div class="hero__scene is-on" data-scene="mall"></div>
+      <div class="hero__scene" data-scene="hotel"></div>
+      <div class="hero__scene" data-scene="expo"></div>
+      <div class="hero__scene" data-scene="event"></div>
+    </div>
+
+    <div class="art art--sc-mall" id="heroArt"></div>
+    <div class="hero__grid"></div>
+    <div class="hero__glow"></div>
+    <div class="hero__grade"></div>
+    <div class="hero__sweep" id="heroSweep"></div>
+  </div>
+
+  <div class="hero__inner wrap">
+    <div class="hero__copy">
+      <p class="eyebrow anim" data-anim="1">
+        <span class="eyebrow__dot"></span>
+        <span data-i18n="hero.eyebrow">全球机器人场景服务平台</span>
+      </p>
+
+      <h1 class="hero__title">
+        <span class="anim" data-anim="2" data-i18n="hero.h1a">一声召唤</span>
+        <span class="anim hero__title-b" data-anim="3" data-i18n="hero.h1b">机甲登场</span>
+      </h1>
+
+      <p class="hero__sub anim" data-anim="4" data-i18n="hero.sub">
+        全球机器人场景服务平台，让企业快速拥有智能机器人服务能力。
+      </p>
+
+      <div class="hero__cta anim" data-anim="5">
+        <a class="btn btn--solid" href="#ecosystem">
+          <span data-i18n="hero.cta1">探索机器人</span>
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
+        </a>
+        <button type="button" class="btn btn--line" data-open-contact data-i18n="hero.cta2">获取解决方案</button>
+      </div>
+
+      <div class="scenes anim" data-anim="6">
+        <span class="scenes__label" data-i18n="hero.scenes">真实部署场景</span>
+        <div class="scenes__list" id="sceneList">
+          <button type="button" class="chip is-active" data-scene="mall"  data-i18n="scene.mall">国际购物中心</button>
+          <button type="button" class="chip" data-scene="hotel" data-i18n="scene.hotel">五星酒店大厅</button>
+          <button type="button" class="chip" data-scene="expo"  data-i18n="scene.expo">CES 科技展会</button>
+          <button type="button" class="chip" data-scene="event" data-i18n="scene.event">企业活动现场</button>
+        </div>
+        <span class="scenes__prog" id="sceneProg" aria-hidden="true"><i></i></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero__foot">
+    <div class="wrap hero__foot-in">
+      <span class="hero__hint" data-i18n="hero.hint">向下滚动</span>
+      <span class="hero__line" aria-hidden="true"></span>
+      <span class="hero__marks">GLOBAL ROBOT DEPLOYMENT NETWORK — NORTH AMERICA · EUROPE · ASIA · MIDDLE EAST</span>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 2. ROBOT ECOSYSTEM ══════════════ -->
+<section class="sec sec--eco" id="ecosystem">
+  <div class="wrap">
+    <header class="head">
+      <p class="eyebrow reveal"><span class="eyebrow__dot"></span><span data-i18n="eco.eyebrow">机器人生态</span></p>
+      <h2 class="h2 reveal" data-i18n="eco.title">Robot Ecosystem</h2>
+      <p class="lead reveal" data-i18n="eco.desc">覆盖商用场景的完整机器人矩阵，从人形到工业，从标准产品到品牌定制。</p>
+    </header>
+
+    <div class="bento">
+      <article class="eco reveal" data-span="3">
+        <div class="eco__media media">
+          <div class="art art--humanoid"></div>
+          <div class="media__photo" style="background-image:url('assets/img/eco-humanoid.jpg')"></div>
+        </div>
+        <div class="eco__body">
+          <span class="eco__idx">01</span>
+          <h3><span data-i18n="eco.1.name">人形机器人</span><em data-i18n="eco.1.en">Humanoid Robots</em></h3>
+          <p data-i18n="eco.1.desc">双足仿生结构，胜任接待、导览与品牌互动，让品牌拥有具身智能形象。</p>
+          <span class="more" data-i18n="eco.more">了解更多</span>
+        </div>
+      </article>
+
+      <article class="eco reveal" data-span="3">
+        <div class="eco__media media">
+          <div class="art art--service"></div>
+        </div>
+        <div class="eco__body">
+          <span class="eco__idx">02</span>
+          <h3><span data-i18n="eco.2.name">服务机器人</span><em data-i18n="eco.2.en">Service Robots</em></h3>
+          <p data-i18n="eco.2.desc">配送、清洁、巡检与安防，全天候稳定运行，直接替代重复性人力。</p>
+          <span class="more" data-i18n="eco.more">了解更多</span>
+        </div>
+      </article>
+
+      <article class="eco reveal" data-span="2">
+        <div class="eco__media media">
+          <div class="art art--ai"></div>
+          <div class="media__photo" style="background-image:url('assets/img/eco-ai.jpg')"></div>
+        </div>
+        <div class="eco__body">
+          <span class="eco__idx">03</span>
+          <h3><span data-i18n="eco.3.name">AI 互动机器人</span><em data-i18n="eco.3.en">AI Interactive Robots</em></h3>
+          <p data-i18n="eco.3.desc">多语种对话与情感化交互，把一次性客流变成品牌记忆点。</p>
+          <span class="more" data-i18n="eco.more">了解更多</span>
+        </div>
+      </article>
+
+      <article class="eco reveal" data-span="2">
+        <div class="eco__media media">
+          <div class="art art--industrial"></div>
+          <div class="media__photo" style="background-image:url('assets/img/eco-industrial.jpg')"></div>
+        </div>
+        <div class="eco__body">
+          <span class="eco__idx">04</span>
+          <h3><span data-i18n="eco.4.name">工业机器人</span><em data-i18n="eco.4.en">Industrial Robots</em></h3>
+          <p data-i18n="eco.4.desc">高精度协作机械臂与柔性产线，稳定提升产能与良率。</p>
+          <span class="more" data-i18n="eco.more">了解更多</span>
+        </div>
+      </article>
+
+      <article class="eco reveal" data-span="2">
+        <div class="eco__media media">
+          <div class="art art--custom"></div>
+        </div>
+        <div class="eco__body">
+          <span class="eco__idx">05</span>
+          <h3><span data-i18n="eco.5.name">定制机器人</span><em data-i18n="eco.5.en">Custom Robots</em></h3>
+          <p data-i18n="eco.5.desc">从外观涂装到能力配置，为品牌量身定制专属机器人形象。</p>
+          <span class="more" data-i18n="eco.more">了解更多</span>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 3. SOLUTIONS ══════════════ -->
+<section class="sec sec--sol" id="solutions">
+  <div class="wrap">
+    <header class="head head--split">
+      <div>
+        <p class="eyebrow reveal"><span class="eyebrow__dot"></span><span data-i18n="sol.eyebrow">行业解决方案</span></p>
+        <h2 class="h2 reveal" data-i18n="sol.title">机器人场景解决方案</h2>
+      </div>
+      <p class="lead reveal" data-i18n="sol.desc">一个场景，一套可落地的机器人服务方案。由本地服务网络完成交付与运维。</p>
+    </header>
+
+    <div class="grid grid--ind" id="industries">
+      <article class="ind reveal">
+        <div class="ind__media media"><div class="art art--retail"></div><div class="media__photo" style="background-image:url('assets/img/sol-retail.jpg')"></div></div>
+        <div class="ind__body">
+          <span class="tag" data-i18n="sol.1.tag">商业零售 · Retail</span>
+          <h3 data-i18n="sol.1.name">商场机器人互动体验</h3>
+          <p data-i18n="sol.1.desc">提升客户参与度和品牌体验。</p>
+        </div>
+      </article>
+
+      <article class="ind reveal">
+        <div class="ind__media media"><div class="art art--hotel"></div><div class="media__photo" style="background-image:url('assets/img/sol-hospitality.jpg')"></div></div>
+        <div class="ind__body">
+          <span class="tag" data-i18n="sol.2.tag">酒店服务 · Hospitality</span>
+          <h3 data-i18n="sol.2.name">酒店智能接待服务</h3>
+          <p data-i18n="sol.2.desc">从入住引导到客房配送的全程智能服务。</p>
+        </div>
+      </article>
+
+      <article class="ind reveal">
+        <div class="ind__media media"><div class="art art--events"></div><div class="media__photo" style="background-image:url('assets/img/sol-events.jpg')"></div></div>
+        <div class="ind__body">
+          <span class="tag" data-i18n="sol.3.tag">活动展会 · Events</span>
+          <h3 data-i18n="sol.3.name">展会机器人导览</h3>
+          <p data-i18n="sol.3.desc">让展台成为全场焦点，吸引人流与媒体关注。</p>
+        </div>
+      </article>
+
+      <article class="ind reveal">
+        <div class="ind__media media"><div class="art art--tourism"></div><div class="media__photo" style="background-image:url('assets/img/sol-tourism.jpg')"></div></div>
+        <div class="ind__body">
+          <span class="tag" data-i18n="sol.4.tag">文旅娱乐 · Tourism</span>
+          <h3 data-i18n="sol.4.name">文旅互动演艺</h3>
+          <p data-i18n="sol.4.desc">机器人与游客互动，打造沉浸式文旅体验。</p>
+        </div>
+      </article>
+
+      <article class="ind reveal">
+        <div class="ind__media media"><div class="art art--edu"></div><div class="media__photo" style="background-image:url('assets/img/sol-education.jpg')"></div></div>
+        <div class="ind__body">
+          <span class="tag" data-i18n="sol.5.tag">教育科研 · Education</span>
+          <h3 data-i18n="sol.5.name">教育与科研平台</h3>
+          <p data-i18n="sol.5.desc">为院校与实验室提供可编程机器人平台。</p>
+        </div>
+      </article>
+
+      <article class="ind reveal">
+        <div class="ind__media media"><div class="art art--enterprise"></div><div class="media__photo" style="background-image:url('assets/img/sol-enterprise.jpg')"></div></div>
+        <div class="ind__body">
+          <span class="tag" data-i18n="sol.6.tag">企业展示 · Enterprise</span>
+          <h3 data-i18n="sol.6.name">企业品牌科技展示</h3>
+          <p data-i18n="sol.6.desc">用机器人传递品牌的技术形象与未来感。</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 4. AI SUMMON CENTER ══════════════ -->
+<section class="sec sec--summon" id="summon">
+  <div class="summon__beam" aria-hidden="true"></div>
+  <div class="wrap wrap--narrow">
+    <header class="head head--center">
+      <p class="eyebrow reveal"><span class="eyebrow__dot"></span><span data-i18n="summon.eyebrow">AI 召唤中心</span></p>
+      <h2 class="h2 reveal" data-i18n="summon.title">一句话，召唤你的机器人方案</h2>
+      <p class="lead reveal" data-i18n="summon.desc">AI 结合全球机器人生态与本地服务网络，实时生成可执行的部署方案。</p>
+    </header>
+
+    <form class="console reveal" id="summonForm" autocomplete="off">
+      <div class="console__bar">
+        <span class="console__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="console__title">SUMMON MECHA · AI MATCHING ENGINE</span>
+        <span class="console__state" id="consoleState">READY</span>
+      </div>
+
+      <label class="console__label" for="summonInput" data-i18n="summon.label">描述你的机器人需求</label>
+
+      <div class="console__field">
+        <span class="console__prompt" aria-hidden="true">&gt;</span>
+        <textarea id="summonInput" name="need" rows="2"
+          placeholder="我需要一台机器人用于纽约商场开业活动。"
+          data-i18n-placeholder="summon.placeholder"></textarea>
+      </div>
+
+      <div class="console__foot">
+        <div class="console__examples">
+          <span data-i18n="summon.try">试试</span>
+          <button type="button" class="ex" data-example="mall"  data-i18n="summon.ex1">纽约商场开业活动</button>
+          <button type="button" class="ex" data-example="hotel" data-i18n="summon.ex2">迪拜酒店接待升级</button>
+          <button type="button" class="ex" data-example="expo"  data-i18n="summon.ex3">柏林展会导览机器人</button>
+        </div>
+        <button type="submit" class="btn btn--solid" id="summonBtn">
+          <span data-i18n="summon.btn">生成机器人方案</span>
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
+        </button>
+      </div>
+    </form>
+
+    <div class="result" id="summonResult" aria-live="polite">
+      <div class="result__head">
+        <span class="result__badge" id="resultBadge"><i></i><span data-i18n="summon.ready">方案待生成</span></span>
+        <span class="result__id" id="resultId">REF —</span>
+      </div>
+
+      <div class="result__grid">
+        <div class="rcell">
+          <span class="rcell__k" data-i18n="summon.r1">推荐机器人</span>
+          <span class="rcell__v" data-slot="robot">Humanoid Robot</span>
+        </div>
+        <div class="rcell">
+          <span class="rcell__k" data-i18n="summon.r2">应用场景</span>
+          <span class="rcell__v" data-slot="scene">Brand Event</span>
+        </div>
+        <div class="rcell">
+          <span class="rcell__k" data-i18n="summon.r3">部署方式</span>
+          <span class="rcell__v" data-slot="deploy">Local Partner Network</span>
+        </div>
+        <div class="rcell">
+          <span class="rcell__k" data-i18n="summon.r4">交付模式</span>
+          <span class="rcell__v" data-slot="delivery">On-site Service Team</span>
+        </div>
+      </div>
+
+      <div class="result__chain" id="resultChain">
+        <span class="chain" data-i18n="summon.c1">需求解析</span>
+        <span class="chain" data-i18n="summon.c2">全球机型匹配</span>
+        <span class="chain" data-i18n="summon.c3">本地服务网络调度</span>
+        <span class="chain" data-i18n="summon.c4">方案生成</span>
+      </div>
+
+      <p class="result__note" data-i18n="summon.note">
+        演示预览：正式方案由 AI 结合全球机器人可用性与本地服务网络实时生成，并由方案顾问确认。
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 5. GLOBAL NETWORK ══════════════ -->
+<section class="sec sec--net" id="network">
+  <div class="wrap">
+    <header class="head head--center">
+      <p class="eyebrow reveal"><span class="eyebrow__dot"></span><span data-i18n="net.eyebrow">全球网络</span></p>
+      <h2 class="h2 reveal" data-i18n="net.title">全球机器人服务网络</h2>
+      <p class="lead reveal" data-i18n="net.desc">无论机器人在哪里，交付与运维都发生在客户身边。</p>
+    </header>
+
+    <div class="mapbox reveal">
+      <div class="mapbox__map" id="mapHost" aria-hidden="true"></div>
+      <div class="mapbox__legend">
+        <span class="lg"><i class="lg__dot"></i><span data-i18n="region.cn">中国 · 上海总部</span></span>
+        <span class="lg"><i class="lg__dot"></i><span data-i18n="region.us">美国 · 旧金山 / 洛杉矶 / 奥斯汀 / 纽约</span></span>
+        <span class="lg"><i class="lg__dot lg__dot--dim"></i><span data-i18n="region.jp">日本 · 东京</span></span>
+        <span class="lg"><i class="lg__dot lg__dot--dim"></i><span data-i18n="region.sg">新加坡</span></span>
+        <span class="lg"><i class="lg__dot lg__dot--dim"></i><span data-i18n="region.me">中东 · 迪拜 / 利雅得</span></span>
+      </div>
+      <!-- 窄屏替代方案：地图缩到 37% 后城市标签不可读，改用文字行（桌面端 display:none） -->
+      <p class="mapbox__cities" data-i18n="map.cities">上海总部 · 旧金山 · 洛杉矶 · 奥斯汀 · 纽约 · 东京 · 新加坡 · 迪拜 · 利雅得</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat reveal">
+        <span class="stat__n" data-count="100" data-suffix="+">100+</span>
+        <span class="stat__k" data-i18n="net.stat1">机器人合作伙伴</span>
+      </div>
+      <div class="stat reveal">
+        <span class="stat__n" data-count="51" data-suffix="+">51+</span>
+        <span class="stat__k" data-i18n="net.stat2">覆盖城市</span>
+      </div>
+      <div class="stat reveal">
+        <span class="stat__n" data-count="6">6</span>
+        <span class="stat__k" data-i18n="net.stat3">服务国家</span>
+      </div>
+      <div class="stat reveal">
+        <span class="stat__n stat__n--txt" data-i18n="net.stat4v">24/7</span>
+        <span class="stat__k" data-i18n="net.stat4">本地化响应</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 6. PARTNERS ══════════════ -->
+<section class="sec sec--partners" id="partners">
+  <div class="wrap">
+    <header class="head head--center">
+      <p class="eyebrow reveal"><span class="eyebrow__dot"></span><span data-i18n="partner.eyebrow">合作伙伴</span></p>
+      <h2 class="h2 reveal" data-i18n="partner.title">与召唤机甲一起，把机器人带到现场</h2>
+    </header>
+
+    <div class="pgrid">
+      <article class="pcard reveal">
+        <div class="pcard__glow" aria-hidden="true"></div>
+        <span class="pcard__label" data-i18n="partner.a.label">企业客户</span>
+        <h3 data-i18n="partner.a.title">需要机器人服务？</h3>
+        <p data-i18n="partner.a.desc">联系我们获取方案。</p>
+        <button type="button" class="btn btn--solid" data-open-contact data-i18n="partner.a.btn">联系方案顾问</button>
+        <ul class="pcard__pts">
+          <li data-i18n="partner.a.p1">场景诊断与机型匹配</li>
+          <li data-i18n="partner.a.p2">本地化部署与现场运维</li>
+          <li data-i18n="partner.a.p3">按活动 / 按周期灵活服务</li>
+        </ul>
+      </article>
+
+      <article class="pcard pcard--alt reveal">
+        <div class="pcard__glow" aria-hidden="true"></div>
+        <span class="pcard__label" data-i18n="partner.b.label">机器人服务商</span>
+        <h3 data-i18n="partner.b.title">加入全球机器人生态网络。</h3>
+        <p data-i18n="partner.b.desc">成为本地交付伙伴，承接全球客户需求。</p>
+        <button type="button" class="btn btn--line" data-open-partner data-i18n="partner.b.btn">申请成为合作伙伴</button>
+        <ul class="pcard__pts">
+          <li data-i18n="partner.b.p1">全球客户需求对接</li>
+          <li data-i18n="partner.b.p2">机型资源与技术支持</li>
+          <li data-i18n="partner.b.p3">联合品牌与市场曝光</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 7. COMPANY ══════════════ -->
+<section class="band" id="company">
+  <div class="wrap band__in">
+    <p class="eyebrow reveal"><span class="eyebrow__dot"></span><span data-i18n="company.eyebrow">关于我们</span></p>
+    <h2 class="band__lead reveal" data-i18n="company.lead">不是机器人制造商，也不是机器人商城。</h2>
+    <p class="band__body reveal" data-i18n="company.body">
+      召唤机甲通过 AI 智能匹配、全球机器人生态合作伙伴和本地化服务网络，帮助企业快速实现机器人商业落地。
+    </p>
+    <div class="tags reveal">
+      <span class="tagpill" data-i18n="company.tag1">AI 智能匹配</span>
+      <span class="tagpill" data-i18n="company.tag2">全球机器人生态</span>
+      <span class="tagpill" data-i18n="company.tag3">本地化服务网络</span>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ══════════════ FOOTER ══════════════ -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__top">
+      <div class="footer__brand">
+        <a class="brand brand--footer" href="#hero">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" focusable="false">
+              <path class="mk-hex" d="M16 3.6 27 9.8v12.4L16 28.4 5 22.2V9.8z"/>
+              <path class="mk-core" d="M16 10.4 21.4 13.5v6.2L16 22.8 10.6 19.7v-6.2z"/>
+              <circle class="mk-dot" cx="16" cy="16" r="1.7"/>
+            </svg>
+          </span>
+          <span class="brand__text">
+            <span class="brand__en">SUMMON MECHA</span>
+            <span class="brand__cn" data-i18n="brand.cn">召唤机甲</span>
+          </span>
+        </a>
+        <p class="footer__tag">
+          <span data-i18n="footer.tag1">全球机器人场景服务平台</span>
+          <em data-i18n="footer.tag2">Global Robot Deployment Platform</em>
+        </p>
+      </div>
+
+      <nav class="footer__cols" aria-label="Footer">
+        <div class="fcol">
+          <h4 data-i18n="footer.c1">解决方案</h4>
+          <a href="#solutions"  data-i18n="footer.c1a">场景解决方案</a>
+          <a href="#industries" data-i18n="footer.c1b">行业应用</a>
+          <a href="#summon"     data-i18n="footer.c1c">AI 召唤中心</a>
+        </div>
+        <div class="fcol">
+          <h4 data-i18n="footer.c2">机器人生态</h4>
+          <a href="#ecosystem" data-i18n="footer.c2a">人形机器人</a>
+          <a href="#ecosystem" data-i18n="footer.c2b">服务机器人</a>
+          <a href="#ecosystem" data-i18n="footer.c2c">定制机器人</a>
+        </div>
+        <div class="fcol">
+          <h4 data-i18n="footer.c3">公司</h4>
+          <a href="#company"  data-i18n="footer.c3a">关于我们</a>
+          <a href="#network"  data-i18n="footer.c3b">全球网络</a>
+          <a href="#partners" data-i18n="footer.c3c">成为合作伙伴</a>
+        </div>
+        <div class="fcol">
+          <h4 data-i18n="footer.c4">联系方式</h4>
+          <a href="mailto:hello@summonmecha.com">hello@summonmecha.com</a>
+          <a href="tel:+8600000000000">+86 000 0000 0000</a>
+          <button type="button" class="flink" data-open-contact data-i18n="footer.c4c">联系我们</button>
+        </div>
+      </nav>
+    </div>
+
+    <div class="footer__bottom">
+      <span data-i18n="footer.rights">© 2026 召唤机甲 SUMMON MECHA. 保留所有权利。</span>
+      <span class="footer__loc" data-i18n="footer.loc">全球商用机器人场景服务品牌运营商</span>
+    </div>
+  </div>
+</footer>
+
+<!-- ══════════════ CONTACT MODAL ══════════════ -->
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
+  <div class="modal__bg" data-close-modal></div>
+  <div class="modal__panel" role="document">
+    <button type="button" class="modal__x" data-close-modal aria-label="Close">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+    </button>
+
+    <span class="modal__label" id="modalKind" data-i18n="modal.label">企业客户</span>
+    <h3 class="modal__title" id="modalTitle" data-i18n="modal.title">联系我们</h3>
+    <p class="modal__sub" data-i18n="modal.sub">留下需求，方案顾问将在 1 个工作日内与你联系。</p>
+
+    <form class="form" id="contactForm" novalidate>
+      <div class="form__row">
+        <label class="field">
+          <span data-i18n="modal.name">姓名</span>
+          <input type="text" name="name" required data-i18n-placeholder="modal.namePh" placeholder="你的姓名" />
+        </label>
+        <label class="field">
+          <span data-i18n="modal.company">公司</span>
+          <input type="text" name="company" data-i18n-placeholder="modal.companyPh" placeholder="公司名称" />
+        </label>
+      </div>
+      <label class="field">
+        <span data-i18n="modal.email">邮箱</span>
+        <input type="email" name="email" required data-i18n-placeholder="modal.emailPh" placeholder="name@company.com" />
+      </label>
+      <label class="field">
+        <span id="msgLabel" data-i18n="modal.msg">需求描述</span>
+        <textarea name="message" rows="3" data-i18n-placeholder="modal.msgPh" placeholder="例如：我需要一台机器人用于纽约商场开业活动。"></textarea>
+      </label>
+      <div class="form__foot">
+        <button type="button" class="btn btn--ghost" data-close-modal data-i18n="modal.cancel">取消</button>
+        <button type="submit" class="btn btn--solid" data-i18n="modal.submit">提交需求</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/map.js"></script>
+<script src="assets/js/main.js"></script>
+</body>
+</html>

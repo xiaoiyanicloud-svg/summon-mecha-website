@@ -1,0 +1,69 @@
+# SUMMON MECHA — https://www.summonmecha.com
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /server/
+Disallow: /_tools/
+Disallow: /_scaffold-backup/
+
+# AI 搜索 / 生成式引擎（GEO）：营销官网默认开放，换取 AI 引用曝光
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: Bytespider
+Allow: /
+
+# ── 谷歌（美国主战场）──
+User-agent: Googlebot
+Allow: /
+
+# ── 国内主流 ── 百度：不渲染 JS，静态 HTML + sitemap 是它的主粮
+User-agent: Baiduspider
+Allow: /
+
+# 神马搜索（UC / 移动端）
+User-agent: YisouSpider
+Allow: /
+
+# 搜狗（腾讯 / 微信入口）
+User-agent: Sogou web spider
+Allow: /
+
+# 360 搜索
+User-agent: 360Spider
+Allow: /
+
+# Bing（国际 + 中国版）
+User-agent: bingbot
+Allow: /
+
+# 站点地图
+Sitemap: https://www.summonmecha.com/sitemap.xml
