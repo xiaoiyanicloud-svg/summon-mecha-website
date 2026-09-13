@@ -9,8 +9,13 @@
   var DICT = {
     zh: {
       'meta.title': '召唤机甲 SUMMON MECHA — 机器人租赁 · 场景部署 · 全球 6 国 51+ 城服务',
+      'contact.quoteBtn': '获取报价',
+      'contact.quotePrefill': '我想了解「{n}」的租售方案与报价。',
+      'hero.ctaQuote': '免费获取方案报价',
+      'hero.ctaBrowse': '浏览租售方案',
       'meta.desc': '机器人租赁与场景部署服务：迎宾、展会、酒店、商场、工厂全场景，6 国 51+ 城本地交付运维，一天起租、最快两周落地，含操作员与远程运维。',
       'faq.eyebrow': '常见问题',
+      'partner.trust': '500+ 商业场景交付 · 6 国本地团队 · 24/7 远程运维',
       'faq.title': '关于机器人场景服务',
       'faq.q1': '你们覆盖哪些地区？',
       'faq.a1': '服务覆盖 6 国 51+ 城：中国大陆、美国、日本、新加坡、阿联酋、沙特，由本地团队完成交付与运维。',
@@ -195,8 +200,13 @@
 
     en: {
       'meta.title': 'SUMMON MECHA — Robot Rental & Deployment | Events, Hotels, Malls | 6 Countries',
+      'contact.quoteBtn': 'Get a Quote',
+      'contact.quotePrefill': 'I would like a rental / purchase plan for {n}.',
+      'hero.ctaQuote': 'Get a Free Quote',
+      'hero.ctaBrowse': 'Browse Rent & Sale Plans',
       'meta.desc': 'Robot rental & deployment for events, hotels, malls and factories. Humanoid, service & AI robots across 6 countries / 51+ cities — from 1-day rentals to full-time operation, operators included.',
       'faq.eyebrow': 'FAQ',
+      'partner.trust': '500+ commercial deployments · local teams in 6 countries · 24/7 remote ops',
       'faq.title': 'About Robot Deployment Service',
       'faq.q1': 'Which regions do you cover?',
       'faq.a1': '6 countries across 51+ cities: mainland China, the United States, Japan, Singapore, the UAE and Saudi Arabia — delivered and operated by local teams.',
@@ -381,8 +391,13 @@
 
     ja: {
       'meta.title': 'SUMMON MECHA — ロボットレンタル・導入実装｜イベント・ホテル・商業施設 6か国対応',
+      'contact.quoteBtn': '見積もり取得',
+      'contact.quotePrefill': '「{n}」のレンタル・購入プランと見積もりを知りたい。',
+      'hero.ctaQuote': '無料で見積もり取得',
+      'hero.ctaBrowse': 'レンタル・販売プランを見る',
       'meta.desc': 'ロボットレンタル・導入実装サービス。迎接・展示会・ホテル・商業施設・工場まで6か国51以上の都市で対応。1日から契約、最短2週間で導入、オペレーター込み。',
       'faq.eyebrow': 'よくある質問',
+      'partner.trust': '500件以上の導入実績 · 6か国の現地チーム · 24/7遠隔監視',
       'faq.title': 'ロボット実装サービスについて',
       'faq.q1': '対応地域は？',
       'faq.a1': '中国本土・アメリカ・日本・シンガポール・UAE・サウジアラビアの6か国51以上の都市。現地チームが導入・運用を担当します。',

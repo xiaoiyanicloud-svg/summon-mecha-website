@@ -194,6 +194,7 @@
 </script>
 </head>
 <body>
+  <a class="skip-link" href="#solutions">跳到主要内容</a>
 
 <div class="grain" aria-hidden="true"></div>
 <div class="progress" id="progress" aria-hidden="true"></div>
@@ -280,8 +281,11 @@
       </h1>
 
       <p class="hero__sub anim" data-anim="4" data-i18n="hero.sub">
-        服务覆盖 6 国 51+ 城，让企业快速拥有智能机器人服务能力。
-      </p>
+        服务覆盖 6 国 51+ 城，让企业快速拥有智能机器人服务能力。</p>
+      <div class="hero__cta anim" data-anim="6">
+        <button type="button" class="btn btn--solid" data-open-contact data-i18n="hero.ctaQuote">免费获取方案报价</button>
+        <a class="btn btn--ghost" href="#solutions" data-i18n="hero.ctaBrowse">浏览租售方案</a>
+      </div>
 
       <!-- AI 提问条：把品牌口号「一声召唤」做成字面可交互的入口。
            视觉复用中段原有的 .console 玻璃面板，只加 --hero 修饰类做单行紧凑化；
@@ -389,7 +393,7 @@
       <div class="carousel__track" id="solTrack">
 
         <article class="ind ind--robot reveal">
-          <div class="ind__media media"><div class="art art--custom"></div><div class="media__photo" style="background-image:url('assets/img/eco-custom.jpg')"></div></div>
+          <div class="ind__media media"><span class="ind__type t-custom">定制</span><div class="art art--custom"></div><div class="media__photo" style="background-image:url('assets/img/eco-custom.jpg')"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.tag.robot">机器人矩阵 · Robots</span>
             <h3 data-i18n="eco.5.name">定制机器人</h3>
@@ -398,7 +402,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><div class="art art--retail"></div><div class="media__photo" style="background-image:url('assets/img/sol-retail.jpg')"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--retail"></div><div class="media__photo" style="background-image:url('assets/img/sol-retail.jpg')"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.1.tag">商业零售 · Retail</span>
             <h3 data-i18n="sol.1.name">商场机器人互动体验</h3>
@@ -407,7 +411,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><div class="art art--hotel"></div><div class="media__photo" style="background-image:url('assets/img/sol-hospitality.jpg')"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--hotel"></div><div class="media__photo" style="background-image:url('assets/img/sol-hospitality.jpg')"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.2.tag">酒店服务 · Hospitality</span>
             <h3 data-i18n="sol.2.name">酒店智能接待服务</h3>
@@ -416,7 +420,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><div class="art art--events"></div><div class="media__photo" style="background-image:url('assets/img/sol-events.jpg')"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--events"></div><div class="media__photo" style="background-image:url('assets/img/sol-events.jpg')"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.3.tag">活动展会 · Events</span>
             <h3 data-i18n="sol.3.name">展会机器人导览</h3>
@@ -425,7 +429,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><div class="art art--tourism"></div><div class="media__photo" style="background-image:url('assets/img/sol-tourism.jpg')"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--tourism"></div><div class="media__photo" style="background-image:url('assets/img/sol-tourism.jpg')"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.4.tag">文旅娱乐 · Tourism</span>
             <h3 data-i18n="sol.4.name">文旅互动演艺</h3>
@@ -434,7 +438,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><div class="art art--edu"></div><div class="media__photo" style="background-image:url('assets/img/sol-education.jpg')"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--edu"></div><div class="media__photo" style="background-image:url('assets/img/sol-education.jpg')"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.5.tag">教育科研 · Education</span>
             <h3 data-i18n="sol.5.name">教育与科研平台</h3>
@@ -443,7 +447,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><div class="art art--enterprise"></div><div class="media__photo" style="background-image:url('assets/img/sol-enterprise.jpg')"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--enterprise"></div><div class="media__photo" style="background-image:url('assets/img/sol-enterprise.jpg')"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.6.tag">企业展示 · Enterprise</span>
             <h3 data-i18n="sol.6.name">企业品牌科技展示</h3>
@@ -452,7 +456,7 @@
         </article>
 
         <article class="ind ind--robot reveal">
-          <div class="ind__media media">
+          <div class="ind__media media"><span class="ind__type t-sale">售</span>
             <div class="art art--humanoid"></div>
             <div class="media__photo" style="background-image:url('assets/img/eco-humanoid.jpg')"></div>
           </div>
@@ -464,7 +468,7 @@
         </article>
 
         <article class="ind ind--robot reveal">
-          <div class="ind__media media"><div class="art art--service"></div><div class="media__photo" style="background-image:url('assets/img/eco-service.jpg')"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--service"></div><div class="media__photo" style="background-image:url('assets/img/eco-service.jpg')"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.tag.robot">机器人矩阵 · Robots</span>
             <h3 data-i18n="eco.2.name">服务机器人</h3>
@@ -473,7 +477,7 @@
         </article>
 
         <article class="ind ind--robot reveal">
-          <div class="ind__media media">
+          <div class="ind__media media"><span class="ind__type t-rent">租</span>
             <div class="art art--ai"></div>
             <div class="media__photo" style="background-image:url('assets/img/eco-ai.jpg')"></div>
           </div>
@@ -485,7 +489,7 @@
         </article>
 
         <article class="ind ind--robot reveal">
-          <div class="ind__media media">
+          <div class="ind__media media"><span class="ind__type t-sale">售</span>
             <div class="art art--industrial"></div>
             <div class="media__photo" style="background-image:url('assets/img/eco-industrial.jpg')"></div>
           </div>
@@ -733,7 +737,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/js/i18n.js?v=20260914k"></script>
+<script src="assets/js/i18n.js?v=20260914l"></script>
 <script src="assets/js/map.js?v=20260913c"></script>
 <script src="assets/js/main.js?v=20260913c"></script>
 <script src="assets/js/carousel.js?v=20260914a"></script>

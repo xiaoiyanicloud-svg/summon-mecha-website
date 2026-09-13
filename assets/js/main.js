@@ -799,12 +799,15 @@
     var img = c.img
       ? '<div class="media__photo" style="background-image:url(\'' + c.img + '\')"></div>'
       : '';
+    var tl = { rent:{zh:'租',en:'RENT',ja:'レンタル'}, sale:{zh:'售',en:'SALE',ja:'販売'}, custom:{zh:'定制',en:'CUSTOM',ja:'カスタム'} }[c.type || 'rent'] || {zh:'租',en:'RENT',ja:'レンタル'};
     return '<article class="ind reveal in">'
-      + '<div class="ind__media media"><div class="art art--' + c.art + '"></div>' + img + '</div>'
+      + '<div class="ind__media media"><div class="art art--' + c.art + '"></div>' + img
+      + '<span class="ind__type t-' + (c.type || 'rent') + '">' + escHTML(tl[window.I18N ? window.I18N.lang : 'zh'] || tl.zh) + '</span></div>'
       + '<div class="ind__body">'
       + '<span class="tag">' + escHTML(pick(c.tag)) + '</span>'
       + '<h3>' + escHTML(pick(c.name)) + '</h3>'
       + '<p>' + escHTML(pick(c.desc)) + '</p>'
+      + '<button type="button" class="card__quote" data-name="' + escHTML(pick(c.name)) + '">' + escHTML(t('contact.quoteBtn')) + '</button>'
       + '</div></article>';
   }
   function escHTML(s) {
@@ -827,6 +830,16 @@
     })['catch'](function () { /* 静态兜底 */ });
   }
   document.addEventListener('langchange', function () { renderSolutions(); });
+  /* F3：卡片「获取报价」→ 打开弹窗并预填需求（带卡片名，来源标记） */
+  var track = $('#solTrack');
+  if (track) track.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.card__quote') : null;
+    if (!btn) return;
+    openModal('client');
+    var f = $('textarea[name="message"]', contactForm);
+    if (f) f.value = (window.I18N ? t('contact.quotePrefill') : '我想了解「{n}」的租赁报价。').replace('{n}', btn.getAttribute('data-name') || '');
+    f && f.focus();
+  });
 
   function boot() {
     safe(initReveal);
@@ -835,6 +848,13 @@
     safe(onScroll);
     safe(loadSiteSettings);
     safe(loadSolutions);
+    safe(function(){   // F4: FAQ 手风琴（首项默认展开）
+      $('.faq__item').forEach(function (el, i) {
+        if (i === 0) el.classList.add('is-open');
+        var h3 = $('h3', el);
+        if (h3) h3.addEventListener('click', function () { el.classList.toggle('is-open'); });
+      });
+    });
     /* 首屏文案动画需要重排一次，确保语言切换后序次正确 */
     if (window.I18N) window.I18N.apply(window.I18N.lang);
   }
