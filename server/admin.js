@@ -54,6 +54,14 @@ function summary() {
     client: leads.filter(function (l) { return l.kind === 'client'; }).length,
     partner: leads.filter(function (l) { return l.kind === 'partner'; }).length,
     hasCustomRules: !!store.readJson('rules.json', null),
+    daily: (function () {
+      const out = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+        out.push({ d: d.slice(5), n: leads.filter(function (l) { return (l.receivedAt || '').slice(0, 10) === d; }).length });
+      }
+      return out;
+    })(),
   };
 }
 
@@ -148,6 +156,9 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const url = new URL(req.url, 'http://x');
     const q = (url.searchParams.get('q') || '').toLowerCase();
     const filter = url.searchParams.get('filter') || 'all';
+    const range = url.searchParams.get('range') || 'all';
+    if (range === 'today') { const t0 = new Date().toISOString().slice(0,10); leads = leads.filter(function(l){ return (l.receivedAt||'').slice(0,10) === t0; }); }
+    if (range === '7d') { const t0 = Date.now() - 7*86400000; leads = leads.filter(function(l){ return new Date(l.receivedAt||0).getTime() >= t0; }); }
     if (filter === 'pending') leads = leads.filter(function (l) { return l.status === 'new' && !l.spam; });
     if (filter === 'spam') leads = leads.filter(function (l) { return l.spam; });
     if (filter === 'client' || filter === 'partner') leads = leads.filter(function (l) { return l.kind === filter; });

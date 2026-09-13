@@ -781,6 +781,9 @@
       var bi = document.getElementById('beianIcp');
       var bp = document.getElementById('beianPs');
       var beian = ((d || {}).settings || {}).beian || {};
+      var ann = ((d || {}).settings || {}).announcement;
+      var n = document.getElementById('siteNotice');
+      if (n && ann && ann.enabled && ann.text) { n.textContent = ann.text; n.hidden = false; }
       if (b && (beian.icp || beian.ps)) {
         b.hidden = false;
         if (bi && beian.icp) { bi.textContent = beian.icp; bi.hidden = false; } else if (bi) { bi.hidden = true; }
