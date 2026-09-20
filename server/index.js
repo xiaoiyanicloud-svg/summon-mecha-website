@@ -291,6 +291,32 @@ const server = http.createServer(function (req, res) {
       });
   }
 
+  /* D3: 前端错误上报（填补"后端挂了无感知"的反向盲区：前端 JS 故障可观测） */
+  if (pathname === '/api/log' && req.method === 'POST') {
+    if (!rateLimit('log:' + clientIp(req), 20, 60000)) {
+      return send(res, 429, { error: 'too many' });
+    }
+    return readJson(req, 8 * 1024)
+      .then(function (body) {
+        const msgs = Array.isArray(body.msgs) ? body.msgs.slice(0, 10) : [];
+        if (msgs.length) {
+          const dir = path.join(store.DATA_DIR);
+          fs.mkdirSync(dir, { recursive: true });
+          msgs.forEach(function (m) {
+            fs.appendFileSync(path.join(dir, 'errors.jsonl'), JSON.stringify({
+              at: new Date().toISOString(),
+              msg: String(m.msg || '').slice(0, 300),
+              src: String(m.src || '').slice(0, 200),
+              page: String(m.page || '').slice(0, 120),
+              lang: String(m.lang || '').slice(0, 8),
+            }) + '\n');
+          });
+        }
+        send(res, 204, '');
+      })
+      .catch(function () { send(res, 400, { error: 'bad' }); });
+  }
+
   if (pathname === '/api/recommend' && req.method === 'POST') {
     if (!rateLimit('r:' + clientIp(req),
         parseInt(process.env.RECOMMEND_RATE_MAX || '30', 10), 60000)) {

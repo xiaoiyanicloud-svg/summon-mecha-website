@@ -10,6 +10,7 @@
     zh: {
       'meta.title': '召唤机甲 SUMMON MECHA — 机器人租赁 · 场景部署 · 全球 6 国 51+ 城服务',
       'contact.quoteBtn': '获取报价',
+      'modal.sending': '提交中…',
       'contact.quotePrefill': '我想了解「{n}」的租售方案与报价。',
       'hero.ctaQuote': '顾问免费定制报价',
       'hero.ctaBrowse': '浏览租售方案',
@@ -418,6 +419,7 @@
     en: {
       'meta.title': 'SUMMON MECHA — Robot Rental & Deployment | Events, Hotels, Malls | 6 Countries',
       'contact.quoteBtn': 'Get a Quote',
+      'modal.sending': 'Sending…',
       'contact.quotePrefill': 'I would like a rental / purchase plan for {n}.',
       'hero.ctaQuote': 'Free Custom Quote',
       'hero.ctaBrowse': 'Browse Rent & Sale Plans',
@@ -825,6 +827,7 @@
     ja: {
       'meta.title': 'SUMMON MECHA — ロボットレンタル・導入実装｜イベント・ホテル・商業施設 6か国対応',
       'contact.quoteBtn': '見積もり取得',
+      'modal.sending': '送信中…',
       'contact.quotePrefill': '「{n}」のレンタル・購入プランと見積もりを知りたい。',
       'hero.ctaQuote': '無料カスタム見積',
       'hero.ctaBrowse': 'レンタル・販売プランを見る',

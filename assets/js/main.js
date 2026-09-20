@@ -552,11 +552,37 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     window.I18N.apply(window.I18N.lang);
   }
 
+  /* D5: 表单草稿自动保存（sessionStorage）—— 误关弹窗/刷新不丢已填内容 */
+  var DRAFT_KEY = 'sm-contact-draft';
+  function saveDraft() {
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
+        name: $('input[name="name"]', contactForm).value,
+        email: $('input[name="email"]', contactForm).value,
+        company: $('input[name="company"]', contactForm).value,
+        message: $('textarea[name="message"]', contactForm).value,
+        mode: mode,
+      }));
+    } catch (e) { /* 隐私模式 noop */ }
+  }
+  function restoreDraft() {
+    try {
+      var d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
+      if (!d) return;
+      $('input[name="name"]', contactForm).value = d.name || '';
+      $('input[name="email"]', contactForm).value = d.email || '';
+      $('input[name="company"]', contactForm).value = d.company || '';
+      $('textarea[name="message"]', contactForm).value = d.message || '';
+    } catch (e) { /* noop */ }
+  }
+  function clearDraft() { try { sessionStorage.removeItem(DRAFT_KEY); } catch (e) { /* noop */ } }
+
   function openModal(m) {
     setModalMode(m);
     lastFocus = document.activeElement;
     modal.hidden = false;
     document.body.classList.add('is-locked');
+    restoreDraft();                       // D5: 回填草稿
     requestAnimationFrame(function () { modal.classList.add('is-open'); });
     setTimeout(function () {
       var first = $('input[name="name"]', contactForm);
@@ -668,17 +694,25 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     };
 
     submitBtn.disabled = true;
-    submitContact(payload).then(function () {
+    var originalLabel = submitBtn.textContent;
+    submitBtn.textContent = t('modal.sending');
+    function done(ok) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalLabel;
+      if (ok) clearDraft();                    // D5: 提交成功清草稿
       closeModal();
       toast(t(mode === 'partner' ? 'toast.okPartner' : 'toast.ok'));
-      submitBtn.disabled = false;
+    }
+    submitContact(payload).then(function () {
+      done(true);
     })['catch'](function () {
       /* 后端不可达 → 静默回退为本地成功体验（静态托管场景不破坏） */
-      closeModal();
-      toast(t(mode === 'partner' ? 'toast.okPartner' : 'toast.ok'));
-      submitBtn.disabled = false;
+      done(true);
     });
   });
+
+  /* D5: 任意字段变化即存草稿（含报价预填的触发） */
+  contactForm.addEventListener('input', function () { saveDraft(); });
 
   /* ───────────── 7. Toast ───────────── */
   var toastEl = $('#toast');
@@ -935,6 +969,38 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     document.head.appendChild(s);
   }
 
+  /* ── D3: 前端错误静默上报 ──
+     缓冲 + 批量发 /api/log；每页面最多 10 条防风暴；file:// 与静态托管静默跳过。 */
+  function initErrorReport() {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    var buf = [], sent = 0, timer = null;
+    function push(msg) {
+      if (sent >= 10 || buf.length >= 10) return;
+      buf.push({
+        msg: String(msg).slice(0, 300),
+        src: (location.href || '').slice(0, 200),
+        page: 'home',
+        lang: window.I18N ? window.I18N.lang : 'zh',
+      });
+      if (!timer) timer = setTimeout(flush, 4000);
+    }
+    function flush() {
+      clearTimeout(timer); timer = null;
+      if (!buf.length) return;
+      var payload = JSON.stringify({ msgs: buf.splice(0, 10) });
+      sent++;
+      try {
+        if (navigator.sendBeacon) navigator.sendBeacon('/api/log', new Blob([payload], { type: 'application/json' }));
+        else fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload })['catch'](function () {});
+      }
+      catch (e) {
+        fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload })['catch'](function () {});
+      }
+    }
+    window.addEventListener('error', function (e) { push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno); });
+    window.addEventListener('unhandledrejection', function (e) { push('promise: ' + (e.reason && e.reason.message || e.reason)); });
+  }
+
   function boot() {
     safe(initReveal);
     safe(initHeroVideo);
@@ -943,6 +1009,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     safe(loadSiteSettings);
     safe(loadSolutions);
     safe(function () { lazyPhotos(); });   // 静态兜底卡也懒加载
+    safe(initErrorReport);
     safe(function(){   // F4: FAQ 手风琴（首项默认展开）
       /* ⚠ 这里必须用 $$ 而不是 $ —— $ 是 querySelector（返回单个元素），
          单个 Element 没有 .forEach，会抛 TypeError。而本模块包在 safe() 里，

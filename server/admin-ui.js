@@ -190,7 +190,7 @@ function renderDash(){
     el.innerHTML='<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px"><div style="color:#667085;font-size:13px;margin-bottom:10px">近 7 天新增线索</div><div style="display:flex;gap:10px;align-items:flex-end">'+bars+'</div></div>'
       +'<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px">'
       +card('今日新增',s.today,'#2F80FF')+card('待跟进',s.pending,'#d9822b')+card('累计线索',s.total)
-      +card('垃圾拦截',s.spam,'#d64545')+'</div>'
+      +card('垃圾拦截',s.spam,'#d64545')+card('前端错误 24h',s.errors24h||0,s.errors24h?'#d64545':'#667085')+'</div>'
       +'<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px">'
       +card('企业客户',s.client)+card('生态合作',s.partner)
       +card('自定义规则',s.hasCustomRules?'已启用':'未启用',s.hasCustomRules?'#1a9c5b':'#667085')+'</div>'
@@ -633,7 +633,15 @@ function renderSettings(){
 +'</div>'
 +'<div id="trustedit"></div>'
 +'<div style="margin-top:10px"><button class="btn" id="tsave">保存信任与资质</button> <span id="terr" style="color:#d64545;font-size:13px"></span></div>'
-+'</div>'+'<p style="color:#667085;margin-bottom:10px">通用扩展位：保存任意 JSON 对象（如公告、开关）。前端可经 GET /api/settings 读取。其中 contact.email / contact.phone 即上方表单写入的联系方式。</p>'
++'</div>'
+    +'<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px">'
+    +'<div style="font-weight:600;margin-bottom:10px">数据备份与迁移（D4）</div>'
+    +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
+    +'<a class="btn btn--ghost" style="text-decoration:none" href="/api/admin/export">导出全部数据（JSON）</a>'
+    +'<label class="btn btn--ghost" style="cursor:pointer;margin:0">导入备份<input type="file" id="impfile" accept=".json" style="display:none"/></label>'
+    +'<span id="impmsg" style="color:#667085;font-size:13px">导出含线索/方案/规则/配置，导入为覆盖式恢复</span>'
+    +'</div></div>'
+    +'<p style="color:#667085;margin-bottom:10px">通用扩展位：保存任意 JSON 对象（如公告、开关）。前端可经 GET /api/settings 读取。其中 contact.email / contact.phone 即上方表单写入的联系方式。</p>'
       +'<textarea id="sjson" rows="12" style="font-family:Consolas,monospace;font-size:12px">'+esc(JSON.stringify(r.settings||{},null,2))+'</textarea>'
       +'<div style="margin-top:10px"><button class="btn" id="ssave">保存</button> <span id="serr" style="color:#d64545"></span></div>';
     var ann=cur.announcement||{};
@@ -693,6 +701,20 @@ function renderSettings(){
       if(typeof obj!=='object'||obj===null||Array.isArray(obj)){errEl.textContent='请填写一个 JSON 对象';return;}
       /* 通用扩展位是整体替换语义（与其它分块保存的合并语义不同），显式传 true */
       push(obj,'配置已保存','serr',true);
+    };
+    /* D4: 导入备份 */
+    document.getElementById('impfile').onchange=function(){
+      var f=this.files[0]; if(!f) return;
+      var msg=document.getElementById('impmsg');
+      var rd=new FileReader();
+      rd.onload=function(){
+        var data; try{data=JSON.parse(rd.result);}catch(e){msg.textContent='文件不是合法 JSON：'+e.message;return;}
+        if(!confirm('导入将覆盖当前的线索/方案/规则/配置，确认继续？'))return;
+        api('/api/admin/import',{method:'POST',body:JSON.stringify(data)})
+          .then(function(r){msg.textContent='导入完成：'+JSON.stringify(r.counts);toast('数据已恢复');})
+          .catch(function(e){msg.textContent='导入失败：'+e.message;});
+      };
+      rd.readAsText(f);
     };
   });
 }

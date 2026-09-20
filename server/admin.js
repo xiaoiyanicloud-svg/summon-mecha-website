@@ -64,6 +64,16 @@ function summary() {
     client: leads.filter(function (l) { return l.kind === 'client'; }).length,
     partner: leads.filter(function (l) { return l.kind === 'partner'; }).length,
     hasCustomRules: !!store.readJson('rules.json', null),
+    errors24h: (function () {
+      try {
+        const f = require('path').join(store.DATA_DIR, 'errors.jsonl');
+        const t0 = Date.now() - 86400000;
+        return fs.readFileSync(f, 'utf8').split('\n').filter(function (l) {
+          if (!l.trim()) return false;
+          try { return new Date(JSON.parse(l).at).getTime() >= t0; } catch (e) { return false; }
+        }).length;
+      } catch (e) { return 0; }
+    })(),
     daily: (function () {
       const out = [];
       for (let i = 6; i >= 0; i--) {
@@ -188,6 +198,52 @@ module.exports = async function handleAdmin(req, res, pathname) {
       return [l.name, l.email, l.company, l.message].some(function (v) { return (v || '').toLowerCase().indexOf(q) >= 0; });
     });
     return send(res, 200, { leads: leads.slice(0, 500) });
+  }
+
+  /* D4: 全量导出（数据迁移 / 备份） */
+  if (pathname === '/api/admin/export' && req.method === 'GET') {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      version: 1,
+      settings: store.readJson('settings.json', {}),
+      rules: store.readJson('rules.json', null),
+      solutions: require('./content').getSolutions(),
+      leads: store.readLeads(),
+    };
+    return send(res, 200, payload, {
+      'Content-Disposition': 'attachment; filename="summonmecha-backup-' + new Date().toISOString().slice(0, 10) + '.json"',
+    });
+  }
+
+  /* D4: 导入恢复（覆盖式；字段校验失败整包拒绝，不写一半） */
+  if (pathname === '/api/admin/import' && req.method === 'POST') {
+    const body = await readBody(req, res); if (body === null) return;
+    const content = require('./content');
+    if (body.solutions !== undefined) {
+      const err = content.validateSolutions(body.solutions);
+      if (err) return send(res, 400, { error: 'solutions: ' + err });
+    }
+    if (body.rules !== undefined && body.rules !== null && !Array.isArray(body.rules)) {
+      return send(res, 400, { error: 'rules 必须是数组或 null' });
+    }
+    if (body.leads !== undefined) {
+      if (!Array.isArray(body.leads)) return send(res, 400, { error: 'leads 必须是数组' });
+      for (const l of body.leads) {
+        if (!l || typeof l !== 'object' || !l.id || !l.email) return send(res, 400, { error: 'leads 存在非法记录' });
+      }
+    }
+    const counts = {};
+    if (body.settings !== undefined && body.settings !== null) { store.writeJson('settings.json', body.settings); counts.settings = 1; }
+    if (body.rules !== undefined) { store.writeJson('rules.json', body.rules && body.rules.length ? body.rules : null); counts.rules = (body.rules || []).length; }
+    if (body.solutions !== undefined) { content.saveSolutions(body.solutions); counts.solutions = body.solutions.length; }
+    if (body.leads !== undefined) {
+      const fs2 = require('fs');
+      const file = require('path').join(store.DATA_DIR, 'leads.jsonl');
+      fs2.mkdirSync(store.DATA_DIR, { recursive: true });
+      fs2.writeFileSync(file, body.leads.map(function (l) { return JSON.stringify(l); }).join('\n') + (body.leads.length ? '\n' : ''), 'utf8');
+      counts.leads = body.leads.length;
+    }
+    return send(res, 200, { ok: true, counts: counts });
   }
 
   if (pathname === '/api/admin/leads/update' && req.method === 'POST') {
