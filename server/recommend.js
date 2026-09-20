@@ -176,3 +176,16 @@ function cachePut(key, val) {
   if (resultCache.size > 500) resultCache.clear();   // 简单防膨胀
   resultCache.set(key, { val, exp: Date.now() + CACHE_TTL });
 }
+
+/* ── 管理后台辅助：测试台（与线上同引擎干跑）+ 引擎状态 + 内置默认规则 ── */
+module.exports.testNeed = function (need) {
+  const out = rulesSolution(need);
+  const rules = activeRules() || RULES;
+  let hit = -1;
+  for (let i = 0; i < rules.length; i++) {
+    try { if (rules[i].test.test(String(need || ''))) { hit = i; break; } } catch (e) { /* noop */ }
+  }
+  return { hit: hit, total: rules.length, custom: !!activeRules(), llm: !!LLM_API_KEY, result: out };
+};
+module.exports.status = function () { return { llm: !!LLM_API_KEY, custom: !!activeRules() }; };
+module.exports.DEFAULT_RULES = RULES;

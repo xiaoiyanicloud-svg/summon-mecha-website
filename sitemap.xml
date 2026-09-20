@@ -2,23 +2,66 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 
-  <!-- 单页官网：sitemap 只收录可独立返回 200 的规范地址。
-       #锚点 不是独立 URL，搜索引擎不会单独索引，写了反而稀释抓取配额。 -->
+  <!-- 只收录可独立返回 200 的规范地址。
+       #锚点 不是独立 URL，搜索引擎不会单独索引，写了反而稀释抓取配额。
+       （早前收录的 /#faq 已按本条规则移除 —— 这是一次有意的回退。） -->
+
   <url>
     <loc>https://www.summonmecha.com/</loc>
-    <lastmod>2026-09-14</lastmod>
+    <lastmod>2026-09-20</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/"/>
-    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/?lang=en"/>
-    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/ja/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/"/>
   </url>
 
+  <!-- 信任与合规：主体、资质、交付流程、案例、团队、第三方核验入口 -->
   <url>
-    <loc>https://www.summonmecha.com/#faq</loc>
-    <lastmod>2026-09-14</lastmod>
+    <loc>https://www.summonmecha.com/trust.html</loc>
+    <lastmod>2026-09-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trust.html"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/trust.html?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/trust.html?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/trust.html"/>
+  </url>
+
+  <!-- 服务等级与履约保障：响应时限、责任划分、保险 -->
+  <url>
+    <loc>https://www.summonmecha.com/sla.html</loc>
+    <lastmod>2026-09-20</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/sla.html"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/sla.html?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/sla.html?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/sla.html"/>
+  </url>
+
+  <!-- 隐私与数据保护 -->
+  <url>
+    <loc>https://www.summonmecha.com/privacy.html</loc>
+    <lastmod>2026-09-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/privacy.html?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/privacy.html?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/privacy.html"/>
+  </url>
+
+  <!-- 服务条款 -->
+  <url>
+    <loc>https://www.summonmecha.com/terms.html</loc>
+    <lastmod>2026-09-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/terms.html"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/terms.html?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/terms.html?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/terms.html"/>
   </url>
 </urlset>

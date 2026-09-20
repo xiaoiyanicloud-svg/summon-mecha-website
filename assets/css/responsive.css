@@ -9,6 +9,10 @@ section[id], .carousel{ scroll-margin-top:100px; }
 /* ---------- ≤1440：收紧版心 ---------- */
 @media (max-width:1440px){
   :root{ --wrap:1280px; }
+  /* 版心收到 1280 后，页脚四栏只剩 145px/栏，而「联系方式」那两条邮箱
+     不可断行、一行要 291px —— 会压到「法律与合规」上（1441px 起才够宽）。
+     改为两栏两行：左右两条轨道各自取 min-content 下限，永不互相压字。 */
+  .footer__cols{ grid-template-columns:repeat(2, minmax(min-content,1fr)); gap:30px clamp(18px,2.4vw,30px); }
 }
 
 /* ---------- ≤1280 ---------- */
@@ -142,6 +146,9 @@ section[id], .carousel{ scroll-margin-top:100px; }
 
   .footer__cols{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:26px 20px; }
   .footer__bottom{ flex-direction:column; align-items:flex-start; gap:10px; }
+  /* 窄屏是左对齐的竖排，桌面端那条把备案号居中的 margin:auto 必须撤掉，
+     否则 align-items:flex-start 会被 auto 外边距架空、备案号居中。 */
+  .footer__beian{ margin-inline:0; }
 
   .modal{ padding:12px; }
   .modal__panel{ padding:24px 20px; border-radius:20px; }
@@ -196,6 +203,49 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .result--hero .result__note{ display:none; }
 }
 
+/* ---------- 文档页（信任 / 隐私 / 条款 / SLA） ---------- */
+@media (max-width:1024px){
+  .doc-bar__in{ padding:14px var(--pad); gap:16px; }
+  .doc-main{ padding-block:clamp(40px,5vw,70px) clamp(54px,7vw,94px); }
+}
+@media (max-width:720px){
+  /* 文档页顶栏吸顶：返回首页与语言切换要始终够得着（首页那套 off-canvas
+     菜单依赖 main.js 的 burger，文档页没有 main.js，所以不做折叠菜单）。 */
+  .doc-bar{ position:sticky; top:0; }
+  .doc-bar__in{ padding:12px var(--pad); gap:14px; }
+  .doc-bar__home{ font-size:15px; }
+  .fact-grid,.card-grid{ grid-template-columns:minmax(0,1fr); }
+  .doc-body h2{ margin-top:32px; padding-top:19px; }
+  /* 责任划分表：窄屏改为堆叠卡片。
+     原先靠 overflow-x:auto 横向滚动，实测 390px 下第三列完全看不到、
+     第二列文字被截一半，且没有任何可滚动的视觉提示 —— 对一份
+     「责任怎么划分」的说明来说，看不到等于没有。 */
+  .doc-tableWrap{ overflow-x:visible; }
+  .doc-table{ min-width:0; }
+  .doc-table thead{ display:none; }
+  .doc-table tbody tr{ display:block; padding:18px 0; border-bottom:1px solid var(--hair); }
+  .doc-table td{ display:block; padding:0; border:0; }
+  .doc-table td:first-child{ font-size:17px; font-weight:600; color:var(--fg); margin-bottom:12px; }
+  .doc-table td:not(:first-child){ margin-bottom:10px; }
+  .doc-table .tk{
+    display:block; margin-bottom:4px;
+    font-family:var(--mono); font-size:11px; font-weight:500;
+    letter-spacing:.14em; text-transform:uppercase; color:var(--fg-4);
+  }
+  .doc-table th,.doc-table td{ padding:12px 14px 12px 0; }
+  .dcard__row{ flex-direction:column; gap:1px; }
+  .dcard__k{ min-width:0; padding-top:0; }
+}
+@media (max-width:520px){
+  /* 390px 实测：wordmark(约117) + 语言切换器(约145) + 返回首页(约85) + 间距内边距
+     合计约 418px，超出视口 —— 「返回首页」被截断。去掉 wordmark，只留 logo 标记
+     （它本身就是回首页的链接），同时收紧语言切换器的尺寸。 */
+  .doc-bar .brand__text{ display:none; }
+  .doc-bar__in{ gap:12px; }
+  .doc-bar .lang{ padding:5px 9px; gap:7px; }
+  .doc-bar .lang__btn{ font-size:14px; letter-spacing:.04em; }
+}
+
 /* ---------- 打印 ---------- */
 @media print{
   .nav,.grain,.progress,.toast,.modal,.hero__bg{ display:none !important; }
@@ -211,4 +261,57 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .hero__video{ display:none; }
   .hero__sweep{ display:none; }
   .scenes__prog{ display:none; }
+}
+
+/* ---------- 移动端显示优化（自然适配：零横向溢出、触控目标、可读性） ---------- */
+@media (max-width:1024px){
+  /* 导航：logo 越界与右侧外扩归位，品牌压缩，语言胶囊紧凑化，保证汉堡菜单完整可见 */
+  .brand{margin-left:0}
+  .nav__actions{margin-right:0;gap:10px}
+  .brand__mark--img{height:34px}
+  .brand__en{font-size:14px;letter-spacing:.08em}
+  .nav__inner{height:64px}
+  .nav.is-stuck .nav__inner{height:56px}
+  .lang{padding:5px 10px;gap:6px}
+  .lang__btn{font-size:13px}
+  /* hero 背景艺术层按设计溢出容器，移动端在容器内裁切，消除横向弹性滚动 */
+  .hero{overflow:hidden}
+  .doc-bar .brand{margin-left:0}
+}
+@media (max-width:720px){
+  /* 方案轮播：一屏一张大卡（约 78vw），标题不再挤压断行 */
+  .sec--sol .carousel__track{grid-auto-columns:78vw}
+  .ind__body{padding:18px 18px 20px}
+  .ind__body h3{font-size:20px}
+  .ind__body p{font-size:15px}
+  .ind--robot .ind__body{padding:14px 16px}
+  /* AI 召唤控制台：内边距收紧，输入区更聚焦 */
+  .console__field{padding:14px 16px 16px}
+}
+
+/* ---------- 灵动岛 / 刘海安全区：viewport-fit=cover 下，固定顶栏与全屏菜单
+   下移避让，背景（毛玻璃/白底）仍延伸到屏幕顶缘。无刘海设备 env=0 自动无感 ---------- */
+@supports (padding: max(0px + env(safe-area-inset-top))) {
+  .nav{ padding-top: env(safe-area-inset-top); }
+  .nav__menu{ padding-top: calc(104px + env(safe-area-inset-top)); }
+  .doc-bar{ padding-top: env(safe-area-inset-top); }
+}
+@media (max-width:1024px){
+  @supports (padding: max(0px + env(safe-area-inset-top))){
+    .hero{ padding-top: calc(112px + env(safe-area-inset-top)); }
+  }
+}
+
+/* ---------- 灵动岛偏移预览钩子：访问 ?safearea=1 时模拟 59px 安全区 ----------
+   仅供桌面/模拟环境验证布局；真机走上面的 env() 规则，正常访问无任何影响 ---------- */
+@media (max-width:1024px){
+  html.sa-preview .nav{ padding-top:59px; }
+  html.sa-preview .nav__menu{ padding-top:163px; }
+  html.sa-preview .hero{ padding-top:171px; }
+  html.sa-preview .doc-bar{ padding-top:59px; }
+}
+
+/* 移动端导航：语言/汉堡贴右缘（抽屉化后桌面菜单的 auto 推力消失，需补上） */
+@media (max-width:1024px){
+  .nav__actions{ margin-left:auto; }
 }

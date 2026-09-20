@@ -20,7 +20,12 @@ const ROOT = path.resolve(__dirname, '..');
 
 /* 部署辅助目录一律不许经 HTTP 读出 */
 const BLOCKED = ['/server/', '/_tools/', '/_scaffold-backup/', '/.shots/', '/.git/'];
-const BLOCKED_FILES = ['/team.md', '/dockerfile', '/.env', '/.dockerignore', '/.vercelignore'];
+/* _shot.html / _dbg.html 是截图与调试用的临时产物（.gitignore 里），
+   既不是点文件也不在上面的前缀表里，不显式拦就会被公开抓取。 */
+const BLOCKED_FILES = [
+  '/team.md', '/dockerfile', '/.env', '/.dockerignore', '/.vercelignore',
+  '/_shot.html', '/_dbg.html',
+];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -112,6 +117,9 @@ function serveStatic(req, res, pathname) {
   const lower = p.toLowerCase();
   if (BLOCKED.some(function (b) { return lower.startsWith(b); }) ||
       BLOCKED_FILES.some(function (f) { return lower === f; }) ||
+      /* 文档一律不对外：README.md 里写着 ADMIN_PASSWORD 的默认值，
+         TEAM/STRATEGY/CREDITS 同理。用后缀通配而不是逐个列举，避免以后新增 .md 又漏掉。 */
+      lower.endsWith('.md') || lower.endsWith('.jsonl') ||
       lower.includes('/..') || path.basename(p).startsWith('.')) {
     return send(res, 404, { error: 'not found' });
   }
@@ -233,9 +241,16 @@ const server = http.createServer(function (req, res) {
     });
   }
 
-  /* 公开只读：扩展配置（管理后台维护，前端/合作方可消费） */
+  /* 公开只读：扩展配置（管理后台维护，前端/合作方可消费）。
+     ai.llmEnabled 是服务端按环境变量派生的运行时状态，刻意不落盘、也不进
+     /api/admin/settings —— 后台那个原样 JSON 文本框会把读到的内容再写回去，
+     一旦带上它就会持久化成一份与 env 相矛盾的过期副本。 */
   if (pathname === '/api/settings' && req.method === 'GET') {
-    return send(res, 200, { settings: store.readJson('settings.json', {}) });
+    const stored = store.readJson('settings.json', {});
+    const base = (stored && typeof stored === 'object' && !Array.isArray(stored)) ? stored : {};
+    return send(res, 200, {
+      settings: Object.assign({}, base, { ai: { llmEnabled: !!process.env.LLM_API_KEY } }),
+    });
   }
 
   /* 公开只读：场景方案卡（后台「场景方案」编辑，前台轮播动态渲染） */
@@ -293,6 +308,13 @@ const server = http.createServer(function (req, res) {
   if (pathname.startsWith('/api/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     return send(res, 404, { error: 'not found' });
+  }
+
+  /* 路径版语言页：无斜杠形式 301 到带斜杠（统一相对资源基准）。
+     /en/ /ja/ 本身由 serveStatic 命中 en/index.html、ja/index.html。 */
+  if (pathname === '/en' || pathname === '/ja') {
+    res.writeHead(301, { Location: pathname + '/' });
+    return res.end();
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {

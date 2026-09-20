@@ -2,7 +2,7 @@
   {
     "id": "custom",
     "art": "custom",
-    "img": "assets/img/eco-custom.jpg",
+    "img": "",
     "tag": {
       "zh": "机器人矩阵 · Robots",
       "en": "Robot Matrix · Robots",
@@ -22,7 +22,7 @@
   {
     "id": "retail",
     "art": "retail",
-    "img": "assets/img/sol-retail.jpg",
+    "img": "assets/img/sol-retail.webp",
     "tag": {
       "zh": "商业零售 · Retail",
       "en": "Retail",
@@ -42,7 +42,7 @@
   {
     "id": "hospitality",
     "art": "hotel",
-    "img": "assets/img/sol-hospitality.jpg",
+    "img": "assets/img/sol-hospitality.webp",
     "tag": {
       "zh": "酒店服务 · Hospitality",
       "en": "Hospitality",
@@ -62,7 +62,7 @@
   {
     "id": "events",
     "art": "events",
-    "img": "assets/img/sol-events.jpg",
+    "img": "assets/img/sol-events.webp",
     "tag": {
       "zh": "活动展会 · Events",
       "en": "Events",
@@ -82,7 +82,7 @@
   {
     "id": "tourism",
     "art": "tourism",
-    "img": "assets/img/sol-tourism.jpg",
+    "img": "assets/img/sol-tourism.webp",
     "tag": {
       "zh": "文旅娱乐 · Tourism",
       "en": "Tourism",
@@ -102,7 +102,7 @@
   {
     "id": "education",
     "art": "edu",
-    "img": "assets/img/sol-education.jpg",
+    "img": "assets/img/sol-education.webp",
     "tag": {
       "zh": "教育科研 · Education",
       "en": "Education",
@@ -122,7 +122,7 @@
   {
     "id": "enterprise",
     "art": "enterprise",
-    "img": "assets/img/sol-enterprise.jpg",
+    "img": "assets/img/sol-enterprise.webp",
     "tag": {
       "zh": "企业展示 · Enterprise",
       "en": "Enterprise",
@@ -142,7 +142,7 @@
   {
     "id": "humanoid",
     "art": "humanoid",
-    "img": "assets/img/eco-humanoid.jpg",
+    "img": "assets/img/eco-humanoid.webp",
     "tag": {
       "zh": "机器人矩阵 · Robots",
       "en": "Robot Matrix · Robots",
@@ -182,7 +182,7 @@
   {
     "id": "ai",
     "art": "ai",
-    "img": "assets/img/eco-ai.jpg",
+    "img": "assets/img/eco-ai.webp",
     "tag": {
       "zh": "机器人矩阵 · Robots",
       "en": "Robot Matrix · Robots",
@@ -202,7 +202,7 @@
   {
     "id": "industrial",
     "art": "industrial",
-    "img": "assets/img/eco-industrial.jpg",
+    "img": "assets/img/eco-industrial.webp",
     "tag": {
       "zh": "机器人矩阵 · Robots",
       "en": "Robot Matrix · Robots",

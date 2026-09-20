@@ -67,3 +67,6 @@ Allow: /
 
 # 站点地图
 Sitemap: https://www.summonmecha.com/sitemap.xml
+
+# 开发截图目录（服务端已 404，双保险）
+Disallow: /.shots/

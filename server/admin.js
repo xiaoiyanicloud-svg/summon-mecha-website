@@ -9,11 +9,21 @@ const crypto = require('crypto');
 const auth = require('./auth');
 const store = require('./store');
 const content = require('./content');
+const recommend = require('./recommend');
 const ui = require('./admin-ui');
 const DATA_DIR_LOG = require('./store').DATA_DIR;
 
 const LOGIN_RATE_MAX = parseInt(process.env.ADMIN_LOGIN_RATE_MAX || '8', 10);
 const loginBuckets = new Map();
+
+/* 操作审计：登录已有记录；关键写操作统一走这里，追记到 admin-log.jsonl */
+function logAct(ip, action, detail) {
+  try {
+    require('fs').mkdirSync(DATA_DIR_LOG, { recursive: true });
+    require('fs').appendFileSync(require('path').join(DATA_DIR_LOG, 'admin-log.jsonl'),
+      JSON.stringify({ at: new Date().toISOString(), ip: ip, action: action, detail: detail || '' }) + String.fromCharCode(10));
+  } catch (e) { /* 审计失败不阻塞主流程 */ }
+}
 
 function send(res, status, body, headers) {
   const h = Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, headers || {});
@@ -103,7 +113,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
     try {
       require('fs').mkdirSync(DATA_DIR_LOG, { recursive: true });
       require('fs').appendFileSync(require('path').join(DATA_DIR_LOG, 'admin-log.jsonl'),
-        JSON.stringify({ at: new Date().toISOString(), ip: ip, ok: okPw }) + String.fromCharCode(10));
+        JSON.stringify({ at: new Date().toISOString(), ip: ip, action: 'login', ok: okPw }) + String.fromCharCode(10));
     } catch (e) { /* noop */ }
     if (!okPw) {
       return send(res, 403, { error: '口令不对' });
@@ -181,6 +191,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
       patch2.history = (hit.history || []).concat([{ at: new Date().toISOString(), from: hit.status || 'new', to: patch.status }]);
     }
     hit = store.updateLead(body.id, patch2);
+    logAct(ip, 'lead.update', body.id);
     return hit ? send(res, 200, { ok: true, lead: hit }) : send(res, 404, { error: 'not found' });
   }
 
@@ -206,14 +217,29 @@ module.exports = async function handleAdmin(req, res, pathname) {
 
   /* 推荐规则（改后台即改前端 AI 匹配行为） */
   if (pathname === '/api/admin/rules' && req.method === 'GET') {
-    return send(res, 200, { rules: store.readJson('rules.json', null) });
+    return send(res, 200, {
+      rules: store.readJson('rules.json', null),
+      defaults: recommend.DEFAULT_RULES.map(function (r) {
+        return { test: r.test instanceof RegExp ? r.test.source : String(r.test), result: r.result };
+      }),
+      engine: recommend.status(),
+    });
+  }
+  /* 测试台：需求文案干跑匹配（与线上同引擎，不落缓存不影响线上） */
+  if (pathname === '/api/admin/rules/test' && req.method === 'POST') {
+    const body = await readBody(req, res); if (body === null) return;
+    const need = String(body.need || '').slice(0, 300);
+    if (!need.trim()) return send(res, 400, { error: 'need required' });
+    logAct(ip, 'rules.test', need.slice(0, 60));
+    return send(res, 200, recommend.testNeed(need));
   }
   if (pathname === '/api/admin/rules' && req.method === 'PUT') {
     const body = await readBody(req, res); if (body === null) return;
     const err = validateRules(body.rules);
     if (err) return send(res, 400, { error: err });
-    if (!body.rules.length) { store.writeJson('rules.json', null); return send(res, 200, { ok: true, cleared: true }); }
+    if (!body.rules.length) { store.writeJson('rules.json', null); logAct(ip, 'rules.reset'); return send(res, 200, { ok: true, cleared: true }); }
     store.writeJson('rules.json', body.rules);
+    logAct(ip, 'rules.save', body.rules.length + ' 条');
     return send(res, 200, { ok: true, count: body.rules.length });
   }
 
@@ -227,7 +253,30 @@ module.exports = async function handleAdmin(req, res, pathname) {
       return send(res, 400, { error: 'settings 必须是对象' });
     }
     store.writeJson('settings.json', body.settings);
+    logAct(ip, 'settings.save', Object.keys(body.settings).join(','));
     return send(res, 200, { ok: true });
+  }
+
+  /* 修改管理口令：校验旧口令 → 持久化 → 全会话失效（所有登录态强制重登） */
+  if (pathname === '/api/admin/password' && req.method === 'POST') {
+    const body = await readBody(req, res); if (body === null) return;
+    const np = String(body.newPassword || '');
+    if (np.length < 8) return send(res, 400, { error: '新口令至少 8 位' });
+    if (!auth.setPassword(body.oldPassword, np)) return send(res, 403, { error: '旧口令不对' });
+    logAct(ip, 'password.change');
+    return send(res, 200, { ok: true }, { 'Set-Cookie': 'sm_admin=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0' });
+  }
+
+  /* 操作审计日志（倒序，最近 200 条） */
+  if (pathname === '/api/admin/logs' && req.method === 'GET') {
+    let rows = [];
+    try {
+      const f = require('path').join(DATA_DIR_LOG, 'admin-log.jsonl');
+      rows = require('fs').readFileSync(f, 'utf8').trim().split('\n').slice(-200).reverse()
+        .map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } })
+        .filter(Boolean);
+    } catch (e) { /* 还没有任何日志 */ }
+    return send(res, 200, { logs: rows });
   }
 
   if (pathname === '/api/admin/logout' && req.method === 'POST') {

@@ -4,6 +4,9 @@
    ═══════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
+/* 灵动岛布局预览钩子：?safearea=1 模拟 59px 安全区（仅验证用） */
+if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.add('sa-preview');}
+
 
   var $  = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -121,8 +124,13 @@
 
   /* 当前区块高亮 */
   var navLinks = $$('#navMenu a');
+  /* 只对页内锚点做 querySelector：跨页链接（如 trust.html）不是合法选择器，
+     直接传进去会抛 SyntaxError，而这里是顶层代码、不在 safe() 包裹内，
+     一旦抛出，本文件后面所有模块（弹窗、表单、页脚填充）全部不会执行。 */
   var sections = navLinks.map(function (a) {
-    return document.querySelector(a.getAttribute('href'));
+    var href = a.getAttribute('href') || '';
+    if (href.charAt(0) !== '#') return null;
+    try { return document.querySelector(href); } catch (e) { return null; }
   }).filter(Boolean);
 
   if ('IntersectionObserver' in window && sections.length) {
@@ -762,10 +770,48 @@
     update();
   }
 
+  /* ── D1: 方案卡图片视口懒加载 ──
+     背景图不在视口邻近(±400px)就不加载，轮播 11 张卡只拉看得到的那几张。 */
+  var photoIO = null;
+  function lazyPhotos(root) {
+    var els = $$('.media__photo', root || document).filter(function (el) {
+      return !el.dataset.lazy && (el.style.backgroundImage || '').indexOf('url') >= 0;
+    });
+    if (!els.length) return;
+    if (!('IntersectionObserver' in window)) return;   // 老浏览器直接保持原样
+    if (!photoIO) {
+      photoIO = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          en.target.style.backgroundImage = en.target.dataset.bg;
+          photoIO.unobserve(en.target);
+        });
+      }, { rootMargin: '400px 0px' });
+    }
+    els.forEach(function (el) {
+      el.dataset.lazy = '1';
+      el.dataset.bg = el.style.backgroundImage;
+      el.style.backgroundImage = 'none';
+      photoIO.observe(el);
+    });
+  }
+
   /* ───────────── 9. 启动 ─────────────
      每个模块独立 try/catch：一块出错不连坐其它模块 */
   function safe(fn) {
-    try { fn(); } catch (e) { if (window.console) console.error('[SM]', e); }
+    try { fn(); } catch (e) {
+      if (window.console) console.error('[SM]', e);
+      /* 「静默降级」让访客看不到错误态，但也让开发者看不到 —— F4 的 FAQ 手风琴
+         因一个 $/$$ 笔误抛错被吞掉，从上线起一直点不开却无人发现。
+         这里把失败写进 <html data-sm-errors>：对访客不可见、不产生错误态，
+         但 chrome --dump-dom / 自动化检查一眼就能发现。 */
+      try {
+        var root = document.documentElement;
+        var n = (parseInt(root.getAttribute('data-sm-errors'), 10) || 0) + 1;
+        root.setAttribute('data-sm-errors', String(n));
+        root.setAttribute('data-sm-last-error', String((e && e.message) || e).slice(0, 140));
+      } catch (e2) { /* noop */ }
+    }
   }
 
   /* 页脚联系方式：后台「扩展配置 → 联系方式」可改，未配置时用内置默认 */
@@ -775,8 +821,18 @@
       var c = ((d || {}).settings || {}).contact || {};
       var e = $('#siteEmail'), p = $('#sitePhone');
       if (e && c.email) { e.textContent = c.email; e.href = 'mailto:' + c.email; }
-      if (p && c.phone) { p.textContent = c.phone; p.href = 'tel:' + String(c.phone).replace(/[^\d+]/g, ''); }
-      /* 页脚备案号：后台「联系方式」里配置 ICP / 公安备案号，未配置则隐藏 */
+      /* 电话：未配置保持隐藏。页脚出厂带 hidden —— 原先显示的
+         +86 000 0000 0000 是占位号，假号码本身就是「官网尚未上线」的信号，
+         比不显示更伤信用。 */
+      if (p && c.phone) {
+        p.textContent = c.phone;
+        p.href = 'tel:' + String(c.phone).replace(/[^\d+]/g, '');
+        p.hidden = false;
+      }
+      /* 页脚备案号：后台「联系方式」可覆盖，但 HTML 出厂已带真实 ICP 号。
+         以前是「后端没配就 hidden」—— 纯静态托管、后端不可达、后台漏配
+         三种情况下备案号都不出现。未备案是硬伤，不能靠一个可能不存在的
+         接口来决定显不显示。所以这里只做覆盖，不负责隐藏。 */
       var b = document.getElementById('footerBeian');
       var bi = document.getElementById('beianIcp');
       var bp = document.getElementById('beianPs');
@@ -784,10 +840,16 @@
       var ann = ((d || {}).settings || {}).announcement;
       var n = document.getElementById('siteNotice');
       if (n && ann && ann.enabled && ann.text) { n.textContent = ann.text; n.hidden = false; }
-      if (b && (beian.icp || beian.ps)) {
-        b.hidden = false;
-        if (bi && beian.icp) { bi.textContent = beian.icp; bi.hidden = false; } else if (bi) { bi.hidden = true; }
-        if (bp && beian.ps) { bp.textContent = beian.ps; bp.hidden = false; } else if (bp) { bp.hidden = true; }
+      if (b && beian.icp && bi) { bi.textContent = beian.icp; bi.hidden = false; }
+      if (b && beian.ps && bp) { bp.textContent = beian.ps; bp.hidden = false; }
+      /* AI 数据处理披露：HTML 出厂携带过度披露版本。只有在服务端明确回报
+         llmEnabled === false 时才收窄措辞；否则（含后端不可达）保持强声明。 */
+      var note = $('[data-ai-note]');
+      var ai = ((d || {}).settings || {}).ai || {};
+      if (note && ai.llmEnabled === false && window.I18N) {
+        var nk = note.getAttribute('data-ai-note-local') || 'htt.aiNoteLocal';
+        note.setAttribute('data-i18n', nk);
+        note.textContent = window.I18N.t(nk);
       }
     })['catch'](function () { /* 无后端则保持内置默认 */ });
   }
@@ -801,8 +863,15 @@
     return obj[lang] || obj.zh || obj.en || '';
   };
   function cardHTML(c) {
-    var img = c.img
-      ? '<div class="media__photo" style="background-image:url(\'' + c.img + '\')"></div>'
+    /* 图片用真实 <img>+alt（图片搜索收录）；.jpg 引用自动换 .webp（转码产物），
+       其他扩展名（后台自定义上传）原样保留。data-jpg 记录原路径，
+       webp 404 时由 renderSolutions 的回退监听换回——后台只传 jpg 也能正常显示 */
+    var imgSrc = c.img ? String(c.img) : '';
+    var webpSrc = imgSrc.replace(/\.jpg$/, '.webp');
+    var img = imgSrc
+      ? '<div class="media__photo"><img src="' + escHTML(webpSrc) + '"' +
+        (webpSrc !== imgSrc ? ' data-jpg="' + escHTML(imgSrc) + '"' : '') +
+        ' alt="' + escHTML(pick(c.name)) + '" loading="lazy" decoding="async"></div>'
       : '';
     var tl = { rent:{zh:'租',en:'RENT',ja:'レンタル'}, sale:{zh:'售',en:'SALE',ja:'販売'}, custom:{zh:'定制',en:'CUSTOM',ja:'カスタム'} }[c.type || 'rent'] || {zh:'租',en:'RENT',ja:'レンタル'};
     return '<article class="ind reveal in">'
@@ -824,6 +893,13 @@
     var track = $('#solTrack');
     if (!track || !solutionData || !solutionData.length) return;
     track.innerHTML = solutionData.map(cardHTML).join('');
+    /* webp 缺失回退：后台新图只传了 jpg（未转 webp）时自动换回原路径。
+       用外部监听而非内联 onerror——服务器 CSP script-src 'self' 会拦截内联事件 */
+    track.querySelectorAll('.media__photo img[data-jpg]').forEach(function (im) {
+      im.addEventListener('error', function () {
+        im.src = im.getAttribute('data-jpg');
+      }, { once: true });
+    });
   }
   function loadSolutions() {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
@@ -831,10 +907,11 @@
       if (d && Array.isArray(d.solutions) && d.solutions.length) {
         solutionData = d.solutions;
         renderSolutions();
+        lazyPhotos();   // D1: 动态渲染的卡片图同样懒加载
       }
     })['catch'](function () { /* 静态兜底 */ });
   }
-  document.addEventListener('langchange', function () { renderSolutions(); });
+  document.addEventListener('langchange', function () { renderSolutions(); lazyPhotos(); });
   /* F3：卡片「获取报价」→ 打开弹窗并预填需求（带卡片名，来源标记） */
   var track = $('#solTrack');
   if (track) track.addEventListener('click', function (e) {
@@ -847,6 +924,17 @@
     f && f.focus();
   });
 
+  /* D1: 地图脚本空闲加载 —— #network 在首屏之外，没必要抢首屏带宽 */
+  function loadMapScript() {
+    if (window.__smMapLoaded) return;
+    window.__smMapLoaded = true;
+    var s = document.createElement('script');
+    s.src = 'assets/js/map.js' + (document.querySelector('script[src*="main.js"]') || {}).value;
+    var cur = document.querySelector('script[src*="main.js"]');
+    s.src = cur ? cur.src.replace(/main.js/, 'map.js') : 'assets/js/map.js';
+    document.head.appendChild(s);
+  }
+
   function boot() {
     safe(initReveal);
     safe(initHeroVideo);
@@ -854,11 +942,37 @@
     safe(onScroll);
     safe(loadSiteSettings);
     safe(loadSolutions);
+    safe(function () { lazyPhotos(); });   // 静态兜底卡也懒加载
     safe(function(){   // F4: FAQ 手风琴（首项默认展开）
-      $('.faq__item').forEach(function (el, i) {
-        if (i === 0) el.classList.add('is-open');
+      /* ⚠ 这里必须用 $$ 而不是 $ —— $ 是 querySelector（返回单个元素），
+         单个 Element 没有 .forEach，会抛 TypeError。而本模块包在 safe() 里，
+         异常被吞掉 → 卡片照常渲染、点击却毫无反应，从 F4 上线起一直如此。 */
+      $$('.faq__item').forEach(function (el, i) {
         var h3 = $('h3', el);
-        if (h3) h3.addEventListener('click', function () { el.classList.toggle('is-open'); });
+        var p = $('p', el);
+        if (!h3 || !p) return;
+
+        /* 无障碍：h3 不是可聚焦元素，必须显式声明为按钮并提供键盘操作，
+           否则屏幕阅读器读不到、键盘用户点不开（F6 的无障碍要求）。 */
+        if (!p.id) p.id = 'faq-a-' + (i + 1);
+        h3.setAttribute('role', 'button');
+        h3.setAttribute('tabindex', '0');
+        h3.setAttribute('aria-controls', p.id);
+
+        function setOpen(open) {
+          el.classList.toggle('is-open', open);
+          h3.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        function toggle() { setOpen(!el.classList.contains('is-open')); }
+
+        setOpen(i === 0);
+        h3.addEventListener('click', toggle);
+        h3.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+            e.preventDefault();
+            toggle();
+          }
+        });
       });
     });
     /* 首屏文案动画需要重排一次，确保语言切换后序次正确 */
@@ -869,5 +983,12 @@
     document.addEventListener('DOMContentLoaded', boot);
   } else {
     boot();
+  }
+
+  /* D1: 地图脚本空闲加载（#network 不在首屏，不抢首屏带宽） */
+  if ('requestIdleCallback' in window) {
+    requestIdleCallback(loadMapScript, { timeout: 2500 });
+  } else {
+    setTimeout(loadMapScript, 1500);
   }
 })();

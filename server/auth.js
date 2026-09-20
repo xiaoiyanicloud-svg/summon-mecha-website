@@ -6,8 +6,21 @@
 
 const crypto = require('crypto');
 
-/* 口令：环境变量 ADMIN_PASSWORD；未配置时用默认值并在启动时打警告（index.js 负责） */
-const PASSWORD = process.env.ADMIN_PASSWORD || 'summon2026';
+/* 口令：三级来源——data/admin.json（后台改密写入，sha256+盐）优先，
+   其次环境变量 ADMIN_PASSWORD，最后默认值（index.js 启动时打警告） */
+const fs = require('fs');
+const path = require('path');
+const PW_FILE = path.join(__dirname, 'data', 'admin.json');
+let pwCache = null;
+function customPw() {
+  if (pwCache) return pwCache;
+  try {
+    const j = JSON.parse(fs.readFileSync(PW_FILE, 'utf8'));
+    if (j && j.salt && j.passwordHash) pwCache = j;
+  } catch (e) { /* 未改过密 */ }
+  return pwCache;
+}
+function sha(s) { return crypto.createHash('sha256').update(String(s), 'utf8').digest('hex'); }
 
 /* 内存会话表：token → 过期时间。默认 12 小时。 */
 const TTL = 12 * 3600 * 1000;
@@ -41,7 +54,24 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ab, bb);
 }
 
-function checkPassword(input) { return safeEqual(input, PASSWORD); }
+function checkPassword(input) {
+  const c = customPw();
+  if (c) return safeEqual(sha(String(input) + c.salt), c.passwordHash);
+  return safeEqual(String(input), process.env.ADMIN_PASSWORD || 'summon2026');
+}
+
+/* 后台改密：校验旧口令 → 写 admin.json（盐化哈希）→ 清缓存 + 全会话失效（强制重新登录） */
+function setPassword(oldPw, newPw) {
+  if (!checkPassword(String(oldPw || ''))) return false;
+  const salt = crypto.randomBytes(16).toString('hex');
+  fs.mkdirSync(path.dirname(PW_FILE), { recursive: true });
+  fs.writeFileSync(PW_FILE, JSON.stringify({ salt: salt, passwordHash: sha(String(newPw) + salt) }, null, 2));
+  pwCache = null;
+  sessions.clear();
+  return true;
+}
+
+function revokeAll() { sessions.clear(); }
 
 function sweep() {
   const now = Date.now();
@@ -61,4 +91,4 @@ function parseCookies(req) {
 
 function tokenOf(req) { return parseCookies(req).sm_admin || ''; }
 
-module.exports = { mintToken, verifyToken, revoke, checkPassword, tokenOf };
+module.exports = { mintToken, verifyToken, revoke, revokeAll, checkPassword, setPassword, tokenOf };

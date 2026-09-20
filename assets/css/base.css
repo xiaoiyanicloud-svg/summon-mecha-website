@@ -67,6 +67,17 @@
   --pad:        clamp(20px, 4.2vw, 76px);
   --sec-y:      clamp(88px, 11vh, 180px);
 
+  /* 全站等比缩放：所有尺寸按设计值渲染后统一乘 --zoom。
+     设计基准是 1920 桌面，在 1366/1440 笔记本上 100% 观感偏大，
+     整体缩到 75% 后与「浏览器缩放到 75%」一致，而断点仍按真实视口宽度判断。
+     注意：vw/vh/svh 会一起被缩放，所以「撑满一屏」的高度要写 calc(100svh / var(--zoom))。
+     兼容性：Chrome/Edge/Safari 全支持；Firefox 需 126+，更低版本忽略此规则→退回未缩放，不会崩版。 */
+  --zoom:       .75;
+
+  /* 品牌标识左拉出 .wrap 的距离（首页要让 logo 与 Hero 内容左缘对齐）。
+     页脚标语要用同一个值，否则会和 logo 错开 120px。 */
+  --brand-pull: max(calc(var(--pad) * -0.95 - 95px), -120px);
+
   /* 圆角 */
   --r-xs: 6px;
   --r-sm: 10px;
@@ -89,7 +100,7 @@
 
 /* ---------- 2. Reset ---------- */
 *,*::before,*::after{ box-sizing:border-box; }
-html{ -webkit-text-size-adjust:100%; }
+html{ -webkit-text-size-adjust:100%; zoom:var(--zoom); }
 body,h1,h2,h3,h4,p,figure,blockquote,ul,ol,dl,dd{ margin:0; }
 ul,ol{ padding:0; list-style:none; }
 button{ font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
@@ -251,6 +262,20 @@ body.is-locked{ overflow:hidden; }
   box-shadow:0 16px 40px -14px rgba(47,128,255,.7);
 }
 
+/* 安静胶囊按钮：次 CTA 用——中性浅灰、无边框，弱到只剩可点暗示，
+   首屏主视觉完全让位给 AI 控制台的黑色主按钮 */
+.btn--quiet{
+  background:rgba(11,13,17,.045);
+  color:var(--fg-2);
+  border:1px solid transparent;
+  box-shadow:none;
+}
+.btn--quiet:hover{
+  background:rgba(11,13,17,.08);
+  color:var(--fg);
+  box-shadow:none;
+}
+
 .btn--line{
   background:rgba(255,255,255,.68);
   color:var(--fg);
@@ -273,6 +298,20 @@ body.is-locked{ overflow:hidden; }
 .btn--ghost:hover{ color:var(--fg); border-color:var(--hair-2); }
 
 .btn--sm{ padding:11px 20px; font-size:13px; }
+
+/* 品牌蓝实心按钮：AI 召唤台等旗舰主操作专用——白色文字，悬停加深 */
+.btn--blue{
+  background:var(--blue);
+  color:var(--white);
+  border:1px solid var(--blue);
+  box-shadow:0 10px 26px -12px rgba(47,128,255,.55);
+}
+.btn--blue:hover{
+  background:var(--blue-ink);
+  border-color:var(--blue-ink);
+  color:var(--white);
+  box-shadow:0 16px 36px -14px rgba(27,95,217,.65);
+}
 
 /* ---------- 6. Chip / Tag ---------- */
 .chip{

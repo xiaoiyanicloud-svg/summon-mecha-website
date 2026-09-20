@@ -35,7 +35,7 @@
 .nav.is-stuck .nav__inner{ height:84px; }
 
 /* 品牌 */
-.brand{ display:inline-flex; align-items:center; gap:13px; flex:none; margin-left:max(calc(var(--pad) * -0.95 - 95px), -120px); }   /* 与 Hero 内容左缘完全对齐 */
+.brand{ display:inline-flex; align-items:center; gap:13px; flex:none; margin-left:var(--brand-pull); }   /* 与 Hero 内容左缘完全对齐 */
 .brand__mark{ width:34px; height:34px; flex:none; }
 .brand__mark svg{ width:100%; height:100%; overflow:visible; }
 .brand__mark .mk-hex{
@@ -140,7 +140,7 @@
 /* ══════════════ HERO ══════════════ */
 .hero{
   position:relative;
-  min-height:100svh;
+  min-height:calc(100svh / var(--zoom));   /* 除以 --zoom 才能撑满真实一屏：svh 也按设计值缩放 */
   display:flex;
   flex-direction:column;
   justify-content:center;
@@ -171,9 +171,9 @@
 }
 .hero__scene.is-on{ opacity:1; }
 
-.hero__scene[data-scene="mall"] { background-image:url("../img/hero-mall.jpg"); }
-.hero__scene[data-scene="hotel"]{ background-image:url("../img/hero-hotel.jpg"); }
-.hero__scene[data-scene="expo"] { background-image:url("../img/hero-expo.jpg"); }
+.hero__scene[data-scene="mall"] { background-image:url("../img/hero-mall.webp"); }
+.hero__scene[data-scene="hotel"]{ background-image:url("../img/hero-hotel.webp"); }
+.hero__scene[data-scene="expo"] { background-image:url("../img/hero-expo.webp"); }
 .hero__scene[data-scene="event"]{ background-image:url("../img/hero-event.jpg"); }
 
 /* 每个场景推拉方向不同，避免看出是同一套动作 */
@@ -343,7 +343,7 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 /* ── Hero 版式微调（2026-09-13 需求）──
    ① 内容块整体向左探出一点；② 副标桌面端一行；
    ③ 标题错落：「一声召唤」更靠左，「机甲登场」右移到「声」字正下方。 */
-.hero__copy{ margin-left:max(calc(var(--pad) * -0.95 - 95px), -120px); max-width:700px; }   /* 内容靠左+收窄，右缘让出机器人 */
+.hero__copy{ margin-left:var(--brand-pull); max-width:700px; }   /* 内容靠左+收窄，右缘让出机器人 */
 .hero__title > span:first-child{ margin-left:-.06em; }
 .hero__title > .hero__title-b{ margin-left:.96em; }
 @media (min-width:1025px){
@@ -355,6 +355,11 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
   html[data-lang="ja"] .hero__title{ font-size:clamp(40px,5vw,80px); }
 }
 @media (max-width:1024px){
+  /* 窄屏没有「Hero 左缘多出来的探空间」可借，负边距会把 logo 整块顶到屏幕外
+     （390px 手机实测导航栏与页脚 logo 左边缘在 -94px）。
+     这里覆写 token 而不是逐个类写 margin-left:0 —— .footer__tag 定义在本文件更靠后，
+     同权重下会被后面的规则赢回去，改 token 则与规则顺序无关。 */
+  :root{ --brand-pull:0px; }
   .hero__copy{ margin-left:0; }            /* 窄屏不留出探空间 */
   .hero__title > .hero__title-b{ margin-left:.5em; }
 }
@@ -974,6 +979,8 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 }
 .console__field input::placeholder{ color:var(--fg-4); }
 .console__field .btn{ flex:none; }
+/* AI 召唤主按钮：旗舰操作，比常规按钮大一级，压得住输入框字号 */
+.console__field .btn--blue{ font-size:16.5px; padding:14px 30px; }
 
 .console__foot{
   display:flex; align-items:center; gap:16px; flex-wrap:wrap;
@@ -1389,8 +1396,11 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 }
 .footer__top{
   display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);
-  gap:clamp(32px,5vw,90px);
+  /* 左栏只放品牌 + 一句标语（实际内容 ≈ 330px），旧值 1fr 白占掉近 150px，
+     右侧四栏因此被挤到每栏 145px —— 而「联系方式」那些邮箱不可断行，
+     一行要 291px，于是压到「法律与合规」上。把富余还给右栏。 */
+  grid-template-columns:minmax(0,.42fr) minmax(0,1fr);
+  gap:clamp(28px,4vw,68px);
   padding-bottom:clamp(44px,5vw,72px);
   border-bottom:1px solid var(--hair);
 }
@@ -1399,6 +1409,8 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 .brand--footer .brand__cn{ font-size:14px; }
 .footer__tag{
   display:flex; flex-direction:column; gap:8px;
+  /* 与上方 logo 同一个左拉值，否则标语会比 logo 右缩 120px、看着没对齐 */
+  margin-left:var(--brand-pull);
   font-size:17px; color:var(--fg-2);
 }
 .footer__tag em{
@@ -1410,8 +1422,18 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 }
 .footer__cols{
   display:grid;
-  grid-template-columns:repeat(4, minmax(0,1fr));
-  gap:clamp(20px,2.4vw,36px);
+  /* 三栏窄文字 + 一栏「联系方式」。邮箱不可断行（.fcol a 是 nowrap），
+     所以联系方式栏必须能装下最长那条 hello@summonmecha.com + 标签。
+     用 min-content 当轨道下限：列与列永远不会互相压字，最坏情况是整块
+     往右溢出 .wrap（可见、可发现），而不是像以前那样把字叠在一起。
+     2.6fr 是让中文两条邮箱在 1441px 以上保持单行所需的最小权重（低于
+     这个值「合作咨询 hello@…」会被挤成两行）。 */
+  grid-template-columns:
+    minmax(min-content,1fr)
+    minmax(min-content,1fr)
+    minmax(min-content,2.6fr)
+    minmax(min-content,1fr);
+  gap:clamp(18px,2vw,30px);
 }
 .fcol{ display:flex; flex-direction:column; gap:13px; }
 .fcol h4{
@@ -1433,8 +1455,10 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 
 /* 双邮箱行：灰色小标签 + 邮箱地址。
    标签放在锚点外面——后台会把 #siteEmail 的文本整个替换成配置邮箱，
-   标签写进锚点会被覆盖掉。 */
-.fmail{ display:flex; align-items:baseline; gap:9px; width:fit-content; }
+   标签写进锚点会被覆盖掉。
+   flex-wrap + row-gap：邮箱本身 nowrap（不可断行），栏宽不够时只能让
+   标签换到上一行，否则整行会压到右边那栏上（日文标签最长，最容易触发）。 */
+.fmail{ display:flex; align-items:baseline; gap:9px; row-gap:3px; width:fit-content; flex-wrap:wrap; }
 .fmail__k{
   font-size:16px;               /* 中文标签用正文字体——mono 族对中文是回退渲染，发虚 */
   font-weight:500;
@@ -1450,10 +1474,12 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
   font-size:18px;
   color:var(--fg-3);
 }
-.footer__beian{ display:flex; align-items:center; gap:14px; }
+/* 只剩「版权 + 备案号」两项后，space-between 会把备案号甩到最右边；
+   margin-inline:auto 让它继续停在原来的中间位置（2026-09-15 删掉右侧那句
+   「全球商用机器人场景服务品牌运营商」后补的）。 */
+.footer__beian{ display:flex; align-items:center; gap:14px; margin-inline:auto; }
 .footer__beian a{ color:inherit; text-decoration:none; }
 .footer__beian a:hover{ color:var(--blue-ink); }
-.footer__loc{ font-family:var(--mono); font-size:10.5px; letter-spacing:.16em; }
 
 /* ══════════════ MODAL ══════════════ */
 .modal{
@@ -1474,7 +1500,7 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 .modal__panel{
   position:relative;
   width:min(100%, 620px);
-  max-height:calc(100svh - 48px);
+  max-height:calc(100svh / var(--zoom) - 48px);
   overflow-y:auto;
   padding:clamp(28px,3.4vw,48px);
   border:1px solid var(--hair-2);
@@ -1629,7 +1655,7 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
   transition:top .25s ease-out; font-size:14px;
 }
 .skip-link:focus{ top:12px; }
-a:focus-visible,button:focus-visible{ outline:2px solid var(--blue); outline-offset:3px; border-radius:4px; }
+a:focus-visible,button:focus-visible,[role="button"]:focus-visible{ outline:2px solid var(--blue); outline-offset:3px; border-radius:4px; }
 
 /* ══ F8: 非首屏渲染优化 ══ */
 .sec--sol,.sec--net,.sec--partners,.sec--faq,.band,.footer{ content-visibility:auto; contain-intrinsic-size:auto 760px; }
@@ -1641,4 +1667,165 @@ a:focus-visible,button:focus-visible{ outline:2px solid var(--blue); outline-off
   font-size:14.5px; text-align:center;
   padding:9px 16px; border-bottom:1px solid rgba(47,128,255,.18);
   backdrop-filter:blur(8px);
+}
+
+/* ══════════════ 文档页（信任 / 隐私 / 条款 / SLA）══════════════
+   这四个页面只加载 i18n.js + trust.js，不加载 main.js —— main.js 顶层无保护地
+   访问 #burger / #summonForm / #modal 等首页专属元素，少一个就整文件停摆，
+   连页脚邮箱都填不上。所以文档页自带静态顶栏，不复用 .nav：
+   .nav 是 position:fixed，而它的背景只在 main.js 加上 .is-stuck 后才出现，
+   没有 JS 的页面上会退化成一条透明浮条压在正文上。 */
+.doc-bar{
+  position:relative; z-index:20;
+  border-bottom:1px solid var(--hair);
+  background:rgba(255,255,255,.88);
+  backdrop-filter:saturate(1.4) blur(14px);
+}
+.doc-bar__in{
+  width:100%; max-width:var(--wrap); margin-inline:auto;
+  padding:16px var(--pad);
+  display:flex; align-items:center; gap:clamp(14px,2vw,26px);
+}
+/* .brand 在首页有一条把 logo 拉出 .wrap 的负外边距（对齐 Hero 内容左缘），
+   文档页没有 Hero，必须归零，否则 logo 会被推出屏幕。 */
+.doc-bar .brand{ margin-left:0; }
+.doc-bar .brand__mark{ width:30px; height:30px; }
+.doc-bar__spacer{ margin-left:auto; }
+.doc-bar__home{
+  font-size:16px; color:var(--fg-2); white-space:nowrap;
+  transition:color .3s var(--e-out);
+}
+.doc-bar__home:hover{ color:var(--blue-ink); }
+
+.doc-main{ padding-block:clamp(52px,6.5vw,104px) clamp(64px,8vw,132px); }
+.doc-head{ max-width:900px; margin-bottom:clamp(38px,4.6vw,68px); }
+.doc-head .h2{ font-size:clamp(30px,4vw,58px); }
+
+.doc-body{ max-width:80ch; }
+.doc-body h2{
+  font-size:clamp(21px,2.1vw,30px);
+  line-height:1.3; font-weight:600; letter-spacing:-.015em;
+  color:var(--fg);
+  margin:clamp(38px,4.2vw,60px) 0 18px;
+  padding-top:clamp(22px,2.6vw,34px);
+  border-top:1px solid var(--hair);
+}
+.doc-body h2:first-of-type{ margin-top:0; padding-top:0; border-top:0; }
+.doc-body h3{
+  font-size:clamp(17px,1.5vw,21px);
+  font-weight:600; color:var(--fg);
+  margin:30px 0 12px;
+}
+.doc-body p{
+  font-size:clamp(15.5px,1.15vw,17.5px);
+  line-height:1.88; color:var(--fg-2); font-weight:300;
+  margin:0 0 18px;
+}
+.doc-body strong{ color:var(--fg); font-weight:600; }
+.doc-body a{ color:var(--blue-ink); text-decoration:underline; text-underline-offset:3px; }
+.doc-body a:hover{ color:var(--blue); }
+
+/* base.css 的 reset 是 ul,ol{list-style:none}，法律条目列表必须显式恢复，
+   否则所有条目会渲染成不分行、无缩进的一整段。 */
+.doc-body ul,.doc-body ol{ list-style:disc; padding-left:1.35em; margin:0 0 20px; }
+.doc-body ol{ list-style:decimal; }
+.doc-body li{
+  font-size:clamp(15.5px,1.15vw,17.5px);
+  line-height:1.85; color:var(--fg-2); font-weight:300;
+  margin-bottom:10px;
+}
+.doc-body li::marker{ color:var(--fg-4); }
+
+/* 兜底：文档页不使用 .reveal（base.css 默认 opacity:0，只有 main.js 的
+   IntersectionObserver 会加 .in），万一后续有人加了也不会白屏。 */
+.doc .reveal,.doc .anim{ opacity:1; transform:none; }
+/* [hidden] 的默认 display:none 会被下面 .fact 的 display:flex 覆盖，
+   未配置的槽位必须真的不占位，所以显式兜底。 */
+.doc [hidden]{ display:none !important; }
+
+/* ── 事实槽位：出厂带 hidden，由 trust.js 在配置存在时取消隐藏 ── */
+.fact-grid{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
+  gap:16px 22px; margin:0 0 24px;
+}
+.fact{
+  display:flex; flex-direction:column; gap:7px;
+  padding:16px 18px;
+  border:1px solid var(--hair); border-radius:var(--r-md);
+  background:var(--surface-2);
+}
+.fact__k{
+  font-family:var(--mono); font-size:11.5px; font-weight:500;
+  letter-spacing:.14em; text-transform:uppercase; color:var(--fg-4);
+}
+.fact__v{ font-size:17px; line-height:1.6; color:var(--fg); word-break:break-word; }
+.fact__v a{ color:var(--blue-ink); text-decoration:underline; text-underline-offset:3px; }
+.fact-list{ display:flex; flex-direction:column; gap:12px; margin:0 0 24px; }
+
+/* 卡片槽位（案例 / 团队）——模板克隆出来的行 */
+.card-grid{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+  gap:18px; margin:0 0 24px;
+}
+.dcard{
+  display:flex; flex-direction:column; gap:9px;
+  padding:22px 24px;
+  border:1px solid var(--hair); border-radius:var(--r-lg);
+  background:var(--surface-2);
+}
+.dcard__head{ font-size:19px; font-weight:600; color:var(--fg); }
+.dcard__row{ display:flex; gap:9px; font-size:15.5px; line-height:1.7; color:var(--fg-2); font-weight:300; }
+.dcard__k{ flex:none; min-width:5.2em; color:var(--fg-4); font-family:var(--mono); font-size:12px; letter-spacing:.1em; padding-top:3px; }
+
+/* ── 责任划分表（sla.html）── */
+.doc-tableWrap{ overflow-x:auto; margin:0 0 24px; -webkit-overflow-scrolling:touch; }
+.doc-table{ width:100%; min-width:640px; border-collapse:collapse; }
+.doc-table th,.doc-table td{
+  text-align:left; vertical-align:top;
+  padding:14px 18px 14px 0;
+  border-bottom:1px solid var(--hair);
+}
+.doc-table th{
+  font-family:var(--mono); font-size:11.5px; font-weight:500;
+  letter-spacing:.14em; text-transform:uppercase; color:var(--fg-4);
+  padding-top:0;
+}
+.doc-table td{
+  font-size:15.5px; line-height:1.75; color:var(--fg-2); font-weight:300;
+}
+.doc-table td:first-child{ color:var(--fg); font-weight:400; }
+/* 窄屏堆叠时的列内标签。桌面端表头已经说明了列义，这里必须隐藏，
+   否则每格都会重复一遍「责任方 / 保险覆盖」。 */
+.tk{ display:none; }
+
+/* 兜底说明块：未配置事实时的中性文案 */
+.doc-note{
+  margin:0 0 26px; padding:18px 22px;
+  border-left:3px solid var(--blue);
+  background:rgba(47,128,255,.055);
+  border-radius:0 var(--r-sm) var(--r-sm) 0;
+  font-size:15.5px; line-height:1.8; color:var(--fg-2); font-weight:300;
+}
+
+/* 文档页页脚：沿用首页 .footer 的视觉，只把四列网格改为自适应 */
+.doc .footer__cols{ grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); }
+.doc .footer__beian a[hidden]{ display:none; }
+
+/* ── AI 数据处理披露（首页提问条下方）──
+   出厂携带过度披露版本，仅在服务端确认未启用大模型时收窄。 */
+.console__note{
+  margin:14px 0 0;
+  font-size:13.5px; line-height:1.7;
+  color:var(--fg-4); font-weight:300;
+  max-width:62ch;
+}
+
+/* ── 首页信任区块的收尾 CTA ── */
+.trust-cta{ margin-top:clamp(28px,3.4vw,46px); text-align:center; }
+
+@media print{
+  .doc-bar{ display:none; }
+  .doc-main{ padding-block:0; }
+  .doc-body h2{ break-after:avoid; }
+  .fact,.dcard{ break-inside:avoid; }
 }

@@ -4,3 +4,12 @@ _scaffold-backup/
 .shots/
 server/data/
 *.mp4.bak
+
+# ⚠ 安全：server/ 与 *.md 必须排除，不是可选项。
+# server/auth.js 在 ADMIN_PASSWORD 未设置时回落到默认口令 'summon2026'，
+# README.md 里也白纸黑字写着这个默认值。Vercel 是整目录静态部署，
+# robots.txt 的 Disallow 不是访问控制 —— 文件会被直接 GET 到。
+# 在一个主打「信任与合规」的站点上，把自己的后台口令挂在公网是最刺眼的反例。
+# （Docker 路径不受影响：它用 Dockerfile 的显式 COPY 白名单。）
+server/
+*.md

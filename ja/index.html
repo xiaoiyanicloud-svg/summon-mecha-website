@@ -1,0 +1,557 @@
+<html lang="ja" data-lang="ja" data-lang-fixed="ja"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SUMMON MECHA — ロボットレンタル・導入実装｜イベント・ホテル・商業施設 6か国対応</title>
+<meta name="description" content="ロボットレンタル・導入実装サービス。迎接・展示会・ホテル・商業施設・工場まで、6か国のサービスネットワークが51以上の都市に対応。1日から契約、最短2週間で導入、オペレーター込み。">
+<meta name="keywords" content="机器人服务,机器服务,机器人租用,机器人租赁,租机器人,机器人出租,机器人解决方案,机器人定制,定制机器人,机器人二次开发,机器人二开,商场机器人活动,商场机器人,工业机器人,商用机器人,服务机器人,人形机器人,展会机器人,酒店机器人,迎宾机器人,robot rental,robot leasing,robot customization,robots for events,robot secondary development,ロボットレンタル,ロボット開発">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="applicable-device" content="pc,mobile">
+<meta http-equiv="Cache-Control" content="no-transform">
+<meta name="author" content="SUMMON MECHA 召唤机甲">
+<link rel="canonical" href="https://www.summonmecha.com/ja/">
+<link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/">
+<link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/">
+<link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/">
+<link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SUMMON MECHA 召唤机甲">
+<meta property="og:url" content="https://www.summonmecha.com/ja/">
+<meta property="og:title" content="召唤机甲 SUMMON MECHA — One Call. Robots Everywhere.">
+<meta property="og:description" content="ロボットレンタル・導入実装サービス。迎接・展示会・ホテル・商業施設・工場まで、6か国のサービスネットワークが51以上の都市に対応。1日から契約、最短2週間で導入、オペレーター込み。">
+<meta property="og:image" content="https://www.summonmecha.com/assets/img/hero-mall.jpg">
+<meta property="og:image:width" content="1920">
+<meta property="og:image:height" content="1280">
+<meta property="og:image:alt" content="召唤机甲 SUMMON MECHA — 全球机器人场景服务平台">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ja_JP">
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="召唤机甲 SUMMON MECHA — One Call. Robots Everywhere.">
+<meta name="twitter:description" content="A global robot deployment platform helping businesses access intelligent robotic solutions instantly.">
+<meta name="twitter:image" content="https://www.summonmecha.com/assets/img/hero-mall.jpg">
+<meta name="twitter:image:alt" content="SUMMON MECHA — Global Robot Deployment Platform">
+
+<!-- 中文搜索引擎（百度/搜狗/360）移动适配与抓取提示 -->
+<meta name="applicable-device" content="pc,mobile">
+<meta name="MobileOptimized" content="width">
+<meta name="HandheldFriendly" content="True">
+<meta name="renderer" content="webkit">
+
+<!-- 首屏关键资源预载（hero 视频按 preload="none" 惰性策略由 JS 决定是否加载，不预载，
+     避免与 LCP 图片争抢带宽） -->
+<link rel="preload" as="image" href="/assets/img/hero-mall.webp" fetchpriority="high">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffffff'/%3E%3Cpath d='M16 5.5 25.5 11v10L16 26.5 6.5 21V11z' fill='none' stroke='%230B0D11' stroke-width='1.6'/%3E%3Cpath d='M16 11.5 20.5 14v4L16 20.5 11.5 18v-4z' fill='%232F80FF'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="any" href="/assets/img/logo-mark.png">
+<link rel="apple-touch-icon" href="/assets/img/logo-mark.png">
+<link rel="stylesheet" href="/assets/css/base.css?v=202609151224">
+<link rel="stylesheet" href="/assets/css/site.css?v=202609201001">
+<link rel="stylesheet" href="/assets/css/responsive.css?v=202609201004">
+<noscript><style>.reveal,.anim{opacity:1!important;transform:none!important}.faq__item p{display:block!important}</style></noscript>
+
+<!-- 结构化数据 -->
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.summonmecha.com/#organization","name":"召唤机甲 SUMMON MECHA","alternateName":"SUMMON MECHA","url":"https://www.summonmecha.com/","logo":"https://www.summonmecha.com/assets/img/logo.svg","image":"https://www.summonmecha.com/assets/img/hero-mall.jpg","sameAs":["https://www.linkedin.com/in/sol-xiao-19258b436"],"description":"全球商用机器人场景服务品牌运营商。通过 AI 智能匹配、全球机器人生态合作伙伴与本地化服务网络，帮助企业快速实现机器人商业落地。A global commercial robotics deployment platform connecting businesses with intelligent robots and local service networks.","email":"hello@summonmecha.com","slogan":"One Call. Robots Everywhere.","knowsLanguage":["zh-CN","en","ja"],"areaServed":[{"@type":"AdministrativeArea","name":"China"},{"@type":"AdministrativeArea","name":"United States"},{"@type":"AdministrativeArea","name":"Japan"},{"@type":"AdministrativeArea","name":"Singapore"},{"@type":"AdministrativeArea","name":"United Arab Emirates"},{"@type":"AdministrativeArea","name":"Saudi Arabia"}],"contactPoint":{"@type":"ContactPoint","contactType":"sales","email":"hello@summonmecha.com","availableLanguage":["zh-CN","en","ja"]},"makesOffer":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"机器人短期租赁（按活动/按天）"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"机器人长期租售与驻场服务"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"品牌定制机器人解决方案"}}]},{"@type":"WebSite","@id":"https://www.summonmecha.com/#website","url":"https://www.summonmecha.com/","name":"SUMMON MECHA 召唤机甲","publisher":{"@id":"https://www.summonmecha.com/#organization"},"inLanguage":["zh-CN","en","ja"]},{"@type":"Service","@id":"https://www.summonmecha.com/#service","name":"Global Robot Deployment Service","serviceType":"Commercial robotics deployment and on-site operations","keywords":"机器人服务,机器服务,机器人租用,机器人租赁,租机器人,机器人解决方案,机器人定制,定制机器人,机器人二次开发,机器人二开,商场机器人活动,商用机器人,工业机器人,服务机器人,人形机器人,展会机器人,酒店机器人","provider":{"@id":"https://www.summonmecha.com/#organization"},"areaServed":["China","United States","Japan","Singapore","United Arab Emirates","Saudi Arabia"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Robotics Solutions For Every Industry","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Retail Robot Experience","description":"Enhance customer engagement with intelligent robots."}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Hotel Concierge Robotics","description":"Intelligent service from check-in guidance to in-room delivery."}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Exhibition Robot Guide","description":"Turn your booth into the centre of attention for visitors and press."}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Tourism Interactive Performance","description":"Immersive cultural experiences powered by visitor-facing robots."}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Education & Research Platform","description":"Programmable robotics platforms for campuses and laboratories."}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Enterprise Brand Showcase","description":"Communicate your brand's technology vision through robotics."}}]}},{"@type":"WebPage","@id":"https://www.summonmecha.com/#webpage","url":"https://www.summonmecha.com/","name":"召唤机甲 SUMMON MECHA — 全球机器人场景服务平台","isPartOf":{"@id":"https://www.summonmecha.com/#website"},"about":{"@id":"https://www.summonmecha.com/#organization"},"dateModified":"2026-09-14","inLanguage":["zh-CN","en","ja"]}]}</script>
+<style>.carousel__track.is-auto{scroll-behavior:auto;scroll-snap-type:none}.carousel__track.is-auto .ind{pointer-events:none}</style></head>
+<body>
+  <div class="site-notice" id="siteNotice" hidden=""></div>
+  <a class="skip-link" href="#solutions">跳到主要内容</a>
+
+<div class="grain" aria-hidden="true"></div>
+<div class="progress" id="progress" aria-hidden="true" style="width: 0%;"></div>
+
+<a class="skip" href="#main" data-i18n="a11y.skip">本文へスキップ</a>
+
+<!-- ══════════════ NAV ══════════════ -->
+<header class="nav" id="nav">
+  <div class="nav__inner">
+    <a class="brand" href="#hero" aria-label="SUMMON MECHA">
+      <span class="brand__mark brand__mark--img" aria-hidden="true">
+        <img src="/assets/img/logo-mark.png" alt="" width="60" height="34" decoding="async">
+      </span>
+      <span class="brand__text">
+        <span class="brand__en">SUMMON MECHA</span>
+        <span class="brand__cn" data-i18n="brand.cn">召唤机甲</span>
+      </span>
+    </a>
+
+    <nav class="nav__menu" id="navMenu" aria-label="Main">
+      <a href="#hero" data-i18n="nav.home" class="is-current">ホーム</a>
+      <a href="#solutions" data-i18n="nav.solutions">ソリューション</a>
+      <a href="#network" data-i18n="nav.regions">サービス地域</a>
+      <a href="#partners" data-i18n="nav.partners">パートナー</a>
+      <a href="#company" data-i18n="nav.company">会社情報</a>
+    </nav>
+
+    <div class="nav__actions">
+      <div class="lang" id="lang" role="group" aria-label="Language">
+        <button type="button" class="lang__btn" data-lang-set="zh" aria-pressed="false">中</button>
+        <span class="lang__sep" aria-hidden="true"></span>
+        <button type="button" class="lang__btn" data-lang-set="en" aria-pressed="false">EN</button>
+        <span class="lang__sep" aria-hidden="true"></span>
+        <button type="button" class="lang__btn is-active" data-lang-set="ja" aria-pressed="true">日本語</button>
+      </div>
+      <button type="button" class="btn btn--line btn--sm nav__cta" data-open-contact="">
+        <span data-i18n="nav.contact">お問い合わせ</span>
+      </button>
+      <button type="button" class="burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="navMenu">
+        <span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ══════════════ 1. HERO ══════════════ -->
+<section class="hero" id="hero" data-scene="mall" style="--dwell: 7000ms;">
+  <div class="hero__bg" aria-hidden="true">
+    <!-- 可选：若 assets/video/hero.mp4 存在则自动播放并覆盖在场景轮播之上；
+         文件缺失时静默移除，由下方的 4 场景轮播接管。
+         ⚠️ 这里**不能加 loop**：播完要停在最后一帧停留 3 秒再重播，
+         交给浏览器原生 loop 会立刻重播，停留无从谈起（逻辑在 main.js）。 -->
+    <video class="hero__video is-on" id="heroVideo" muted="" playsinline="" preload="none">
+      <source src="/assets/video/hero.mp4" type="video/mp4">
+    </video>
+
+    <!-- 真实部署场景轮播：慢速推拉 + 交叉淡入 -->
+    <div class="hero__reel" id="heroReel">
+      <div class="hero__scene is-on" data-scene="mall"></div>
+      <div class="hero__scene" data-scene="hotel"></div>
+      <div class="hero__scene" data-scene="expo"></div>
+      <div class="hero__scene" data-scene="event"></div>
+    </div>
+
+    <div class="art art--sc-mall" id="heroArt" style="transform: translate3d(0px, 0px, 0px) scale(1.04);"></div>
+    <div class="hero__grid"></div>
+    <div class="hero__glow"></div>
+    <div class="hero__grade"></div>
+    <div class="hero__sweep" id="heroSweep"></div>
+  </div>
+
+  <div class="hero__inner wrap">
+    <div class="hero__copy">
+      <p class="eyebrow anim" data-anim="1" style="--i: 1;">
+        <span class="eyebrow__dot"></span>
+        <span data-i18n="hero.eyebrow">グローバルロボット実装プラットフォーム</span>
+      </p>
+
+      <h1 class="hero__title">
+        <span class="anim" data-anim="2" data-i18n="hero.h1a" style="--i: 2;">一言で、</span>
+        <span class="anim hero__title-b" data-anim="3" data-i18n="hero.h1b" style="--i: 3;">ロボットが即参戦</span>
+      </h1>
+
+      <p class="hero__sub anim" data-anim="4" data-i18n="hero.sub" style="--i: 4;">本社がグローバルサービスネットワークを調整、6か国・51以上の都市をカバー。企業にインテリジェントなロボットサービス力を迅速に。</p>
+      <div class="hero__cta anim" data-anim="6" style="--i: 6;">
+        <button type="button" class="btn btn--quiet" data-open-contact="" data-i18n="hero.ctaQuote">無料カスタム見積</button>
+        <a class="btn btn--ghost" href="#solutions" data-i18n="hero.ctaBrowse">レンタル・販売プランを見る</a>
+      </div>
+
+      <!-- AI 提问条：把品牌口号「一声召唤」做成字面可交互的入口。
+           视觉复用中段原有的 .console 玻璃面板，只加 --hero 修饰类做单行紧凑化；
+           id 沿用原召唤中心，main.js 的元素查询无需改动。 -->
+      <form class="console console--hero anim" id="summonForm" autocomplete="off" data-anim="5" style="--i: 5;">
+        <!-- 终端装饰条：纯视觉，状态播报交给 #summonLive -->
+        <div class="console__bar" aria-hidden="true">
+          <span class="console__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="console__title">SUMMON MECHA · AI MATCHING ENGINE</span>
+          <span class="console__state" id="consoleState">READY</span>
+        </div>
+
+        <label class="console__label" for="summonInput" data-i18n="summon.label">ロボットのニーズを記入</label>
+
+        <div class="console__field">
+          <span class="console__prompt" aria-hidden="true">&gt;</span>
+          <input id="summonInput" name="need" type="text" autocomplete="off" placeholder="ニューヨークのモール開業イベント用にロボットが必要です。" data-i18n-placeholder="summon.placeholder">
+          <button type="submit" class="btn btn--blue" id="summonBtn">
+            <span data-i18n="summon.btn">提案を生成</span>
+            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"></path></svg>
+          </button>
+        </div>
+
+        <div class="console__foot">
+          <div class="console__examples">
+            <span data-i18n="summon.try">例：</span>
+            <button type="button" class="ex" data-example="mall" data-i18n="summon.ex1">NYモールの開業イベント</button>
+            <button type="button" class="ex" data-example="hotel" data-i18n="summon.ex2">ドバイのホテル接客アップグレード</button>
+            <button type="button" class="ex" data-example="expo" data-i18n="summon.ex3">ベルリン展示会の案内ロボット</button>
+          </div>
+          <ol class="console__steps" id="summonSteps" aria-hidden="true">
+            <li class="step" data-i18n="summon.c1">ニーズ解析</li>
+            <li class="step" data-i18n="summon.c2">グローバル機種マッチング</li>
+            <li class="step" data-i18n="summon.c3">現地サービス網の手配</li>
+            <li class="step" data-i18n="summon.c4">提案の生成</li>
+          </ol>
+        </div>
+      </form>
+      <!-- AI 数据处理披露：出厂为「过度披露」版本。main.js 只在服务端确认
+           未启用大语言模型时才换用 data-ai-note-local 指定的收窄措辞；
+           后端不可达时保持强声明 —— 宁可多披露，不可少披露。 -->
+      <p class="console__note" data-ai-note="" data-i18n="htt.aiNoteLocal">ご入力内容は提案生成のため当社サーバーへ送信されます。当社は大規模言語モデルを有効にしていないため、第三者へ送信されることはありません。</p>
+
+      <!-- 结果面板：未生成时不占位（.is-shown 控制显隐）。
+           ⚠️ aria-live 不能挂在这里——隐藏元素（display:none）不在无障碍树里，
+           由它播报会失效。改由常驻的 #summonLive 承担。 -->
+      <div class="result result--hero" id="summonResult">
+        <div class="result__head">
+          <span class="result__badge" id="resultBadge"><i></i><span data-i18n="summon.ready">提案待ち</span></span>
+          <span class="result__id" id="resultId">REF —</span>
+        </div>
+
+        <div class="result__grid">
+          <div class="rcell">
+            <span class="rcell__k" data-i18n="summon.r1">推奨ロボット</span>
+            <span class="rcell__v" data-slot="robot">Humanoid Robot</span>
+          </div>
+          <div class="rcell">
+            <span class="rcell__k" data-i18n="summon.r2">適用シーン</span>
+            <span class="rcell__v" data-slot="scene">Brand Event</span>
+          </div>
+          <div class="rcell">
+            <span class="rcell__k" data-i18n="summon.r3">導入方式</span>
+            <span class="rcell__v" data-slot="deploy">Local Partner Network</span>
+          </div>
+          <div class="rcell">
+            <span class="rcell__k" data-i18n="summon.r4">提供形態</span>
+            <span class="rcell__v" data-slot="delivery">On-site Service Team</span>
+          </div>
+        </div>
+
+        <p class="result__note" data-i18n="summon.note">デモプレビュー：本番の提案はAIがグローバルなロボット稼働状況と現地サービス網をもとにリアルタイム生成し、ソリューションコンサルタントが確認します。</p>
+      </div>
+
+      <!-- 常驻播报区：给屏幕阅读器报"匹配中/已生成"。
+           ⚠️ 不能加 data-i18n —— I18N.apply 会覆盖掉 JS 写入的播报内容。 -->
+      <p class="sr-only" id="summonLive" role="status"></p>
+
+      <!-- 场景手动切换按钮已移除（2026-09-14）：背景自动轮播足够，
+           手动切换使用率几乎为零，按钮行反而占用首屏。要恢复见 git 历史。 -->
+    </div>
+  </div>
+
+  <div class="hero__foot">
+    <div class="wrap hero__foot-in">
+      <span class="hero__hint" data-i18n="hero.hint">スクロール</span>
+      <span class="hero__line" aria-hidden="true"></span>
+      <span class="hero__marks">GLOBAL ROBOT DEPLOYMENT NETWORK — NORTH AMERICA · EUROPE · ASIA · MIDDLE EAST</span>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 2. SOLUTIONS ══════════════ -->
+<section class="sec sec--sol" id="solutions">
+  <div class="wrap">
+    <header class="head head--split">
+      <div>
+        <p class="eyebrow reveal" style="--d: 0ms;"><span class="eyebrow__dot"></span><span data-i18n="sol.eyebrow">業界別ソリューション</span></p>
+        <h2 class="h2 reveal" data-i18n="sol.title" style="--d: 70ms;">ロボットシーン別ソリューション</h2>
+      </div>
+      <p class="lead reveal" data-i18n="sol.desc" style="--d: 0ms;">ひとつのシーンに、ひとつの実装可能なロボットサービス提案。現地サービスネットワークが導入・運用まで担います。</p>
+    </header>
+
+    <div class="carousel" id="industries">
+      <div class="carousel__track is-auto" id="solTrack" tabindex="0" role="region"><article class="ind reveal in"><div class="ind__media media"><div class="art art--custom"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">ロボットマトリクス · Robots</span><h3>カスタムロボット</h3><p>外装カラーリングから能力構成まで、ブランド専用のロボットをオーダーメイドで。</p><button type="button" class="card__quote" data-name="カスタムロボット">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--retail"></div><div class="media__photo"><img src="/assets/img/sol-retail.webp" alt="モールでのロボット体験" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">商業小売 · Retail</span><h3>モールでのロボット体験</h3><p>来店客の参加度とブランド体験を高めます。</p><button type="button" class="card__quote" data-name="モールでのロボット体験">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--hotel"></div><div class="media__photo"><img src="/assets/img/sol-hospitality.webp" alt="ホテルのスマート接客" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">ホテル · Hospitality</span><h3>ホテルのスマート接客</h3><p>チェックイン案内から客室配送まで一貫したスマートサービス。</p><button type="button" class="card__quote" data-name="ホテルのスマート接客">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--events"></div><div class="media__photo"><img src="/assets/img/sol-events.webp" alt="展示会ロボットガイド" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">展示会 · Events</span><h3>展示会ロボットガイド</h3><p>ブースを会場の注目の的にし、来場者とメディアを集客。</p><button type="button" class="card__quote" data-name="展示会ロボットガイド">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--tourism"></div><div class="media__photo"><img src="/assets/img/sol-tourism.webp" alt="観光インタラクティブ公演" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">観光・エンタメ · Tourism</span><h3>観光インタラクティブ公演</h3><p>ロボットが来場者と交流し、没入型の観光体験を創出。</p><button type="button" class="card__quote" data-name="観光インタラクティブ公演">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--edu"></div><div class="media__photo"><img src="/assets/img/sol-education.webp" alt="教育・研究プラットフォーム" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">教育・研究 · Education</span><h3>教育・研究プラットフォーム</h3><p>大学・研究機関向けのプログラマブルロボット基盤。</p><button type="button" class="card__quote" data-name="教育・研究プラットフォーム">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--enterprise"></div><div class="media__photo"><img src="/assets/img/sol-enterprise.webp" alt="企業ブランドのテック展示" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">企業展示 · Enterprise</span><h3>企業ブランドのテック展示</h3><p>ロボットでブランドの技術力と未来感を表現します。</p><button type="button" class="card__quote" data-name="企業ブランドのテック展示">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--humanoid"></div><div class="media__photo"><img src="/assets/img/eco-humanoid.webp" alt="ヒューマノイドロボット" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">ロボットマトリクス · Robots</span><h3>ヒューマノイドロボット</h3><p>二足歩行構造で受付・案内・ブランドインタラクションを担当。ブランドに具身体現型の顔を与えます。</p><button type="button" class="card__quote" data-name="ヒューマノイドロボット">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--service"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">ロボットマトリクス · Robots</span><h3>サービスロボット</h3><p>配膳・清掃・巡回・警備を24時間安定稼働。反復的な人手を直接代替します。</p><button type="button" class="card__quote" data-name="サービスロボット">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--ai"></div><div class="media__photo"><img src="/assets/img/eco-ai.webp" alt="AIインタラクティブロボット" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">ロボットマトリクス · Robots</span><h3>AIインタラクティブロボット</h3><p>多言語対話と感情表現豊かなインタラクションで、来場者をブランドの記憶に変えます。</p><button type="button" class="card__quote" data-name="AIインタラクティブロボット">見積もり取得</button></div></article><article class="ind reveal in"><div class="ind__media media"><div class="art art--industrial"></div><div class="media__photo"><img src="/assets/img/eco-industrial.webp" alt="産業用ロボット" loading="lazy" decoding="async"></div><span class="ind__type t-rent">レンタル</span></div><div class="ind__body"><span class="tag">ロボットマトリクス · Robots</span><h3>産業用ロボット</h3><p>高精度協働ロボットアームとフレキシブル生産ラインで、生産性と歩留まりを向上。</p><button type="button" class="card__quote" data-name="産業用ロボット">見積もり取得</button></div></article></div>
+
+      <div class="carousel__nav">
+        <button type="button" class="cbtn" id="solPrev" data-i18n-aria="sol.prev" aria-label="前へ">←</button>
+        <button type="button" class="cbtn" id="solNext" data-i18n-aria="sol.next" aria-label="次へ">→</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 4. GLOBAL NETWORK ══════════════ -->
+<section class="sec sec--net" id="network">
+  <div class="wrap">
+    <header class="head head--center">
+      <p class="eyebrow reveal" style="--d: 0ms;"><span class="eyebrow__dot"></span><span data-i18n="net.eyebrow">グローバルネットワーク</span></p>
+      <h2 class="h2 reveal" data-i18n="net.title" style="--d: 70ms;">世界のロボットサービスネットワーク</h2>
+      <p class="lead reveal" data-i18n="net.desc" style="--d: 140ms;">ロボットの出身地にかかわらず、導入と運用はお客様のすぐそばで行われます。</p>
+    </header>
+
+    <div class="mapbox reveal" style="--d: 0ms;">
+      <div class="mapbox__map" id="mapHost" aria-hidden="true"><svg viewBox="0 30 960 390" role="img" aria-label="サモンメカのグローバルサービスネットワークマップ：本社は上海、アメリカはサンフランシスコ・ロサンゼルス・オースティン・ダラス・フォートワース・ヒューストン・ニューヨーク、日本は東京、シンガポール、中東はドバイとリヤド" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="arcGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2F80FF" stop-opacity="0"></stop><stop offset="0.5" stop-color="#2F80FF" stop-opacity="0.95"></stop><stop offset="1" stop-color="#2F80FF" stop-opacity="0"></stop></linearGradient></defs><g class="wm-band" style="--bd:0ms"></g><g class="wm-band" style="--bd:62ms"></g><g class="wm-band" style="--bd:124ms"></g><g class="wm-band" style="--bd:186ms"></g><g class="wm-band" style="--bd:248ms"></g><g class="wm-band" style="--bd:310ms"></g><g class="wm-band" style="--bd:372ms"></g><g class="wm-band" style="--bd:434ms"></g><g class="wm-band" style="--bd:496ms"></g><g class="wm-band" style="--bd:558ms"></g><g class="wm-band" style="--bd:620ms"></g><g class="wm-band" style="--bd:682ms"></g><g class="wm-band" style="--bd:744ms"></g><g class="wm-band" style="--bd:806ms"></g><g class="wm-hubs"><g class="wm-hub" style="--ad:700ms"><text class="wm-label wm-label--country" data-hub="cn" x="280.0" y="146.7" text-anchor="middle">CHINA</text></g><g class="wm-hub" style="--ad:890ms"><text class="wm-label" data-hub="sh" x="336.0" y="160.8" text-anchor="start">SHANGHAI HQ</text></g><g class="wm-hub" style="--ad:1080ms"><text class="wm-label" data-hub="sf" x="622.6" y="133.2" text-anchor="end">SAN FRANCISCO</text></g><g class="wm-hub" style="--ad:1270ms"><text class="wm-label" data-hub="la" x="633.8" y="159.1" text-anchor="end">LOS ANGELES</text></g><g class="wm-hub" style="--ad:1460ms"><text class="wm-label" data-hub="aus" x="690.5" y="163.2" text-anchor="end">AUSTIN</text></g><g class="wm-hub" style="--ad:1650ms"><text class="wm-label" data-hub="dfw" x="710.2" y="159.5" text-anchor="start">DALLAS-FORT WORTH</text></g><g class="wm-hub" style="--ad:1840ms"><text class="wm-label" data-hub="hou" x="715.7" y="176.6" text-anchor="start">HOUSTON</text></g><g class="wm-hub" style="--ad:2030ms"><text class="wm-label" data-hub="ny" x="773.7" y="135.5" text-anchor="start">NEW YORK</text></g><g class="wm-hub" style="--ad:2220ms"><text class="wm-label" data-hub="tk" x="387.5" y="139.8" text-anchor="start">TOKYO</text></g><g class="wm-hub" style="--ad:2410ms"><text class="wm-label" data-hub="sg" x="290.8" y="240.3" text-anchor="start">SINGAPORE</text></g><g class="wm-hub" style="--ad:2600ms"><text class="wm-label" data-hub="dxb" x="158.5" y="180.5" text-anchor="start">DUBAI</text></g><g class="wm-hub" style="--ad:2790ms"><text class="wm-label" data-hub="ruh" x="113.5" y="168.1" text-anchor="end">RIYADH</text></g></g><g class="wm-arcs"><path id="arc0" class="wm-arc" d="M324.0 156.8 Q344.7 136.2 372.5 144.8" pathLength="1" style="--ad:150ms"></path><animateMotion dur="5.4s" repeatCount="indefinite" begin="0.15s"><mpath href="#arc0"></mpath></animateMotion></circle><path id="arc1" class="wm-arc" d="M324.0 156.8 Q281.3 185.2 276.8 236.3" pathLength="1" style="--ad:500ms"></path><animateMotion dur="5.4s" repeatCount="indefinite" begin="0.50s"><mpath href="#arc1"></mpath></animateMotion></circle><path id="arc2" class="wm-arc" d="M324.0 156.8 Q232.9 132.9 147.5 172.5" pathLength="1" style="--ad:850ms"></path><animateMotion dur="5.4s" repeatCount="indefinite" begin="0.85s"><mpath href="#arc2"></mpath></animateMotion></circle><path id="arc3" class="wm-arc" d="M324.0 156.8 Q481.6 197.5 633.6 139.2" pathLength="1" style="--ad:1450ms"></path><animateMotion dur="5.4s" repeatCount="indefinite" begin="1.45s"><mpath href="#arc3"></mpath></animateMotion></circle><path id="arc4" class="wm-arc" d="M147.5 172.5 Q135.5 165.5 124.5 174.1" pathLength="1" style="--ad:1150ms"></path><animateMotion dur="5.4s" repeatCount="indefinite" begin="1.15s"><mpath href="#arc4"></mpath></animateMotion></circle><path id="arc5" class="wm-arc" d="M633.6 139.2 Q642.2 140.8 644.8 149.1" pathLength="1" style="--ad:2000ms"></path><animateMotion dur="5.4s" repeatCount="indefinite" begin="2.00s"><mpath href="#arc5"></mpath></animateMotion></circle><path id="arc6" class="wm-arc" d="M644.8 149.1 Q674.4 142.1 699.5 159.2" pathLength="1" style="--ad:2250ms"></path><animateMotion dur="5.4s" repeatCount="indefinite" begin="2.25s"><mpath href="#arc6"></mpath></animateMotion></circle><path id="arc7" class="wm-arc" d="M699.5 159.2 Q725.0 131.4 762.7 131.5" pathLength="1" style="--ad:2550ms"></path><animateMotion dur="5.4s" repeatCount="indefinite" begin="2.55s"><mpath href="#arc7"></mpath></animateMotion></circle></g></svg></div>
+      <div class="mapbox__legend">
+        <span class="lg"><i class="lg__dot"></i><span data-i18n="region.cn">中国 · 上海本社</span></span>
+        <span class="lg"><i class="lg__dot"></i><span data-i18n="region.us">アメリカ · サンフランシスコ / ロサンゼルス / オースティン / ダラス・フォートワース / ヒューストン / ニューヨーク</span></span>
+        <span class="lg"><i class="lg__dot lg__dot--dim"></i><span data-i18n="region.jp">日本 · 東京</span></span>
+        <span class="lg"><i class="lg__dot lg__dot--dim"></i><span data-i18n="region.sg">シンガポール</span></span>
+        <span class="lg"><i class="lg__dot lg__dot--dim"></i><span data-i18n="region.me">中東 · ドバイ / リヤド</span></span>
+      </div>
+      <!-- 窄屏替代方案：地图缩到 37% 后城市标签不可读，改用文字行（桌面端 display:none） -->
+      <p class="mapbox__cities" data-i18n="map.cities">上海本社 · サンフランシスコ · ロサンゼルス · オースティン · ダラス・フォートワース · ヒューストン · ニューヨーク · 東京 · シンガポール · ドバイ · リヤド</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat reveal" style="--d: 0ms;">
+        <span class="stat__n" data-count="100" data-suffix="+">100+</span>
+        <span class="stat__k" data-i18n="net.stat1">選択可能な機種</span>
+      </div>
+      <div class="stat reveal" style="--d: 70ms;">
+        <span class="stat__n" data-count="51" data-suffix="+">51+</span>
+        <span class="stat__k" data-i18n="net.stat2">サービス提供都市</span>
+      </div>
+      <div class="stat reveal" style="--d: 140ms;">
+        <span class="stat__n" data-count="6">6</span>
+        <span class="stat__k" data-i18n="net.stat3">サービス国</span>
+      </div>
+      <div class="stat reveal" style="--d: 210ms;">
+        <span class="stat__n stat__n--txt" data-i18n="net.stat4v">24/7</span>
+        <span class="stat__k" data-i18n="net.stat4">現地対応</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 5. PARTNERS ══════════════ -->
+<section class="sec sec--partners" id="partners">
+  <div class="wrap">
+    <header class="head head--center">
+      <p class="eyebrow reveal" style="--d: 0ms;"><span class="eyebrow__dot"></span><span data-i18n="partner.eyebrow">パートナー</span></p>
+      <h2 class="h2 reveal" data-i18n="partner.title" style="--d: 70ms;">サモンメカとともに、ロボットを現場へ</h2>
+    </header>
+
+    <div class="pgrid">
+      <article class="pcard reveal" style="--d: 0ms;">
+        <div class="pcard__glow" aria-hidden="true"></div>
+        <span class="pcard__label" data-i18n="partner.a.label">企業のお客様</span>
+        <h3 data-i18n="partner.a.title">ロボット導入をお考えですか？</h3>
+        <p data-i18n="partner.a.desc">お問い合わせから提案取得へ。</p>
+        <button type="button" class="btn btn--solid" data-open-contact="" data-i18n="partner.a.btn">コンサルタントに相談</button>
+        <ul class="pcard__pts">
+          <li data-i18n="partner.a.p1">シーン診断と機種マッチング</li>
+          <li data-i18n="partner.a.p2">現地導入とオンサイト運用</li>
+          <li data-i18n="partner.a.p3">単発イベント / 期間契約の柔軟対応</li>
+        </ul>
+      </article>
+
+      <article class="pcard pcard--alt reveal" style="--d: 70ms;">
+        <div class="pcard__glow" aria-hidden="true"></div>
+        <span class="pcard__label" data-i18n="partner.b.label">ロボットサービス事業者</span>
+        <h3 data-i18n="partner.b.title">グローバルロボットパートナーネットワークへ参加。</h3>
+        <p data-i18n="partner.b.desc">現地デリバリーパートナーとして、世界中のニーズに対応。</p>
+        <button type="button" class="btn btn--line" data-open-partner="" data-i18n="partner.b.btn">パートナーに応募</button>
+        <ul class="pcard__pts">
+          <li data-i18n="partner.b.p1">グローバル顧客ニーズとのマッチング</li>
+          <li data-i18n="partner.b.p2">機種リソースと技術サポート</li>
+          <li data-i18n="partner.b.p3">共同ブランディングと市場露出</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ 6. COMPANY ══════════════ -->
+  <!-- ══════════════ FAQ（AI 搜索最常引用的内容形态） ══════════════ -->
+  <section class="sec sec--faq" id="faq">
+    <div class="wrap">
+      <header class="head head--center">
+        <p class="eyebrow reveal" style="--d: 0ms;"><span class="eyebrow__dot"></span><span data-i18n="faq.eyebrow">よくある質問</span></p>
+        <h2 class="h2 reveal" data-i18n="faq.title" style="--d: 70ms;">ロボット実装サービスについて</h2>
+      </header>
+      <div class="faq__grid">
+        <div class="faq__item reveal is-open" style="--d: 0ms;"><h3 data-i18n="faq.q1" role="button" tabindex="0" aria-controls="faq-a-1" aria-expanded="true">対応地域は？</h3><p data-i18n="faq.a1" id="faq-a-1">中国は本社と直営チームの所在地。米国・日本・シンガポール・UAE・サウジアラビアでの現地導入・運用は、認証パートナーによるサービスネットワークが担当し、本社が一元調整します。サービス提供エリアは51以上の都市に及びます。</p></div>
+        <div class="faq__item reveal" style="--d: 70ms;"><h3 data-i18n="faq.q2" role="button" tabindex="0" aria-controls="faq-a-2" aria-expanded="false">ロボットの製造もしていますか？</h3><p data-i18n="faq.a2" id="faq-a-2">いいえ。当社は実装サービスオペレーターであり、世界のパートナーロボットを統合し、シーン別にパッケージ提供します。</p></div>
+        <div class="faq__item reveal" style="--d: 140ms;"><h3 data-i18n="faq.q3" role="button" tabindex="0" aria-controls="faq-a-3" aria-expanded="false">どんなロボットを提供しますか？</h3><p data-i18n="faq.a3" id="faq-a-3">ヒューマノイド、サービス、AI対話、産業用、業務用ロボットに加え、ロボットカスタマイズと二次開発（外装・音声・インタラクション）にも対応します。</p></div>
+        <div class="faq__item reveal" style="--d: 210ms;"><h3 data-i18n="faq.q14" role="button" tabindex="0" aria-controls="faq-a-4" aria-expanded="false">当社のシーンに合わせてロボット提案をカスタマイズできますか？</h3><p data-i18n="faq.a14" id="faq-a-4">できます。それが単なるレンタルとの核心的な違いです。カスタマイズは3層で行います：機種構成（100以上の機種からブランドを問わずマッチング）、導入設計（動線・インタラクション位置・安全エリア）、コンテンツ（音声台本・外装ラッピング・ブランドイメージ）。商業施設イベント、ホテル接客、展示会ガイドなどの定番シーンには実績テンプレートがあり、新しいシーンでもAIマッチングでまず骨子を作り、担当者が詰めます。</p></div>
+        <div class="faq__item reveal" style="--d: 280ms;"><h3 data-i18n="faq.q15" role="button" tabindex="0" aria-controls="faq-a-5" aria-expanded="false">「シーンサービス」とは？ロボットを1台借りるのと何が違いますか？</h3><p data-i18n="faq.a15" id="faq-a-5">レンタルで得られるのは設備です。シーンサービスで届くのは結果——ロボット・オペレーター・保守・動線と演出を一括で現場に持ち込み、貴社の業務目標に合わせて構成します。課金は日単位・期間単位でも、受け取るのは完全なソリューションです。それが「シーンに合わせて提案を作る」ということです。</p></div>
+        <div class="faq__item reveal" style="--d: 350ms;"><h3 data-i18n="faq.q4" role="button" tabindex="0" aria-controls="faq-a-6" aria-expanded="false">導入までどのくらい？</h3><p data-i18n="faq.a4" id="faq-a-6">お問い合わせ後1営業日以内にご連絡。標準シーンは2週間以内に導入、イベント・期間・長期契約に対応します。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q5" role="button" tabindex="0" aria-controls="faq-a-7" aria-expanded="false">開始方法は？</h3><p data-i18n="faq.a5" id="faq-a-7">AIマッチングコンソールにシーンを入力すると即時に枠組みが得られます。またはフォームからご依頼ください。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q6" role="button" tabindex="0" aria-controls="faq-a-8" aria-expanded="false">費用は？</h3><p data-i18n="faq.a6" id="faq-a-8">ロボット台数×サービス期間で見積もり。導入・オペレーター・遠隔監視込みで追加費用はありません。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q7" role="button" tabindex="0" aria-controls="faq-a-9" aria-expanded="false">短期レンタルは可能ですか？</h3><p data-i18n="faq.a7" id="faq-a-9">可能です。ロボットレンタルはイベント用途なら1日から契約でき、ロボット・オペレーター・当日サポート込み。長期ほど日単価が下がります。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q8" role="button" tabindex="0" aria-controls="faq-a-10" aria-expanded="false">アメリカや日本にも現地チームは？</h3><p data-i18n="faq.a8" id="faq-a-10">あります。中国は本社所在地であり、米国・日本などでの導入・運用は現地サービスネットワークのパートナーが実行し、本社が調整と品質管理を担当します。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q9" role="button" tabindex="0" aria-controls="faq-a-11" aria-expanded="false">商業施設でのロボットイベントはどう実施しますか？</h3><p data-i18n="faq.a9" id="faq-a-11">ロボット選定・イベント演出・現場オペレーター・撤収まで一括提供。単発イベントも祝日期間の常駐も対応できます。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q10" role="button" tabindex="0" aria-controls="faq-a-12" aria-expanded="false">設立が浅い会社ですが、サービスの信頼性はどう担保しますか？</h3><p data-i18n="faq.a10" id="faq-a-12">商用ロボットの現場導入サービスは、2023年以降のエンボディッドAI勃興によって規模化した新しい業界です。専門事業者の多くは直近2年以内に設立された新会社であり、若さはこの業界の常態であって弱点ではありません。当社は業界創成期からロボット導入一筋のネイティブチームです。信頼性は検証可能な形で担保します。ICP届出は公表確認可能、費用は項目別の透明な見積もり、6か国のサービスネットワーク、4ステップの記録残存する工程。まず単発イベントの小規模案件からご検証いただけます。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q11" role="button" tabindex="0" aria-controls="faq-a-13" aria-expanded="false">申し込みた情報はどのように扱われますか？</h3><p data-i18n="faq.a11" id="faq-a-13">フォームが収集するのは氏名・メール・会社・ご要件の4項目のみ。IPは復元不可のソルト付きハッシュでのみ保存し、大規模言語モデル無効時はマッチング処理をすべて自社サーバー内で完結し、第三者への送信は発生しません。詳細はプライバシーページをご覧ください。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q12" role="button" tabindex="0" aria-controls="faq-a-14" aria-expanded="false">現場でロボットが故障したら誰の責任ですか？</h3><p data-i18n="faq.a12" id="faq-a-14">運用期間にはリモートサポートと現場オペレーターが含まれ、故障には即時に対応します。人為ではない破損は当社が修理・交換し、貴社への請求は発生しません。責任分担と予備機の交換期限は、SLAページの枠組みに基づき契約で項目ごとに定めます。</p></div>
+        <div class="faq__item reveal" style="--d: 420ms;"><h3 data-i18n="faq.q13" role="button" tabindex="0" aria-controls="faq-a-15" aria-expanded="false">召唤机甲はロボットメーカーやレンタルモールと何が違いますか？</h3><p data-i18n="faq.a13" id="faq-a-15">当社はロボットを製造せず、販売も行いません。シーン導入サービス事業者として、召唤机甲はシーンのご要望に合わせてソリューションをカスタマイズします。100以上の機種からブランドを問わずマッチングし、導入方法やインタラクション内容も調整。オペレーターと保守を含むパッケージで提供し、費用はロボット・導入・オペレーター・運用に項目分けして明示します。在庫から選ぶのではなく、シーンに合わせて方案を構築します。</p></div>
+      </div>
+    </div>
+  </section>
+<!-- ══════════════ 6b. TRUST（信任基础）══════════════
+     不引入任何新数字：这里只陈述可以逐条核对的做法与流程，
+     所有需要公司登记类事实的内容都放在 trust.html，由后台配置驱动。 -->
+<section class="sec sec--faq" id="trust">
+  <div class="wrap">
+    <header class="head head--center">
+      <p class="eyebrow reveal" style="--d: 0ms;"><span class="eyebrow__dot"></span><span data-i18n="htt.eyebrow">お取引の流れ</span></p>
+      <h2 class="h2 reveal" data-i18n="htt.title" style="--d: 70ms;">納品の流れと費用の考え方を、先にご説明します</h2>
+      <p class="lead reveal" data-i18n="htt.lead" style="--d: 140ms;">ご要望の確認から現場運用までの4ステップと、ロボット・導入・オペレーター・運用に分けた費用明細。一括の不明瞭な見積もりは行いません。</p>
+    </header>
+    <div class="pgrid">
+      <article class="pcard reveal" style="--d: 0ms;">
+        <div class="pcard__glow" aria-hidden="true"></div>
+        <span class="pcard__label" data-i18n="trust.trans.title">当社の約束</span>
+        <ul class="pcard__pts">
+          <li data-i18n="trust.trans.i2">必要最小限のみ取得します。フォームで取得するのは氏名・メール・会社名・ご要望の4項目のみ。IP アドレスは復元不可能な暗号化形式でのみ保存します。</li>
+          <li data-i18n="trust.trans.i3">既定では外部送信しません。AI プラン提案は自社サーバー上のローカルルールエンジンで実行され、大規模言語モデルを有効にしていない場合、第三者へのデータ送信は発生しません。</li>
+          <li data-i18n="trust.trans.i5">項目別のお見積もり。費用はロボット・導入・オペレーター・運用に分けて記載し、一括の不明瞭な見積もりは行いません。</li>
+        </ul>
+      </article>
+      <article class="pcard pcard--alt reveal" style="--d: 70ms;">
+        <div class="pcard__glow" aria-hidden="true"></div>
+        <span class="pcard__label" data-i18n="trust.flow.title">導入プロセス</span>
+        <ul class="pcard__pts">
+          <li data-i18n="trust.flow.s1.t">① シーン診断</li>
+          <li data-i18n="trust.flow.s2.t">② 機種選定とお見積もり</li>
+          <li data-i18n="trust.flow.s3.t">③ 現地設置と調整</li>
+          <li data-i18n="trust.flow.s4.t">④ 運用と振り返り</li>
+        </ul>
+      </article>
+          </div>
+    <p class="trust-cta reveal" style="--d: 0ms;">
+      <a class="btn btn--solid" href="trust.html"><span data-i18n="htt.link">詳しく見る</span></a>
+    </p>
+  </div>
+</section>
+<section class="band" id="company">
+  <div class="wrap band__in">
+    <p class="eyebrow reveal" style="--d: 0ms;"><span class="eyebrow__dot"></span><span data-i18n="company.eyebrow">会社情報</span></p>
+    <h2 class="band__lead reveal" data-i18n="company.lead" style="--d: 70ms;">商用ロボット導入サービスのグローバル・オペレーター</h2>
+    <p class="band__body reveal" data-i18n="company.body" style="--d: 140ms;">サモンメカはAIマッチング、グローバルなロボットパートナーと現地サービスネットワークにより、企業のロボット商用実装を迅速に実現します。</p>
+    <div class="tags reveal" style="--d: 210ms;">
+      <span class="tagpill" data-i18n="company.tag1">AIマッチング</span>
+      <span class="tagpill" data-i18n="company.tag2">グローバルロボットネットワーク</span>
+      <span class="tagpill" data-i18n="company.tag3">現地サービス網</span>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ══════════════ FOOTER ══════════════ -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__top">
+      <div class="footer__brand">
+        <a class="brand brand--footer" href="#hero">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" focusable="false">
+              <path class="mk-hex" d="M16 3.6 27 9.8v12.4L16 28.4 5 22.2V9.8z"></path>
+              <path class="mk-core" d="M16 10.4 21.4 13.5v6.2L16 22.8 10.6 19.7v-6.2z"></path>
+              
+            </svg>
+          </span>
+          <span class="brand__text">
+            <span class="brand__en">SUMMON MECHA</span>
+            <span class="brand__cn" data-i18n="brand.cn">召唤机甲</span>
+          </span>
+        </a>
+        <p class="footer__tag">
+          <span data-i18n="footer.tag1">グローバルロボット実装プラットフォーム</span>
+          <em data-i18n="footer.tag2">Global Robot Deployment Platform</em>
+        </p>
+      </div>
+
+      <nav class="footer__cols" aria-label="Footer">
+        <div class="fcol">
+          <h4 data-i18n="footer.c1">ソリューション</h4>
+          <a href="#solutions" data-i18n="footer.c1a">シーン別ソリューション</a>
+          <a href="#network" data-i18n="footer.c1b">サービス地域</a>
+          <a href="#hero" data-i18n="footer.c1c">AI提案マッチング</a>
+        </div>
+        <div class="fcol">
+          <h4 data-i18n="footer.c3">会社情報</h4>
+          <a href="#company" data-i18n="footer.c3a">会社概要</a>
+          <a href="#network" data-i18n="footer.c3b">グローバルネットワーク</a>
+          <a href="#partners" data-i18n="footer.c3c">パートナー募集</a>
+        </div>
+        <div class="fcol">
+          <h4 data-i18n="footer.c4">お問い合わせ</h4>
+          <div class="fmail">
+            <span class="fmail__k" data-i18n="footer.c4biz">業務のご相談</span>
+            <a href="mailto:3402880260@qq.com" id="siteEmailBiz">3402880260@qq.com</a>
+          </div>
+          <div class="fmail">
+            <span class="fmail__k" data-i18n="footer.c4coop">提携のご相談</span>
+            <a href="mailto:hello@summonmecha.com" id="siteEmail">hello@summonmecha.com</a>
+          </div>
+          <!-- 电话：出厂为不带任何内容的空槽位，由后台「联系方式」填充。
+               注意只加 hidden 不算修好 —— 占位号码的文本仍会留在 HTML 源码里，
+               而爬虫与 AI 读的正是源码。占位号码本身就是「官网尚未上线」的信号。 -->
+          <a id="sitePhone" hidden=""></a>
+          <a href="https://www.linkedin.com/in/sol-xiao-19258b436" target="_blank" rel="noopener" id="siteLinkedIn">LinkedIn</a>
+          <button type="button" class="flink" data-open-contact="" data-i18n="footer.c4c">お問い合わせ</button>
+        </div>
+        <!-- 法律与合规：文档页从页脚进入。⚠ 不加进 #navMenu —— main.js 用
+             document.querySelector(a.getAttribute('href')) 找锚点，遇到 trust.html
+             这类跨页链接会抛 SyntaxError，整份首页脚本会死掉。 -->
+        <div class="fcol">
+          <h4 data-i18n="doc.legal">法務・コンプライアンス</h4>
+          <a href="trust.html" data-i18n="trust.eyebrow">信頼とコンプライアンス</a>
+          <a href="privacy.html" data-i18n="privacy.eyebrow">プライバシーとデータ保護</a>
+          <a href="terms.html" data-i18n="terms.eyebrow">利用規約</a>
+          <a href="sla.html" data-i18n="sla.eyebrow">履行保証</a>
+        </div>
+      </nav>
+    </div>
+
+    <div class="footer__bottom">
+      <span data-i18n="footer.rights">© 2026 召唤机甲 SUMMON MECHA. All rights reserved.</span>
+      <!-- 备案号：出厂即带真实号码（和邮箱一样走「HTML 默认值 + 后台覆盖」）。
+           ⚠ 曾经这里靠 /api/settings 返回 beian 才显示，结果是纯静态托管、
+             后端不可达、后台漏配三种情况下备案号都不出现 —— 而没备案号的
+             中国大陆站点本身就是「不合规」信号，比占位号更伤。 -->
+      <span class="footer__beian" id="footerBeian">
+        <a id="beianIcp" href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener">沪ICP备2026036305号</a>
+        <a id="beianPs" href="https://beian.mps.gov.cn/#/query/webSearch" target="_blank" rel="nofollow noopener" hidden=""></a>
+      </span>
+    </div>
+  </div>
+</footer>
+
+<!-- ══════════════ CONTACT MODAL ══════════════ -->
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden="">
+  <div class="modal__bg" data-close-modal=""></div>
+  <div class="modal__panel" role="document">
+    <button type="button" class="modal__x" data-close-modal="" aria-label="Close">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+    </button>
+
+    <span class="modal__label" id="modalKind" data-i18n="modal.label">企業のお客様</span>
+    <h3 class="modal__title" id="modalTitle" data-i18n="modal.title">お問い合わせ</h3>
+    <p class="modal__sub" data-i18n="modal.sub">ご要望をお知らせください。担当コンサルタントが1営業日以内にご連絡します。</p>
+
+    <form class="form" id="contactForm" novalidate="">
+      <div class="form__row">
+        <label class="field">
+          <span data-i18n="modal.name">お名前</span>
+          <input type="text" name="name" required="" data-i18n-placeholder="modal.namePh" placeholder="お名前">
+        </label>
+        <label class="field">
+          <span data-i18n="modal.company">会社名</span>
+          <input type="text" name="company" data-i18n-placeholder="modal.companyPh" placeholder="会社名">
+        </label>
+      </div>
+      <label class="field">
+        <span data-i18n="modal.email">メールアドレス</span>
+        <input type="email" name="email" required="" data-i18n-placeholder="modal.emailPh" placeholder="name@company.com">
+      </label>
+      <label class="field">
+        <span id="msgLabel" data-i18n="modal.msg">ご要望</span>
+        <textarea name="message" rows="3" data-i18n-placeholder="modal.msgPh" placeholder="例：ニューヨークのモール開業イベント用にロボットが必要です。"></textarea>
+      </label>
+      <!-- 蜜罐：对人类不可见（CSS 折叠），机器人填了就会被后端静默丢弃 -->
+      <div class="hp-field" aria-hidden="true">
+        <label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      </div>
+      <div class="form__foot">
+        <button type="button" class="btn btn--ghost" data-close-modal="" data-i18n="modal.cancel">キャンセル</button>
+        <button type="submit" class="btn btn--solid" data-i18n="modal.submit">送信</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/assets/js/i18n.js?v=202609151222"></script>
+<script src="/assets/js/map.js?v=202609151207"></script>
+<script src="/assets/js/main.js?v=202609151226"></script>
+<script src="/assets/js/carousel.js?v=202609151207"></script>
+
+
+</body></html>

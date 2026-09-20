@@ -4,7 +4,12 @@ FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 
-COPY index.html robots.txt sitemap.xml ./
+# 显式逐文件列举，不用通配符 COPY *.html：
+# _shot.html / _dbg.html 是截图与调试生成的临时产物（在 .gitignore 里），
+# 用通配符会把它们烤进镜像，而静态服务不拦它们 → 变成可公开抓取的内部页面。
+# 新增页面时必须在这里补一行，否则 Docker 部署不会带上它（Vercel 是整目录部署，不受影响）。
+COPY index.html trust.html privacy.html terms.html sla.html ./
+COPY robots.txt sitemap.xml llms.txt ./
 COPY assets ./assets
 COPY server ./server
 

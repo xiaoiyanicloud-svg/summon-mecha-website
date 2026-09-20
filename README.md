@@ -431,6 +431,91 @@ docker compose up -d                      # 或 docker build -t summonmecha . &&
   都会把你填的内容发出去——上线前请过一遍隐私政策口径。
 - 限频是进程内存实现（重启清零），上公网建议前面再套一层 CDN/网关限流。
 
+## 9b. 信任基础设施与事实仓库
+
+面向尽调视角补的一组页面：**把已有的真材料变成可核验的形态**，而不是创造信用。
+四条不可违反的原则：
+
+1. **不虚构数据**（TEAM.md 红线）。事实槽位未配置 = 整行/整块隐藏，不用占位符、不用估算值。
+2. **实质法律句子必须是静态 HTML**（百度不渲染 JS）。`[data-fact]` 只能承载公司登记类值
+   （主体名称、信用代码、地址、保单号、SLA 数字、验证链接）；正文里禁止出现
+   「注册地址：____」，只能写「以营业执照登记信息为准」。
+3. **AI 数据处理披露只允许收紧，不允许放宽**。HTML 出厂携带「过度披露」版本；
+   只有服务端明确回报 `ai.llmEnabled === false` 时，前端才换用收窄措辞。
+   后端不可达 / 无 JS 时，访客读到的是强声明。
+4. **后端挂掉不得出现错误态**。`/api/settings` 404 或非 JSON 一律视为「未配置」，
+   页面静态部分完整可读。
+
+### 页面
+
+| 文件 | 内容 | 上线即有实质内容 | 依赖配置的槽位 |
+|---|---|---|---|
+| `trust.html` | 服务模式、交付流程、透明度承诺 | ✅ 静态段落 | 公司主体、资质、第三方核验、案例、团队、联系方式 |
+| `privacy.html` | 收集范围、用途、Cookie、存储、AI 处理、留存、跨境 | ✅ 全部 | 数据保护联系人 |
+| `terms.html` | 范围、询价报价、费用构成、交付、付款、变更取消、IP、免责 | ✅ 全部 | 违约金比例、准据法 |
+| `sla.html` | 支持渠道、SLA 指标、责任划分表、保险 | ✅ 责任划分表 | 响应时限/可用率/备用机/操作员/违约金、保险四项 |
+
+### 事实仓库（`server/data/settings.json`，后台「扩展配置 → 信任与资质」填写）
+
+```jsonc
+{
+  "trust": {
+    "entity":     { "legalName": "", "creditCode": "", "address": "", "founded": "" },
+    "credential": [ { "name": "", "no": "", "issuer": "", "validTo": "" } ],
+    "verify":     [ { "label": "", "url": "" } ],
+    "insurance":  { "carrier": "", "policyNo": "", "coverage": "", "limit": "" },
+    "sla":        { "respond": "", "uptime": "", "swap": "", "operator": "", "penalty": "" },
+    "terms":      { "law": "" }
+  },
+  "cases": [ { "client": "", "industry": "", "region": "", "period": "", "result": "" } ],
+  "team":  [ { "name": "", "role": "", "bio": "" } ]
+}
+```
+
+- 每个值都可以是字符串，也可以是 `{zh,en,ja}` 三语对象（`assets/js/trust.js` 的 `pick()` 两种都认）。
+- 数组里整条字段全空的条目会被跳过，不产生空卡片；`data-f-wrap` 行在值为空时连标签一起隐藏。
+- **`GET /api/settings` 是公开无鉴权的** —— 不要往里放密钥、内网地址或私有链接。
+- CSP 限制：`img-src 'self' data:`、无 `frame-src`、`connect-src 'self'`。
+  第三方核验标记图必须下载进 `assets/img/` 自托管；不能引外链图、不能嵌 iframe。
+  纯 `<a href="https://…">` 出站链接不受影响。
+
+⚠ **填之前先确认能否兑现**：写进 `sla.html` 的数字是可追责的承诺。
+写一个做不到的响应时限，是把「缺证据」升级成「违约」，比不填更糟。
+
+### 新增页面的流程（此前 README 缺失，补于此）
+
+1. 复制任一新页为模板，改 `<html data-page="xxx">`（**必须**，见下）、`<title>`、
+   `description`、`canonical`、`og:url`、hreflang 簇 —— **绝不照抄首页那套**，
+   它们全指向 `/`，照抄会让新页自我声明为首页副本，被 Google 直接丢弃。
+2. 在 `assets/js/i18n.js` 三个语言块各加一份 `page.xxx.title` / `page.xxx.desc` 与正文键。
+3. 引用 `i18n.js` + （需要事实槽位时）`trust.js`，**两个都必须带 `?v=`** ——
+   只写裸文件名会永久停在无版本状态（`bump.mjs` 只重写已存在的 `?v=`）。
+4. `node _tools/check-i18n.mjs` 校验三语一致与引用可解析。
+5. 补 `sitemap.xml`；Docker 部署还要在 `Dockerfile` 的 COPY 行里加上文件名。
+6. `node _tools/bump.mjs` 后提交。
+
+**关于 `data-page`**：`i18n.js` 的 `apply()` 用 `page.<name>.title/desc` 决定
+`document.title`。没有 `data-page` 的页面（首页）行为不变；**忘了写，新页标题会被
+首页标题覆盖**，四个页面变成四份重复标题。
+
+**关于 `main.js`**：四个文档页**刻意不加载 `main.js`** —— 它顶层无保护地访问
+`#burger` / `#summonForm` / `#modal` / `#contactForm` 等首页专属元素，任一缺失即整文件
+停摆。文档页自带静态顶栏（`.doc-bar`）与精简页脚，页脚填充由 `trust.js` 独立实现。
+同理，**不要把文档页链接加进首页 `#navMenu`**：`main.js` 用
+`document.querySelector(href)` 找锚点，遇到 `.html` 链接会抛 `SyntaxError`，
+整份首页脚本会死掉（现已加哈希链接守卫，但导航仍保持纯锚点）。
+
+### 已知口径矛盾（需业务方拍板，代码不擅自改）
+
+- `llms.txt` 指示 AI 引用「6 国 51+ 城」，而本文档 §4 明确记录该城市数**无图上依据**、
+  点名城市需业务确认。
+- 首页与 JSON-LD 宣称「500+ 商业场景交付」，同属自报数字。
+
+### 法律文案免责
+
+`privacy.html` / `terms.html` / `sla.html` 的文本是按代码实际行为与行业通行结构撰写的
+**草案**，上线前应经法务过目。所有需要承诺数字的位置一律走「以双方签署的合同为准」兜底。
+
 ## 10. 辅助脚本（部署时可删）
 
 ```bash
