@@ -94,6 +94,17 @@ function validateRules(rules) {
   return null;
 }
 
+/* D2: 写操作 Origin 校验 —— 即便 Cookie 泄露，跨站请求也因 Origin 不符被拒。
+   同源（或无 Origin 的同源 GET/老客户端）放行；显式跨域一律 403。 */
+function sameOrigin(req) {
+  const o = req.headers.origin;
+  if (!o) return true;                       // 同源 GET/表单等通常不带 Origin
+  try {
+    const host = req.headers.host;
+    return new URL(o).host === host;
+  } catch (e) { return false; }
+}
+
 module.exports = async function handleAdmin(req, res, pathname) {
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 
