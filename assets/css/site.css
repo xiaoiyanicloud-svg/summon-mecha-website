@@ -1829,3 +1829,6 @@ a:focus-visible,button:focus-visible,[role="button"]:focus-visible{ outline:2px 
   .doc-body h2{ break-after:avoid; }
   .fact,.dcard{ break-inside:avoid; }
 }
+
+/* 文档页『最后更新』日期（与 JSON-LD dateModified 一致） */
+.doc-updated{ font-family:var(--mono); font-size:12.5px; letter-spacing:.08em; color:var(--fg-3); margin-top:10px; }
