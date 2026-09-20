@@ -1832,3 +1832,6 @@ a:focus-visible,button:focus-visible,[role="button"]:focus-visible{ outline:2px 
 
 /* 文档页『最后更新』日期（与 JSON-LD dateModified 一致） */
 .doc-updated{ font-family:var(--mono); font-size:12.5px; letter-spacing:.08em; color:var(--fg-3); margin-top:10px; }
+
+/* 语言切换为真实链接（T-A）：可爬取的语言版本 URL */
+a.lang__btn{ text-decoration:none; display:inline-block; }

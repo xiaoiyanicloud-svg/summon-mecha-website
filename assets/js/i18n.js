@@ -1360,7 +1360,11 @@
     document.querySelectorAll('.lang__btn').forEach(function (b) {
       var on = b.getAttribute('data-lang-set') === current;
       b.classList.toggle('is-active', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (b.tagName === 'A') {
+        if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+      } else {
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
     });
 
     try { localStorage.setItem(STORE_KEY, current); } catch (e) { /* noop */ }
@@ -1369,9 +1373,15 @@
   }
 
   function bind() {
+    var isStatic = location.protocol !== 'http:' && location.protocol !== 'https:';
     document.querySelectorAll('.lang__btn').forEach(function (b) {
-      b.addEventListener('click', function () {
+      if (b.tagName === 'A' && !isStatic) {
+        /* 路径版子站（/en/ /ja/）：点击直接导航，语言版本是可爬取的独立 URL */
+        return;
+      }
+      b.addEventListener('click', function (e) {
         var next = b.getAttribute('data-lang-set');
+        if (b.tagName === 'A') e.preventDefault();   /* file:// 无子站 → 原地切换 */
         if (next !== current) apply(next);
       });
     });
