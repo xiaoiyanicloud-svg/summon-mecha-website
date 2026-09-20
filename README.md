@@ -424,7 +424,8 @@ docker compose up -d                      # 或 docker build -t summonmecha . &&
 
 ### 安全与合规基线
 
-- 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy）；
+- 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy / HSTS / upgrade-insecure-requests）；**API 响应同样携带安全头**（2026-09-21）。
+- **Range/206 断点续传**（2026-09-21）：视频/大文件支持字节区间请求，拖动进度条与移动端按需拉流正常，单次默认最多 1MB。
   CSP 的 `style-src 'unsafe-inline'` 是必需的——图片槽位把 `background-image` 写在 style 属性上。
 - `_tools/` `_scaffold-backup/` `.shots/` `server/` 自身及点文件一律 404，路径穿越被拒。
 - 只收集姓名 / 邮箱 / 公司 / 需求四项；IP 只落哈希。对外接第三方（Webhook / LLM）

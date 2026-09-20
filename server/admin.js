@@ -20,8 +20,8 @@ const loginBuckets = new Map();
 function logAct(ip, action, detail) {
   try {
     require('fs').mkdirSync(DATA_DIR_LOG, { recursive: true });
-    require('fs').appendFileSync(require('path').join(DATA_DIR_LOG, 'admin-log.jsonl'),
-      JSON.stringify({ at: new Date().toISOString(), ip: ip, action: action, detail: detail || '' }) + String.fromCharCode(10));
+    store.appendFileCapped(require('path').join(DATA_DIR_LOG, 'admin-log.jsonl'),
+      JSON.stringify({ at: new Date().toISOString(), ip: ip, action: action, detail: detail || '' }) + String.fromCharCode(10), 2 * 1024 * 1024);
   } catch (e) { /* 审计失败不阻塞主流程 */ }
 }
 

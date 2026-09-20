@@ -62,7 +62,13 @@ const SECURITY_HEADERS = {
 const NOINDEX = { 'X-Robots-Tag': 'noindex, nofollow, noarchive' };
 
 function send(res, status, body, headers) {
-  const h = Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, headers || {});
+  /* Fix: API 响应统一带安全头（此前只有静态页有；nosniff/frame 拒绝对 JSON 同样该有） */
+  const h = Object.assign(
+    { 'Content-Type': 'application/json; charset=utf-8' },
+    SECURITY_HEADERS,
+    { 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" },
+    headers || {}
+  );
   res.writeHead(status, h);
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
@@ -197,6 +203,27 @@ function serveStatic(req, res, pathname) {
       'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
       'Accept-Ranges': 'bytes',
     }, SECURITY_HEADERS);
+
+    /* Range/206：视频拖动进度条、移动端按需拉流。
+       只对非压缩资源生效（gzip 分支在后面），单次默认最多 1MB，防止一次拖动拉全片。 */
+    const range = req.headers.range;
+    if (range && /^bytes=\d*-\d*$/.test(range)) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+      let start = 0, end = st.size - 1;
+      if (m[1] !== '') start = parseInt(m[1], 10);
+      if (m[2] !== '') end = Math.min(parseInt(m[2], 10), st.size - 1);
+      else if (m[1] !== '') end = Math.min(start + 1024 * 1024 - 1, st.size - 1);
+      if (isNaN(start) || start > end || start >= st.size) {
+        res.writeHead(416, { 'Content-Range': 'bytes */' + st.size });
+        return res.end();
+      }
+      res.writeHead(206, Object.assign({}, headers, {
+        'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size,
+        'Content-Length': end - start + 1,
+      }));
+      return fs.createReadStream(file, { start: start, end: end }).pipe(res);
+    }
+
     if (GZIP_TYPES.test(type) && (req.headers['accept-encoding'] || '').includes('gzip') && st.size > 1024) {
       headers['Content-Encoding'] = 'gzip';
       headers['Vary'] = 'Accept-Encoding';
