@@ -138,6 +138,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
   if (pathname === '/admin/login') return html(res, ui.loginPage());
 
   /* ── 以下全部要会话 ── */
+  if (!sameOrigin(req)) return send(res, 403, { error: 'cross-origin blocked' });
   const token = auth.tokenOf(req);
   const authed = auth.verifyToken(token);
   if (!authed) {
