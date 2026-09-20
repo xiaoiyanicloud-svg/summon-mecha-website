@@ -68,7 +68,7 @@ function summary() {
       try {
         const f = require('path').join(store.DATA_DIR, 'errors.jsonl');
         const t0 = Date.now() - 86400000;
-        return fs.readFileSync(f, 'utf8').split('\n').filter(function (l) {
+        return require('fs').readFileSync(f, 'utf8').split('\n').filter(function (l) {
           if (!l.trim()) return false;
           try { return new Date(JSON.parse(l).at).getTime() >= t0; } catch (e) { return false; }
         }).length;
