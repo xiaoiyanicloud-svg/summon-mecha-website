@@ -65,6 +65,22 @@ Allow: /
 User-agent: bingbot
 Allow: /
 
+# ── 其它 AI/助手爬虫（文档化 UA，均为内容引用型）──
+User-agent: Meta-ExternalAgent
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+User-agent: YouBot
+Allow: /
+
+User-agent: Diffbot
+Allow: /
+
+User-agent: PanguBot
+Allow: /
+
 # 站点地图
 Sitemap: https://www.summonmecha.com/sitemap.xml
 
