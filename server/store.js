@@ -69,4 +69,31 @@ function writeJson(name, obj) {
   fs.renameSync(tmp, file);
 }
 
-module.exports = { appendLead, readLeads, updateLead, deleteLead, readJson, writeJson, DATA_DIR };
+/* ── T3: 日志轮换 ──
+   appendFileCapped(file, line, maxBytes)：追加前检查体积，超限则把当前文件
+   改名为 .old（单代归档，简单可预期），从空文件继续。给 errors/admin-log
+   这类只增不减的诊断日志用。 */
+function appendFileCapped(file, line, maxBytes) {
+  try {
+    let size = 0;
+    try { size = fs.statSync(file).size; } catch (e) { /* 不存在 */ }
+    if (size > maxBytes) {
+      try { fs.renameSync(file, file + '.old'); } catch (e) { /* 并发时忽略 */ }
+    }
+  } catch (e) { /* 轮换失败不影响写入 */ }
+  fs.appendFileSync(file, line);
+}
+
+/* ── T3: 备份目录保留期（keepN 份，超出删最旧） ── */
+function pruneBackups(dir, keepN) {
+  try {
+    const files = fs.readdirSync(dir)
+      .filter(function (f) { return /^leads-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f); })
+      .sort();
+    while (files.length > keepN) {
+      fs.unlinkSync(path.join(dir, files.shift()));
+    }
+  } catch (e) { /* 目录不存在等，忽略 */ }
+}
+
+module.exports = { appendLead, readLeads, updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups };

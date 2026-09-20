@@ -270,13 +270,18 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .nav__actions{margin-right:0;gap:10px}
   .brand__mark--img{height:34px}
   .brand__en{font-size:14px;letter-spacing:.08em}
-  .nav__inner{height:64px}
-  .nav.is-stuck .nav__inner{height:56px}
+  .nav__inner{min-height:64px}
+  .nav.is-stuck .nav__inner{min-height:56px}
   .lang{padding:5px 10px;gap:6px}
   .lang__btn{font-size:13px}
   /* hero 背景艺术层按设计溢出容器，移动端在容器内裁切，消除横向弹性滚动 */
   .hero{overflow:hidden}
   .doc-bar .brand{margin-left:0}
+}
+@media (max-width:1024px){
+  @supports (padding: max(0px + env(safe-area-inset-top))){
+    .nav__menu{ padding-top: calc(104px + env(safe-area-inset-top)); }
+  }
 }
 @media (max-width:720px){
   /* 方案轮播：一屏一张大卡（约 78vw），标题不再挤压断行 */
@@ -293,7 +298,6 @@ section[id], .carousel{ scroll-margin-top:100px; }
    下移避让，背景（毛玻璃/白底）仍延伸到屏幕顶缘。无刘海设备 env=0 自动无感 ---------- */
 @supports (padding: max(0px + env(safe-area-inset-top))) {
   .nav{ padding-top: env(safe-area-inset-top); }
-  .nav__menu{ padding-top: calc(104px + env(safe-area-inset-top)); }
   .doc-bar{ padding-top: env(safe-area-inset-top); }
 }
 @media (max-width:1024px){
@@ -314,4 +318,13 @@ section[id], .carousel{ scroll-margin-top:100px; }
 /* 移动端导航：语言/汉堡贴右缘（抽屉化后桌面菜单的 auto 推力消失，需补上） */
 @media (max-width:1024px){
   .nav__actions{ margin-left:auto; }
+}
+{
+  .nav__menu a{ font-size:18px; }
+  .nav__menu{ gap:clamp(16px,1.8vw,26px); }
+  .brand__en{ font-size:18px; }
+  .brand__mark--img{ height:44px; }
+  .lang{ padding:6px 12px; }
+  .lang__btn{ font-size:14px; }
+  .nav__actions .btn{ font-size:18px; }
 }

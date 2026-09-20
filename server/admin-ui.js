@@ -200,7 +200,7 @@ function renderDash(){
 }
 
 /* ── 线索管理 ── */
-var leadFilter='all',leadQ='',leadRange='all';
+var leadFilter='all',leadQ='',leadRange='all',leadPage=1,leadPages=1;
 var STATUS={new:'新','contacted':'已联系',won:'已成交',closed:'已关闭'};
 function renderLeads(){
   var el=document.getElementById('tab-leads');
@@ -213,14 +213,15 @@ function renderLeads(){
     +['all:全部','pending:待跟进','client:企业客户','partner:生态合作','spam:垃圾'].map(function(o){var p=o.split(':');return '<option value="'+p[0]+'"'+(leadFilter===p[0]?' selected':'')+'>'+p[1]+'</option>';}).join('')
     +'</select><button class="btn" id="lgo">查询</button><a class="btn btn--ghost" style="text-decoration:none" href="/api/admin/leads/export">导出 CSV</a></div><div id="ltable">加载中…</div>';
   document.getElementById('lgo').onclick=loadLeads;
-  document.getElementById('lf').onchange=function(){leadFilter=this.value;loadLeads();};
-  document.getElementById('lr').onchange=function(){leadRange=this.value;loadLeads();};
+  document.getElementById('lf').onchange=function(){leadFilter=this.value;leadPage=1;loadLeads();};
+  document.getElementById('lr').onchange=function(){leadRange=this.value;leadPage=1;loadLeads();};
   document.getElementById('lq').addEventListener('keydown',function(e){if(e.key==='Enter'){leadQ=this.value;loadLeads();}});
   loadLeads();
 }
 function loadLeads(){
   var el=document.getElementById('ltable');
-  api('/api/admin/leads?filter='+leadFilter+'&range='+leadRange+'&q='+encodeURIComponent(leadQ)).then(function(r){
+  api('/api/admin/leads?filter='+leadFilter+'&range='+leadRange+'&page='+leadPage+'&q='+encodeURIComponent(leadQ)).then(function(r){
+    leadPage=r.page||1;leadPages=r.pages||1;
     if(!r.leads.length){el.innerHTML='<p style="color:#667085;padding:20px 0">没有符合条件的线索。</p>';return;}
     window.solLeadCache=r.leads;
     el.innerHTML='<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e3e8f0;border-radius:12px;font-size:13px">'
@@ -241,7 +242,13 @@ function loadLeads(){
         +'</select></td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap"><button class="btn btn--danger" onclick="window.__del(\\''+esc(l.id)+'\\')">删除</button></td>'
         +'</tr>';}).join('')
-      +'</table></div>';
+      +'</table>'
+      +(leadPages>1?'<div style="display:flex;gap:8px;justify-content:center;margin-top:12px;align-items:center">'
+        +'<button class="btn btn--ghost" '+(leadPage<=1?'disabled':'')+' onclick="window.__pg('+(leadPage-1)+')">‹ 上一页</button>'
+        +'<span style="color:#667085;font-size:13px">第 '+leadPage+' / '+leadPages+' 页 · 共 '+r.total+' 条</span>'
+        +'<button class="btn btn--ghost" '+(leadPage>=leadPages?'disabled':'')+' onclick="window.__pg('+(leadPage+1)+')">下一页 ›</button>'
+        +'</div>':'')
+      +'</div>';
   }).catch(function(e){el.innerHTML='<p style="color:#d64545">'+esc(e.message)+'</p>';});
 }
 window.__exp=function(id){
@@ -257,6 +264,7 @@ window.__exp=function(id){
   row1=document.getElementById('row-'+id);if(row1)row1.after(tr);
 };
 window.__note=function(id){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,note:document.getElementById('note-'+id).value})}).then(function(){toast('备注已保存');}).catch(function(e){toast(e.message);});};
+window.__pg=function(p){leadPage=Math.max(1,p);loadLeads();};
 window.__st=function(id,status){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,status:status})}).then(function(){toast('状态已更新');}).catch(function(e){toast(e.message);});};
 window.__del=function(id){if(!confirm('确认删除这条线索？不可恢复。'))return;api('/api/admin/leads/delete',{method:'POST',body:JSON.stringify({id:id})}).then(function(){toast('已删除');loadLeads();}).catch(function(e){toast(e.message);});};
 

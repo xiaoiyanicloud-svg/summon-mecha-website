@@ -91,6 +91,15 @@ const FALLBACK = {
   delivery: { zh: '含部署、培训与远程运维', en: 'Deployment, training & remote ops included', ja: '導入・研修・遠隔監視込み' },
 };
 
+/* ── T4: LLM 熔断器 ── 连续 3 次失败 → 短路 5 分钟，期间直接走规则引擎。
+   防止上游故障时每个请求都白等 6s 超时（既慢又无谓重试下游）。 */
+const breaker = { fails: 0, openUntil: 0 };
+function breakerOpen() { return Date.now() < breaker.openUntil; }
+function breakerFail() {
+  if (++breaker.fails >= 3) breaker.openUntil = Date.now() + 5 * 60 * 1000;
+}
+function breakerSuccess() { breaker.fails = 0; breaker.openUntil = 0; }
+
 function makeRef() {
   return 'REF SM-' + (1000 + crypto.randomInt(9000));
 }
@@ -155,9 +164,9 @@ module.exports = async function handleRecommend(body) {
   if (cached) return Object.assign({}, cached, { ref: makeRef() });
 
   let out;
-  if (LLM_API_KEY) {
-    try { out = await llmSolution(need, lang); }
-    catch (e) { console.error('[recommend] llm fallback:', e.message); }
+  if (LLM_API_KEY && !breakerOpen()) {
+    try { out = await llmSolution(need, lang); breakerSuccess(); }
+    catch (e) { breakerFail(); console.error('[recommend] llm fallback:', e.message, '| 熔断:', breakerOpen() ? '开启5分钟' : '计数中'); }
   }
   if (!out) out = rulesSolution(need);
   cachePut(key, out);

@@ -15,6 +15,7 @@ services:
       - LLM_API_KEY=${LLM_API_KEY:-}
       - LLM_BASE_URL=${LLM_BASE_URL:-}
       - LLM_MODEL=${LLM_MODEL:-}
+      - ADMIN_LOGIN_RATE_MAX=${ADMIN_LOGIN_RATE_MAX:-8}
     volumes:
       - ./server/data:/app/server/data          # 线索/配置持久化到宿主机
     restart: unless-stopped

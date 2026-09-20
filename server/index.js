@@ -303,13 +303,13 @@ const server = http.createServer(function (req, res) {
           const dir = path.join(store.DATA_DIR);
           fs.mkdirSync(dir, { recursive: true });
           msgs.forEach(function (m) {
-            fs.appendFileSync(path.join(dir, 'errors.jsonl'), JSON.stringify({
+            store.appendFileCapped(require('path').join(dir, 'errors.jsonl'), JSON.stringify({
               at: new Date().toISOString(),
               msg: String(m.msg || '').slice(0, 300),
               src: String(m.src || '').slice(0, 200),
               page: String(m.page || '').slice(0, 120),
               lang: String(m.lang || '').slice(0, 8),
-            }) + '\n');
+            }) + '\n', 5 * 1024 * 1024);
           });
         }
         send(res, 204, '');
@@ -361,6 +361,7 @@ function backupLeads() {
       fs.mkdirSync(dir, { recursive: true });
       const dst = require('path').join(dir, 'leads-' + new Date().toISOString().slice(0, 10) + '.jsonl');
       if (!fs.existsSync(dst)) fs.copyFileSync(src, dst);
+      storeMod.pruneBackups(dir, 30);   // T3: 只保留最近 30 份
     }
   } catch (e) { console.error('[backup]', e.message); }
 }

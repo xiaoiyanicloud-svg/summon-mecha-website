@@ -77,8 +77,14 @@ function summary() {
     daily: (function () {
       const out = [];
       for (let i = 6; i >= 0; i--) {
-        const d = new Date(Date.now() - i * 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-        out.push({ d: d.slice(5), n: leads.filter(function (l) { return (l.receivedAt || '').slice(0, 10) === d; }).length });
+        const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+        const start = d0.getTime() - i * 86400000;
+        const dt = new Date(start);
+        const label = ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2);
+        out.push({ d: label, n: leads.filter(function (l) {
+          const t = new Date(l.receivedAt || 0).getTime();
+          return t >= start && t < start + 86400000;
+        }).length });
       }
       return out;
     })(),
@@ -133,15 +139,17 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const okPw = auth.checkPassword(String(body.password || ''));
     try {
       require('fs').mkdirSync(DATA_DIR_LOG, { recursive: true });
-      require('fs').appendFileSync(require('path').join(DATA_DIR_LOG, 'admin-log.jsonl'),
-        JSON.stringify({ at: new Date().toISOString(), ip: ip, action: 'login', ok: okPw }) + String.fromCharCode(10));
+      store.appendFileCapped(require('path').join(DATA_DIR_LOG, 'admin-log.jsonl'),
+        JSON.stringify({ at: new Date().toISOString(), ip: ip, action: 'login', ok: okPw }) + String.fromCharCode(10), 2 * 1024 * 1024);
     } catch (e) { /* noop */ }
     if (!okPw) {
       return send(res, 403, { error: '口令不对' });
     }
     const token = auth.mintToken();
+    /* T2: HTTPS 部署时追加 Secure；本地 http 调试不加（浏览器会拒存）。 */
+    const secureFlag = (req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https') ? '; Secure' : '';
     return send(res, 200, { ok: true }, {
-      'Set-Cookie': 'sm_admin=' + token + '; HttpOnly; Path=/; SameSite=Strict; Max-Age=' + (12 * 3600),
+      'Set-Cookie': 'sm_admin=' + token + '; HttpOnly; Path=/; SameSite=Strict; Max-Age=' + (12 * 3600) + secureFlag,
     });
   }
 
@@ -189,7 +197,12 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const q = (url.searchParams.get('q') || '').toLowerCase();
     const filter = url.searchParams.get('filter') || 'all';
     const range = url.searchParams.get('range') || 'all';
-    if (range === 'today') { const t0 = new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10); leads = leads.filter(function(l){ return (l.receivedAt||'').slice(0,10) >= t0; }); }
+    if (range === 'today') {
+      /* 用"本地今天 0 点"的 UTC 时间戳过滤，而不是拿本地日期串比 UTC 日期串
+         ——凌晨 0-8 点（本地跨天但 UTC 未跨）会把当天线索漏掉。 */
+      const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+      leads = leads.filter(function (l) { return new Date(l.receivedAt || 0).getTime() >= d0.getTime(); });
+    }
     if (range === '7d') { const t0 = Date.now() - 7*86400000; leads = leads.filter(function(l){ return new Date(l.receivedAt||0).getTime() >= t0; }); }
     if (filter === 'pending') leads = leads.filter(function (l) { return l.status === 'new' && !l.spam; });
     if (filter === 'spam') leads = leads.filter(function (l) { return l.spam; });
@@ -197,7 +210,13 @@ module.exports = async function handleAdmin(req, res, pathname) {
     if (q) leads = leads.filter(function (l) {
       return [l.name, l.email, l.company, l.message].some(function (v) { return (v || '').toLowerCase().indexOf(q) >= 0; });
     });
-    return send(res, 200, { leads: leads.slice(0, 500) });
+    /* T5: 分页 —— 每页 50 条，带总数；避免数据增长后 500 条截断"看不到老线索" */
+    const total = leads.length;
+    const perPage = 50;
+    const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+    const pages = Math.max(1, Math.ceil(total / perPage));
+    const pageItems = leads.slice((page - 1) * perPage, page * perPage);
+    return send(res, 200, { leads: pageItems, total: total, page: page, pages: pages });
   }
 
   /* D4: 全量导出（数据迁移 / 备份） */
