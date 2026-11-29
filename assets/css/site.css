@@ -104,7 +104,7 @@
 .nav__menu a.is-current::after{ transform:scaleX(1); }
 .nav__menu a.is-current{ color:var(--fg); }
 
-.nav__actions{ display:flex; align-items:center; gap:16px; flex:none; margin-right:max(calc(var(--pad) * -0.95 - 95px), -120px); }   /* 与左缘 logo 完全对称外扩 */
+.nav__actions{ display:flex; align-items:center; gap:16px; flex:none; margin-right:var(--brand-pull); }   /* 与左缘 logo 对称外扩；用同一个自适应变量，窄屏自动归零，避免把按钮顶出屏幕 */
 .nav__actions .btn{ font-size:18.5px; }
 
 /* 语言切换 */

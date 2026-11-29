@@ -67,16 +67,20 @@
   --pad:        clamp(20px, 4.2vw, 76px);
   --sec-y:      clamp(88px, 11vh, 180px);
 
-  /* 全站等比缩放：所有尺寸按设计值渲染后统一乘 --zoom。
-     设计基准是 1920 桌面，在 1366/1440 笔记本上 100% 观感偏大，
-     整体缩到 75% 后与「浏览器缩放到 75%」一致，而断点仍按真实视口宽度判断。
-     注意：vw/vh/svh 会一起被缩放，所以「撑满一屏」的高度要写 calc(100svh / var(--zoom))。
-     兼容性：Chrome/Edge/Safari 全支持；Firefox 需 126+，更低版本忽略此规则→退回未缩放，不会崩版。 */
-  --zoom:       .75;
+  /* 全站基准缩放。刻意固定为 1：以前这里用 html{zoom:.75} 做「整体缩到 75%」，
+     但 zoom 是非标准属性，Chrome/Edge 会把整站缩小、360/旧内核直接忽略，
+     同一块屏幕在两个浏览器里能差出 33%（版心 1034px vs 1400px），
+     被当成「不适配 / 布局乱」。现在不依赖任何非标准属性，
+     版心、字号、间距都用 clamp() 随视口自适应，各浏览器渲染一致。
+     这个变量保留，是因为「撑满一屏」要写 calc(100svh / var(--zoom))。 */
+  --zoom:       1;
 
   /* 品牌标识左拉出 .wrap 的距离（首页要让 logo 与 Hero 内容左缘对齐）。
-     页脚标语要用同一个值，否则会和 logo 错开 120px。 */
-  --brand-pull: max(calc(var(--pad) * -0.95 - 95px), -120px);
+     页脚标语要用同一个值，否则会和 logo 错开 120px。
+     只在「宽屏两侧真有余量」时才探出去：以前是死数 -120px，在 1366/1440 这类
+     笔记本宽度上会把 logo 和首屏标题直接顶出屏幕左边（实测 1366 下 h1 的 x = -20px）。
+     现在按可用留白自动收缩，余量不足就归零。 */
+  --brand-pull: min(0px, max(-120px, calc(24px - (100vw - var(--wrap)) / 2)));
 
   /* 圆角 */
   --r-xs: 6px;
@@ -100,7 +104,8 @@
 
 /* ---------- 2. Reset ---------- */
 *,*::before,*::after{ box-sizing:border-box; }
-html{ -webkit-text-size-adjust:100%; zoom:var(--zoom); }
+/* 不再用 zoom 缩放整站：非标准属性在各内核表现不一致（见 --zoom 注释） */
+html{ -webkit-text-size-adjust:100%; }
 body,h1,h2,h3,h4,p,figure,blockquote,ul,ol,dl,dd{ margin:0; }
 ul,ol{ padding:0; list-style:none; }
 button{ font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }

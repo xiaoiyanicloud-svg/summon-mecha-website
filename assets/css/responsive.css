@@ -278,6 +278,13 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .hero{overflow:hidden}
   .doc-bar .brand{margin-left:0}
 }
+/* 390/360 这类真机宽度：品牌全称 + 语言胶囊 + 汉堡菜单在 360px 里塞不下
+   （实测内容宽 379 > 可用 350，右侧汉堡被裁掉 29~39px）。
+   手机上只留 logo 图形，腾出的空间给导航。 */
+@media (max-width:480px){
+  .brand__text{ display:none; }
+  .brand{ gap:0; }
+}
 @media (max-width:1024px){
   @supports (padding: max(0px + env(safe-area-inset-top))){
     .nav__menu{ padding-top: calc(104px + env(safe-area-inset-top)); }
