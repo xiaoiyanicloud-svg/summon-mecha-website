@@ -117,8 +117,8 @@ table{ border-collapse:collapse; }
 html{ scroll-behavior:smooth; }
 @media (prefers-reduced-motion:reduce){ html{ scroll-behavior:auto; } }
 
-/* 防横向溢出兜底 */
-html{ overflow-x:clip; }
+/* 防横向溢出兜底：hidden 给不支持 clip 的旧内核，clip 不产生滚动容器（不影响 sticky） */
+html{ overflow-x:hidden; overflow-x:clip; }
 
 body{
   background:var(--bg);

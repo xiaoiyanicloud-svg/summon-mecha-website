@@ -538,6 +538,26 @@ node _tools/retint-art.mjs         # 换主题后刷新合成视觉底色
 sh   _tools/probe-video.sh <视频ID> # 探测 Pexels 视频 CDN 的真实文件名
 ```
 
+### 10.1 代码自检（改完必跑）
+
+```bash
+node _tools/check.mjs            # 全站检查，有错误时退出码 1（可直接接 CI / pre-commit）
+node _tools/check.mjs --strict   # 三语首页结构不一致也视为错误
+node _tools/check.mjs --quiet    # 只输出警告与错误
+```
+
+检查内容：文本文件严格 UTF-8、内链与静态资源是否存在、head 必备项（charset / viewport / title / lang / DOCTYPE）、
+`<img>` 的 alt、重复 id、同页资源版本号一致、三语首页结构指纹、非标准 CSS 属性（如 `html{zoom}`）。
+
+**约定（新增代码请遵守）**
+
+- 只写标准属性。需要兼容旧内核时用「标准属性在前、前缀属性在后」的写法，不要只写 `-webkit-`。
+- 尺寸一律用 `clamp()` / `%` / `fr` 等自适应手段，禁止用 `zoom`、`transform:scale()` 做全站等比缩放——各内核表现不一致。
+- 断点统一为 1440 / 1024 / 720 / 520 / 400，新增断点前先看 `responsive.css` 顶部已有分布。
+- `en/` `ja/` 是首页的静态副本：改 `index.html` 结构必须同步改这两份，否则 `check.mjs` 会报结构漂移。
+- 文件编码 UTF-8（无 BOM）、换行 LF、缩进 2 空格，见 `.editorconfig`。
+- 静态资源引用带 `?v=`，同一页面内版本号必须一致；改完 JS/CSS 记得统一升版本号。
+
 ## 11. 发布与回滚手册（A7）
 
 ### 发布前

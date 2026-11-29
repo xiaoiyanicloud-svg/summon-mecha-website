@@ -1,11 +1,10 @@
 /* ═══ 方案轮播 · 自动缓速左滑 ═══
    从 index.html 内联迁出：服务器 CSP script-src 'self' 会拦截内联脚本，
-   导致自动滑动失效。外部文件不受影响，CSP 保持严格。 */
-/* ═══ 方案轮播 · 自动缓速左滑（自包含内联脚本，不依赖外部 JS 缓存） ═══
+   导致自动滑动失效；外部文件不受影响，CSP 可以保持严格。
    默认持续向左缓滑，滑到末尾回到开头循环；悬停不暂停，
    只有拖拽 / 滚轮 / 箭头 / 键盘真正接管时暂停，停手 3 秒恢复。 */
 (function () {
-  console.info('[SM] carousel v20260914a');
+  'use strict';
   var track = document.getElementById('solTrack');
   if (!track) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
