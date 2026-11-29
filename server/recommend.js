@@ -14,6 +14,7 @@
 
 const crypto = require('crypto');
 const store = require('./store');
+const products = require('./products');
 
 /* 管理后台可下发规则覆盖（data/rules.json），带 mtime 缓存 */
 let rulesCache = { mtime: 0, rules: null };
@@ -115,15 +116,25 @@ function rulesSolution(need) {
 }
 
 /* ── 可选 LLM：OpenAI 兼容 /chat/completions，失败即回落 ── */
-function llmSolution(need, lang) {
-  const sys = [
+/* 纯函数（可单测）：组装 system 提示词。有商品知识时注入并加防编造约束。 */
+function buildSystemPrompt(lang, knowledge) {
+  const base = [
     'You are the deployment advisor of SUMMON MECHA, a global commercial robotics service operator (not a manufacturer, not a marketplace).',
     'Given a customer need, return STRICT JSON only: {"robot":string,"scene":string,"deploy":string,"delivery":string}.',
     'Each string must be one concise sentence, written in this language: ' + (lang === 'en' ? 'English' : lang === 'ja' ? 'Japanese' : 'Simplified Chinese') + '.',
     'robot = which robots and how many; scene = where they are deployed; deploy = timeline/plan; delivery = what is included in service.',
-  ].join(' ');
+  ];
+  if (knowledge) {
+    base.push('以下是公司当前真实可选的商品数据（唯一可信的机型与服务事实）。只允许基于这些数据推荐，缺失的信息用通用表述，严禁编造数据中不存在的机型、价格或承诺：');
+    base.push(knowledge);
+  }
+  return base.join(' ');
+}
+
+function llmSolution(need, lang) {
+  const sys = buildSystemPrompt(lang, products.contextFor(need));
   const ctrl = new AbortController();
-  const timer = setTimeout(function () { ctrl.abort(); }, 6000);
+  const timer = setTimeout(function () { ctrl.abort(); }, 10000);
   return fetch(LLM_BASE_URL + '/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + LLM_API_KEY },
@@ -159,7 +170,7 @@ module.exports = async function handleRecommend(body) {
 
   /* 结果缓存：相同 need+lang 10 分钟内复用（ref 仍每次重造，前端体验不变）。
      LLM 调用贵且慢，重复提问不必重复付费。 */
-  const key = lang + '|' + need.toLowerCase();
+  const key = lang + '|' + need.toLowerCase() + '|' + products.version();
   const cached = cacheGet(key);
   if (cached) return Object.assign({}, cached, { ref: makeRef() });
 

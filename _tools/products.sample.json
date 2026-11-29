@@ -1,0 +1,40 @@
+{
+  "_readme": "商品库 schema 模板（复制到 server/data/products.json 并填入真实数据后生效；文件不存在时 AI 召唤走规则引擎，行为不变）。scenarios=场景匹配词（中英日混合，用于按需求粗筛）；qty/scene/deploy/delivery 是 AI 召唤四字段的商品侧事实；sourceSkuId 填小程序 SKU id 供同步对账。",
+  "version": "2026-09-20",
+  "source": "manual",
+  "products": [
+    {
+      "id": "P-reception",
+      "name": { "zh": "迎宾服务机器人", "en": "Reception service robot", "ja": "受付サービスロボット" },
+      "scenarios": ["商场", "开业", "零售", "门店", "mall", "shopping", "retail", "モール"],
+      "qty": "×2",
+      "scene": { "zh": "购物中心中庭主动线", "en": "Shopping mall central atrium", "ja": "モール中央アトリウム" },
+      "deploy": { "zh": "开业前 3 天进场调试，活动日全天值守", "en": "On-site 3 days before opening, full-day support", "ja": "開業3日前に搬入・調整、当日は終日運用" },
+      "delivery": { "zh": "含操作员 2 名 + 7×24 远程运维", "en": "2 operators included + 24/7 remote ops", "ja": "オペレーター2名＋24時間遠隔監視込み" },
+      "dailyRate": null,
+      "sourceSkuId": null
+    },
+    {
+      "id": "P-hospitality",
+      "name": { "zh": "酒店服务机器人", "en": "Hospitality service robot", "ja": "ホテル業務ロボット" },
+      "scenarios": ["酒店", "客房", "接待", "礼宾", "hotel", "concierge", "ホテル"],
+      "qty": "×3",
+      "scene": { "zh": "五星酒店大堂 + 客房服务动线", "en": "Hotel lobby & in-room service routes", "ja": "ホテルロビー＋客室サービス動線" },
+      "deploy": { "zh": "两周试点：1 周部署 + 1 周联合运营", "en": "2-week pilot: 1 week deploy + 1 week joint ops", "ja": "2週間パイロット：構築1週＋共同運用1週" },
+      "delivery": { "zh": "含 PMS 对接与员工培训", "en": "PMS integration & staff training included", "ja": "PMS連携・スタッフ研修込み" },
+      "dailyRate": null,
+      "sourceSkuId": null
+    },
+    {
+      "id": "P-expo",
+      "name": { "zh": "AI 互动机器人", "en": "AI interactive robot", "ja": "AI対話ロボット" },
+      "scenarios": ["展会", "展台", "展览", "发布", "导览", "expo", "exhibition", "booth", "展示会"],
+      "qty": "×2 + 定制展台皮肤",
+      "scene": { "zh": "科技展会展台主入口", "en": "Trade-show booth main entrance", "ja": "展示ブース正面入口" },
+      "deploy": { "zh": "布展日进场，展期全程驻场", "en": "Setup day arrival, on-site for full show", "ja": "搬入日より駐在、展示期間中対応" },
+      "delivery": { "zh": "含讲词脚本定制与多语导览", "en": "Script customization & multilingual guiding", "ja": "トーク台本・多言語案内込み" },
+      "dailyRate": null,
+      "sourceSkuId": null
+    }
+  ]
+}
