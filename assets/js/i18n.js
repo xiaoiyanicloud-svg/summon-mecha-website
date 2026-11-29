@@ -1379,7 +1379,13 @@
     var isStatic = location.protocol !== 'http:' && location.protocol !== 'https:';
     document.querySelectorAll('.lang__btn').forEach(function (b) {
       if (b.tagName === 'A' && !isStatic) {
-        /* 路径版子站（/en/ /ja/）：点击直接导航，语言版本是可爬取的独立 URL */
+        /* 路径版子站（/en/ /ja/）：点击直接导航，语言版本是可爬取的独立 URL。
+           但必须先写入偏好再跳转：detect() 里 localStorage 的优先级高于 data-geo，
+           不先写入的话，在 /ja/ 点「中」会导航到 / 却仍按上次存的 ja 渲染日文，
+           看起来就是「点中文切不回去」。 */
+        b.addEventListener('click', function () {
+          try { localStorage.setItem(STORE_KEY, b.getAttribute('data-lang-set')); } catch (e) { /* noop */ }
+        });
         return;
       }
       b.addEventListener('click', function (e) {

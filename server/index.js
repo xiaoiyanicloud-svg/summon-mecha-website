@@ -73,6 +73,16 @@ function send(res, status, body, headers) {
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
+/* 304 专用：协商缓存命中时只能回 ETag / Cache-Control 这类元信息。
+   绝对不能再走 send() —— send() 会把 CSP 强制改成 default-src 'none'（那是给
+   JSON 接口用的），而浏览器收到 304 后会用它合并/覆盖缓存里那份文档的 CSP，
+   结果整页样式、脚本、图片全被 default-src 'none' 拦掉（点语言切换必现）。 */
+function notModified(res, extra) {
+  const h = Object.assign({}, SECURITY_HEADERS, extra || {});
+  res.writeHead(304, h);
+  res.end();
+}
+
 /* 读取 JSON body，超限直接断 */
 function readJson(req, limit) {
   return new Promise(function (resolve, reject) {
@@ -166,7 +176,8 @@ function serveStatic(req, res, pathname) {
         /* ETag 必须带上语言变体，否则不同国家的访客会互相命中对方的 304 缓存 */
         const etagH = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + '"';
         if (req.headers['if-none-match'] === etagH) {
-          return send(res, 304, '', { ETag: etagH, 'Cache-Control': 'no-cache' });
+          return notModified(res, { ETag: etagH, 'Cache-Control': 'no-cache',
+            'Vary': 'CF-IPCountry, Accept-Language' });
         }
         const injected = content.replace(/<html([^>]*)>/i,
           '<html$1 data-geo="' + geoLang + '">');
@@ -194,7 +205,8 @@ function serveStatic(req, res, pathname) {
        这是 LCP/回访速度最直接的杠杆 */
     const etag = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '"';
     if (req.headers['if-none-match'] === etag) {
-      return send(res, 304, '', { ETag: etag, 'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache' });
+      return notModified(res, { ETag: etag, 'Accept-Ranges': 'bytes',
+        'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache' });
     }
     const type = MIME[ext] || 'application/octet-stream';
     const headers = Object.assign({
