@@ -901,6 +901,11 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
        其他扩展名（后台自定义上传）原样保留。data-jpg 记录原路径，
        webp 404 时由 renderSolutions 的回退监听换回——后台只传 jpg 也能正常显示 */
     var imgSrc = c.img ? String(c.img) : '';
+    /* 后台数据可能存相对路径（assets/img/x.jpg），在 /en/、/ja/ 子目录下会被解析成
+       /en/assets/... 而 404。统一补成根路径，站内任意层级都能取到 */
+    if (imgSrc && imgSrc.charAt(0) !== '/' && !/^https?:/i.test(imgSrc) && imgSrc.indexOf('data:') !== 0) {
+      imgSrc = '/' + imgSrc;
+    }
     var webpSrc = imgSrc.replace(/\.jpg$/, '.webp');
     var img = imgSrc
       ? '<div class="media__photo"><img src="' + escHTML(webpSrc) + '"' +
@@ -963,9 +968,9 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     if (window.__smMapLoaded) return;
     window.__smMapLoaded = true;
     var s = document.createElement('script');
-    s.src = 'assets/js/map.js' + (document.querySelector('script[src*="main.js"]') || {}).value;
+    s.src = '/assets/js/map.js' + (document.querySelector('script[src*="main.js"]') || {}).value;
     var cur = document.querySelector('script[src*="main.js"]');
-    s.src = cur ? cur.src.replace(/main.js/, 'map.js') : 'assets/js/map.js';
+    s.src = cur ? cur.src.replace(/main.js/, 'map.js') : '/assets/js/map.js';
     document.head.appendChild(s);
   }
 
