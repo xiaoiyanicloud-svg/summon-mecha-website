@@ -13,17 +13,17 @@
 ### 本地预览
 
 ```bash
-# 方式一：直接打开（file:// 即可正常运行）
-start index.html
+# 方式一：起项目自带的 Node 服务（推荐，页面 + API + 后台全部可用）
+node server/index.js
+# Windows 也可以直接双击根目录的 启动本地预览.cmd
 
-# 方式二：起个本地服务器（推荐，行为与线上一致）
-npx serve .
-# 或
-python -m http.server 8080
+# 方式二：直接双击打开（file:// 可看版式，但没有 /api/*、没有后台）
+start index.html
 ```
 
 > 直接双击打开也能跑，但**视频背景在 `file://` 下可能被浏览器策略拦截**，
-> 用本地服务器预览最接近真实效果。
+> 且首屏 AI 匹配、线索提交、`/admin` 后台都依赖 Node 服务，只有方式一才完整。
+> 只想看静态版式时，用任意静态服务器（`npx serve .`）也行。
 
 ### 部署
 
@@ -393,6 +393,12 @@ node server/index.js                      # 默认端口 8788
 node --env-file=.env server/index.js      # 带配置启动（复制 .env.example 改名 .env）
 docker compose up -d                      # 或 docker build -t summonmecha . && docker run -p 8788:8788
 ```
+
+Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效果等同 `node server/index.js`：
+会自动切到项目目录、挑一个可用的 Node、开 8788 端口，关掉黑窗口即停止服务。
+
+> 看到 `ERR_CONNECTION_REFUSED` 就是这个进程没在跑（常见于重启电脑、或终端被关掉），
+> 不是浏览器或代码问题——重新双击启动即可。
 
 ### API
 
