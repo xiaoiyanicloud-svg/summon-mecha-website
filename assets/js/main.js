@@ -913,7 +913,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         ' alt="' + escHTML(pick(c.name)) + '" loading="lazy" decoding="async"></div>'
       : '';
     var tl = { rent:{zh:'租',en:'RENT',ja:'レンタル'}, sale:{zh:'售',en:'SALE',ja:'販売'}, custom:{zh:'定制',en:'CUSTOM',ja:'カスタム'} }[c.type || 'rent'] || {zh:'租',en:'RENT',ja:'レンタル'};
-    return '<article class="ind reveal in">'
+    return '<article class="ind' + (c.robot ? ' ind--robot' : '') + ' reveal in">'
       + '<div class="ind__media media"><div class="art art--' + c.art + '"></div>' + img
       + '<span class="ind__type t-' + (c.type || 'rent') + '">' + escHTML(tl[window.I18N ? window.I18N.lang : 'zh'] || tl.zh) + '</span></div>'
       + '<div class="ind__body">'

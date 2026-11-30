@@ -47,6 +47,7 @@ function validateSolutions(list) {
     if (!ART_RE.test(String(c.art || ''))) return '第 ' + (i + 1) + ' 张卡的视觉样式 art 不合法';
     if (!IMG_RE.test(String(c.img || ''))) return '第 ' + (i + 1) + ' 张卡的图片路径不合法（站内相对路径）';
     if (c.type && ['rent','sale','custom'].indexOf(c.type) < 0) return '第 ' + (i + 1) + ' 张卡 type 必须是 rent / sale / custom';
+    if (c.robot !== undefined && typeof c.robot !== 'boolean') return '第 ' + (i + 1) + ' 张卡 robot 必须是 true/false';
   }
   return null;
 }

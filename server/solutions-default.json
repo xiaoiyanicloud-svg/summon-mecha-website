@@ -17,7 +17,9 @@
       "zh": "从外观涂装到能力配置，为品牌量身定制专属机器人形象。",
       "en": "From livery and form factor to capability — a robot built specifically for your brand.",
       "ja": "外装カラーリングから能力構成まで、ブランド専用のロボットをオーダーメイドで。"
-    }
+    },
+    "type": "custom",
+    "robot": true
   },
   {
     "id": "retail",
@@ -37,7 +39,9 @@
       "zh": "提升客户参与度和品牌体验。",
       "en": "Enhance customer engagement with intelligent robots.",
       "ja": "来店客の参加度とブランド体験を高めます。"
-    }
+    },
+    "type": "rent",
+    "robot": false
   },
   {
     "id": "hospitality",
@@ -57,7 +61,9 @@
       "zh": "从入住引导到客房配送的全程智能服务。",
       "en": "Intelligent service from check-in guidance to in-room delivery.",
       "ja": "チェックイン案内から客室配送まで一貫したスマートサービス。"
-    }
+    },
+    "type": "rent",
+    "robot": false
   },
   {
     "id": "events",
@@ -77,7 +83,9 @@
       "zh": "让展台成为全场焦点，吸引人流与媒体关注。",
       "en": "Turn your booth into the centre of attention for visitors and press.",
       "ja": "ブースを会場の注目の的にし、来場者とメディアを集客。"
-    }
+    },
+    "type": "rent",
+    "robot": false
   },
   {
     "id": "tourism",
@@ -97,7 +105,9 @@
       "zh": "机器人与游客互动，打造沉浸式文旅体验。",
       "en": "Immersive cultural experiences powered by visitor-facing robots.",
       "ja": "ロボットが来場者と交流し、没入型の観光体験を創出。"
-    }
+    },
+    "type": "rent",
+    "robot": false
   },
   {
     "id": "education",
@@ -117,7 +127,9 @@
       "zh": "为院校与实验室提供可编程机器人平台。",
       "en": "Programmable robotics platforms for campuses and laboratories.",
       "ja": "大学・研究機関向けのプログラマブルロボット基盤。"
-    }
+    },
+    "type": "rent",
+    "robot": false
   },
   {
     "id": "enterprise",
@@ -137,7 +149,9 @@
       "zh": "用机器人传递品牌的技术形象与未来感。",
       "en": "Communicate your brand’s technology vision through robotics.",
       "ja": "ロボットでブランドの技術力と未来感を表現します。"
-    }
+    },
+    "type": "rent",
+    "robot": false
   },
   {
     "id": "humanoid",
@@ -157,7 +171,9 @@
       "zh": "双足仿生结构，胜任接待、导览与品牌互动，让品牌拥有具身智能形象。",
       "en": "Bipedal platforms for reception, guiding and brand engagement — an embodied face for your brand.",
       "ja": "二足歩行構造で受付・案内・ブランドインタラクションを担当。ブランドに具身体現型の顔を与えます。"
-    }
+    },
+    "type": "sale",
+    "robot": true
   },
   {
     "id": "service",
@@ -177,7 +193,9 @@
       "zh": "配送、清洁、巡检与安防，全天候稳定运行，直接替代重复性人力。",
       "en": "Delivery, cleaning, inspection and security running around the clock, replacing repetitive labour.",
       "ja": "配膳・清掃・巡回・警備を24時間安定稼働。反復的な人手を直接代替します。"
-    }
+    },
+    "type": "rent",
+    "robot": true
   },
   {
     "id": "ai",
@@ -197,7 +215,9 @@
       "zh": "多语种对话与情感化交互，把一次性客流变成品牌记忆点。",
       "en": "Multilingual conversation and emotive interaction that turn foot traffic into brand memory.",
       "ja": "多言語対話と感情表現豊かなインタラクションで、来場者をブランドの記憶に変えます。"
-    }
+    },
+    "type": "rent",
+    "robot": true
   },
   {
     "id": "industrial",
@@ -217,6 +237,8 @@
       "zh": "高精度协作机械臂与柔性产线，稳定提升产能与良率。",
       "en": "High-precision collaborative arms and flexible production lines with measurable throughput gains.",
       "ja": "高精度協働ロボットアームとフレキシブル生産ラインで、生産性と歩留まりを向上。"
-    }
+    },
+    "type": "rent",
+    "robot": true
   }
 ]

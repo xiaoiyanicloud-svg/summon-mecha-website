@@ -421,6 +421,17 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
 
 数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置。新增后台能力时在 `server/admin.js` 加路由、`server/admin-ui.js` 加标签页即可。
+
+**方案卡的两个字段容易漏**（`solutions.json` / `solutions-default.json`）：
+
+| 字段 | 取值 | 作用 |
+|------|------|------|
+| `type` | `rent` / `sale` / `custom` | 角标文案与配色：租/RENT/レンタル、售/SALE/販売、定制/CUSTOM/カスタム |
+| `robot` | `true` / `false` | 机器人矩阵卡（窄版版式：媒体 16:10、标题 16px、标签蓝底） |
+
+两者都有默认值（`rent` / `false`），所以**字段缺失不会报错，只会静默降级**——2026-11-30 修的就是这个：
+数据里没有 `type`，线上 11 张卡全显示"租"，包括本该是"售"的人形机器人和"定制"的定制机器人。
+后台「场景方案」里改服务模式下拉、勾选「机器人矩阵卡」即可，保存立即对前台生效。
 ### 环境变量（见 `.env.example`）
 
 `PORT` / `DATA_DIR` / `NOTIFY_WEBHOOK_URL`（新线索通知，可选）/
@@ -644,14 +655,29 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → hardening.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → i18n-lock.mjs --check → hardening.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 三件套串行
+npm test          # 四件套串行
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。
+
+### 10.6.1 三语结构锁
+
+`en/` `ja/` 是 `index.html` 的静态翻译副本，靠人手同步必然漂移：删掉的旧节点留在副本里当尸体，
+新加的卡片没人翻过去。`_tools/i18n-lock.mjs` 把三份 HTML 解析成元素签名序列，
+用 LCS 对齐算出**真实差异**（不是按路径比——那样一个祖先 class 不同就会把整棵子树都判成差异）。
+
+```bash
+node _tools/i18n-lock.mjs            # 人看的报告：缺了什么、多出什么
+node _tools/i18n-lock.mjs --check    # CI：漂移比基线大就 exit 1
+node _tools/i18n-lock.mjs --update   # 人工确认后把当前状态接受为新基线
+```
+
+存量漂移不可能一天清完，所以基线（`_tools/i18n-baseline.json`）的作用是**只增不减**：
+不会再让漂移变大，缩小时提示你收紧基线。
 
 ### 10.7 口令存储
 
@@ -664,7 +690,9 @@ npm test          # 三件套串行
 - 只写标准属性。需要兼容旧内核时用「标准属性在前、前缀属性在后」的写法，不要只写 `-webkit-`。
 - 尺寸一律用 `clamp()` / `%` / `fr` 等自适应手段，禁止用 `zoom`、`transform:scale()` 做全站等比缩放——各内核表现不一致。
 - 断点统一为 1440 / 1024 / 720 / 520 / 400，新增断点前先看 `responsive.css` 顶部已有分布。
-- `en/` `ja/` 是首页的静态副本：改 `index.html` 结构必须同步改这两份，否则 `check.mjs` 会报结构漂移。
+- `en/` `ja/` 是首页的静态副本：改 `index.html` 结构必须同步改这两份，改完跑 `node _tools/i18n-lock.mjs` 看还差什么。
+- 不要把手写的运行时状态类（`is-active`、`is-current`、`is-auto`、`in`）写进静态 HTML —— 它们由 JS 计算，烤死会让首屏状态错误、甚至禁掉交互。
+- 静态资源引用带 `?v=`，同一页面内版本号必须一致；改完 JS/CSS 跑 `node _tools/bump.mjs`（已递归 `en/` `ja/`）。
 - 文件编码 UTF-8（无 BOM）、换行 LF、缩进 2 空格，见 `.editorconfig`。
 - 静态资源引用带 `?v=`，同一页面内版本号必须一致；改完 JS/CSS 记得统一升版本号。
 

@@ -8,12 +8,28 @@
    ⚠ 新增页面必须「带 ?v= 出厂」：下面的正则只重写已经存在的 ?v=，
      没写版本号的引用不会被补上，会永久停在无版本状态。 */
 import fs from 'node:fs';
+import path from 'node:path';
 
 const v = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 12);
-const files = fs.readdirSync('.').filter((f) => f.endsWith('.html') && !f.startsWith('_'));
+const SKIP = new Set(['.git', 'node_modules', '.shots', '_tools', 'data', 'backup', 'archive']);
 
+/* 必须递归：en/ 与 ja/ 是子目录里的独立 HTML，只扫根目录会让它们的 ?v= 永远停在
+   旧值 —— 改了 CSS 之后中英日看到的就不是同一套样式，这正是"两个子站跑偏"的来源之一。 */
+function walk(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isDirectory()) {
+      if (SKIP.has(e.name) || e.name.startsWith('.') || e.name.startsWith('_')) continue;
+      walk(path.join(dir, e.name), out);
+    } else if (e.name.endsWith('.html') && !e.name.startsWith('_')) {
+      out.push(path.join(dir, e.name));
+    }
+  }
+  return out;
+}
+
+const files = walk('.');
 if (!files.length) {
-  console.error('✗ 根目录没有找到 .html，检查工作目录是否是仓库根');
+  console.error('✗ 没有找到 .html，检查工作目录是否是仓库根');
   process.exit(1);
 }
 
@@ -26,7 +42,7 @@ for (const f of files) {
     return ext + '?v=' + v;
   });
   if (n) fs.writeFileSync(f, out);
-  console.log('  ' + f.padEnd(16) + n + ' refs');
+  console.log('  ' + f.padEnd(24) + n + ' refs');
   total += n;
 }
 console.log('bumped ' + total + ' refs in ' + files.length + ' files -> ?v=' + v);

@@ -38,6 +38,9 @@ jobs:
       - name: 全站自检（UTF-8 / 内链 / head / 版本号 / 结构指纹）
         run: node _tools/check.mjs
 
+      - name: 三语结构锁（en/ja 漂移不得变大）
+        run: node _tools/i18n-lock.mjs --check
+
       - name: 异地备份工具自测（复制 + 哈希校验 + 篡改检出）
         run: node _tools/offsite-backup.mjs --self-test
 

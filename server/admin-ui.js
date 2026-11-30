@@ -348,6 +348,8 @@ function drawSol(el,isCustom){
       +'<div style="margin-bottom:10px"><div style="font-size:12px;color:#667085;margin-bottom:3px">服务模式（角标）</div>'
       +'<select data-sol="'+i+'" data-f="type" style="width:100%">'
       +['rent:可租','sale:可售','custom:可定制'].map(function(o){var p=o.split(':');return '<option value="'+p[0]+'"'+((c.type||'rent')===p[0]?' selected':'')+'>'+p[1]+'</option>';}).join('')+'</select></div>'
+      +'<label style="display:flex;align-items:center;gap:6px;margin-bottom:10px;font-size:12px;color:#667085;cursor:pointer">'
+      +'<input type="checkbox" data-sol="'+i+'" data-f="robot"'+(c.robot?' checked':'')+' style="width:auto;margin:0">机器人矩阵卡（窄版版式）</label>'
       +'<div><div style="font-size:12px;color:#667085;margin-bottom:3px">内置视觉（无图时显示）</div>'
       +'<select data-sol="'+i+'" data-f="art" style="width:100%">'
       +ARTS.map(function(a){return '<option value="'+a+'"'+((c.art||'custom')===a?' selected':'')+'>'+a+'</option>';}).join('')+'</select>'
@@ -371,6 +373,7 @@ function drawSol(el,isCustom){
     inp.addEventListener('input',function(){
       var i=+inp.dataset.sol,f=inp.dataset.f,lg=inp.dataset.lg;
       if(!solData[i])return;
+      if(inp.type==='checkbox'){solData[i][f]=inp.checked;solMarkDirty();return;}
       if(lg){solData[i][f]=solData[i][f]||{};solData[i][f][lg]=inp.value;}
       else solData[i][f]=inp.value.trim();
       if(f==='img')solPreview(i);
@@ -400,7 +403,7 @@ function drawSol(el,isCustom){
     }
   };
   document.getElementById('soladd').onclick=function(){
-    solData.push({art:'custom',img:'',tag:{zh:'',en:'',ja:''},name:{zh:'',en:'',ja:''},desc:{zh:'',en:'',ja:''}});
+    solData.push({type:'rent',robot:false,art:'custom',img:'',tag:{zh:'',en:'',ja:''},name:{zh:'',en:'',ja:''},desc:{zh:'',en:'',ja:''}});
     drawSol(el,isCustom);solMarkDirty();
     window.scrollTo(0,document.body.scrollHeight);
   };

@@ -11,7 +11,9 @@
     "check": "node _tools/check.mjs",
     "hardening": "node _tools/hardening.mjs",
     "smoke": "node _tools/smoke.mjs",
-    "test": "node _tools/check.mjs && node _tools/hardening.mjs && node _tools/smoke.mjs",
+    "i18n": "node _tools/i18n-lock.mjs",
+    "i18n:check": "node _tools/i18n-lock.mjs --check",
+    "test": "node _tools/check.mjs && node _tools/i18n-lock.mjs --check && node _tools/hardening.mjs && node _tools/smoke.mjs",
     "restore:verify": "node _tools/restore-test.mjs",
     "backup:offsite": "node _tools/offsite-backup.mjs",
     "backup:selftest": "node _tools/offsite-backup.mjs --self-test"
