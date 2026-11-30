@@ -20,11 +20,32 @@ function customPw() {
   if (pwCache) return pwCache;
   try {
     const j = JSON.parse(fs.readFileSync(PW_FILE, 'utf8'));
-    if (j && j.salt && j.passwordHash) pwCache = j;
+    /* 兼容两种形态：新 {algo:'scrypt',salt,hash} 与旧 {salt,passwordHash} */
+    if (j && j.salt && (j.hash || j.passwordHash)) pwCache = j;
   } catch (e) { /* 未改过密 */ }
   return pwCache;
 }
 function sha(s) { return crypto.createHash('sha256').update(String(s), 'utf8').digest('hex'); }
+
+/* 口令哈希：scrypt（内存硬，抗 GPU 暴力破解）。
+   旧格式是 sha256(密码+盐) —— 一次 SHA256 在 GPU 上每秒能算几十亿次，8 位口令几分钟就爆破。
+   老数据仍能登录，校验通过时自动升级成 scrypt，不需要用户改密、也不需要手工迁移。 */
+const SCRYPT_KEYLEN = 32;
+const SCRYPT_OPTS = { N: 16384, r: 8, p: 1 };
+
+function scryptHash(password, salt) {
+  return crypto.scryptSync(String(password), String(salt), SCRYPT_KEYLEN, SCRYPT_OPTS).toString('hex');
+}
+
+function writeScrypt(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  fs.mkdirSync(path.dirname(PW_FILE), { recursive: true });
+  fs.writeFileSync(PW_FILE, JSON.stringify({
+    algo: 'scrypt', salt: salt, hash: scryptHash(password, salt),
+    updatedAt: new Date().toISOString(),
+  }, null, 2));
+  pwCache = null;
+}
 
 /* 内存会话表：token → 过期时间。默认 12 小时。 */
 const TTL = 12 * 3600 * 1000;
@@ -58,19 +79,33 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ab, bb);
 }
 
+function hashEqual(hexA, hexB) {
+  const a = Buffer.from(String(hexA), 'hex');
+  const b = Buffer.from(String(hexB), 'hex');
+  if (!a.length || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 function checkPassword(input) {
   const c = customPw();
-  if (c) return safeEqual(sha(String(input) + c.salt), c.passwordHash);
+  if (c && c.algo === 'scrypt') {
+    return hashEqual(scryptHash(input, c.salt), c.hash);
+  }
+  if (c) {
+    /* 旧格式：sha256(密码 + 盐)。校验通过就地升级，用户无感。 */
+    const ok = safeEqual(sha(String(input) + c.salt), c.passwordHash);
+    if (ok) {
+      try { writeScrypt(input); } catch (e) { console.error('[auth] 口令升级失败（不影响本次登录）', e.message); }
+    }
+    return ok;
+  }
   return safeEqual(String(input), process.env.ADMIN_PASSWORD || 'summon2026');
 }
 
-/* 后台改密：校验旧口令 → 写 admin.json（盐化哈希）→ 清缓存 + 全会话失效（强制重新登录） */
+/* 后台改密：校验旧口令 → 写 admin.json（scrypt）→ 清缓存 + 全会话失效（强制重新登录） */
 function setPassword(oldPw, newPw) {
   if (!checkPassword(String(oldPw || ''))) return false;
-  const salt = crypto.randomBytes(16).toString('hex');
-  fs.mkdirSync(path.dirname(PW_FILE), { recursive: true });
-  fs.writeFileSync(PW_FILE, JSON.stringify({ salt: salt, passwordHash: sha(String(newPw) + salt) }, null, 2));
-  pwCache = null;
+  writeScrypt(String(newPw));
   sessions.clear();
   return true;
 }

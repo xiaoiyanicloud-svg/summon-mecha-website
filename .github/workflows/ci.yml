@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: 语法 / 自检 / 加固 / 冒烟
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 语法检查
+        run: |
+          set -e
+          for f in assets/js/*.js server/*.js; do
+            echo "  · $f"
+            node --check "$f"
+          done
+          for f in _tools/*.mjs; do
+            echo "  · $f"
+            node --check "$f"
+          done
+
+      - name: 全站自检（UTF-8 / 内链 / head / 版本号 / 结构指纹）
+        run: node _tools/check.mjs
+
+      - name: 服务端加固回归（36 项，含崩溃向量与性能基线）
+        run: node _tools/hardening.mjs
+
+      - name: 业务冒烟（18 项，自包含临时实例）
+        run: node _tools/smoke.mjs

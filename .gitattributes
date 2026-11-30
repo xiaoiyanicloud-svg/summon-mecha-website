@@ -1,0 +1,13 @@
+* text=auto
+
+# Windows 批处理必须是 CRLF，否则部分 cmd 版本解析异常
+*.cmd text eol=crlf
+
+# 二进制资源不要做行尾/编码转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.mp4 binary
+*.woff2 binary

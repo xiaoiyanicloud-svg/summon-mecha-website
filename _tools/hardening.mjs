@@ -310,7 +310,33 @@ if (!(await waitUp())) {
   try { fs.rmSync(dir2, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
 }
 
-/* 15. 打完之后服务依然健康 */
+/* 15. 口令哈希：改密必须落成 scrypt，旧口令立即失效。
+   这条守着一次真实的坑：旧实现是 sha256(密码+盐)，GPU 上几秒就能爆破 8 位口令。 */
+{
+  const l1 = await fetch(BASE + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'hardening-test-pw' }),
+  });
+  const cookie = (l1.headers.get('set-cookie') || '').split(';')[0];
+  const ch = await fetch(BASE + '/api/admin/password', {
+    method: 'POST', headers: { cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ oldPassword: 'hardening-test-pw', newPassword: 'hardening-test-pw-2' }),
+  });
+  let stored = {};
+  try { stored = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'admin.json'), 'utf8')); } catch (e) { /* 读不到 */ }
+  const l2 = await fetch(BASE + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'hardening-test-pw' }),
+  });
+  const l3 = await fetch(BASE + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'hardening-test-pw-2' }),
+  });
+  check('改密落盘为 scrypt 且旧口令失效', ch.status === 200 && stored.algo === 'scrypt' && l2.status === 403 && l3.status === 200,
+    '改密=' + ch.status + ' algo=' + stored.algo + ' 旧口令=' + l2.status + ' 新口令=' + l3.status);
+}
+
+/* 16. 打完之后服务依然健康 */
 {
   const h = await fetch(BASE + '/api/health');
   const j = await h.json();

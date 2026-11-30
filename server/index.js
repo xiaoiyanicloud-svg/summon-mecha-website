@@ -504,22 +504,17 @@ function route(req, res) {
   serveStatic(req, res, pathname);
 }
 
-/* B5: 数据备份 —— 启动时 + 每 24h，把 leads.jsonl 复制为带日期快照 */
-const storeMod = require('./store');
-function backupLeads() {
+/* B5: 数据备份 —— 启动时 + 每 24h，把 leads + 配置 + 口令哈希整体打成快照 */
+function backupData() {
   try {
-    const src = path.join(storeMod.DATA_DIR, 'leads.jsonl');
-    if (fs.existsSync(src)) {
-      const dir = path.join(storeMod.DATA_DIR, 'backup');
-      fs.mkdirSync(dir, { recursive: true });
-      const dst = path.join(dir, 'leads-' + new Date().toISOString().slice(0, 10) + '.jsonl');
-      if (!fs.existsSync(dst)) fs.copyFileSync(src, dst);
-      storeMod.pruneBackups(dir, 30);   // T3: 只保留最近 30 份
-    }
+    const r = store.snapshotData();
+    if (r.skipped) return;
+    console.log('[backup] 快照 ' + r.files + ' 个文件 → ' + path.relative(store.DATA_DIR, r.dir));
+    if (r.files === 0) console.warn('[backup] 一个文件都没复制成功，请检查 DATA_DIR 权限');
   } catch (e) { console.error('[backup]', e.message); }
 }
-backupLeads();
-setInterval(backupLeads, 24 * 3600 * 1000).unref();
+backupData();
+setInterval(backupData, 24 * 3600 * 1000).unref();
 
 /* ── 最后一道防线 ──
    这是个无状态静态服务：单个请求的异常没有理由拖死整站，所以先记日志、继续服务。

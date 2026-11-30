@@ -99,6 +99,8 @@ function appendLead(lead) {
   rotateIfNeeded();
   fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + '\n', 'utf8');
   invalidateLeads();
+  /* 首条线索落盘、且今天还没有快照时，立刻补一份 —— 不让"刚上线就丢数据"发生 */
+  if (!lastSnapshotAt) maybeSnapshot();
 }
 
 function readLeads() {
@@ -201,7 +203,70 @@ function pruneBackups(dir, keepN) {
   } catch (e) { /* 目录不存在等，忽略 */ }
 }
 
+/* ── 整库快照 ──
+   只备份 leads.jsonl 是不够的：口令哈希、规则、方案卡、扩展配置都在同一目录，
+   恢复时缺一份就等于回到半旧状态。这里把 DATA_DIR 下的关键文件整体拷进
+   backup/snap-<时间>/，保留最近 14 份。
+   注意：这是"同盘备份"，防误删和逻辑损坏，不防磁盘/整机故障 ——
+   真正的异地备份见 README「备份出机器」。 */
+const SNAPSHOT_KEEP = 28;
+
+/* 上次成功快照的时间与当时的线索条数。0 表示"还没有任何快照"——首次写入时必须补一份，
+   否则会出现"服务启动时没数据 → 跳过快照 → 第一条线索进来后再等 24 小时"的空窗。 */
+let lastSnapshotAt = 0;
+let leadsAtSnapshot = -1;
+const SNAPSHOT_GAP = 6 * 3600 * 1000;   // 最短间隔 6 小时
+
+function snapshotData() {
+  const dir = path.join(DATA_DIR, 'backup');
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+  const dst = path.join(dir, 'snap-' + stamp);
+  if (fs.existsSync(dst)) return { dir: dst, files: 0, skipped: true };
+
+  fs.mkdirSync(dst, { recursive: true });
+  const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'admin.json'];
+  let copied = 0;
+  files.forEach(function (f) {
+    const src = path.join(DATA_DIR, f);
+    try {
+      if (fs.existsSync(src)) { fs.copyFileSync(src, path.join(dst, f)); copied++; }
+    } catch (e) { console.error('[backup] 复制失败 ' + f + '：' + e.message); }
+  });
+
+  try {
+    const snaps = fs.readdirSync(dir).filter(function (f) { return /^snap-/.test(f); }).sort();
+    while (snaps.length > SNAPSHOT_KEEP) {
+      const victim = path.join(dir, snaps.shift());
+      fs.rmSync(victim, { recursive: true, force: true });
+    }
+  } catch (e) { /* 清理失败不影响本次快照 */ }
+
+  /* 一个文件都没拷到（首次启动、数据目录还空）就不要留空快照：
+     否则"最新快照"会是一个空目录，恢复演练和人工排查都会被它误导。 */
+  if (copied === 0) {
+    try { fs.rmSync(dst, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
+    return { dir: dst, files: 0, skipped: true };
+  }
+
+  lastSnapshotAt = Date.now();
+  try { leadsAtSnapshot = leadCount(); } catch (e) { leadsAtSnapshot = -1; }
+  return { dir: dst, files: copied, skipped: false };
+}
+
+/* 写入路径调用：距上次超过 6 小时、且确实有新线索时补一份。
+   判空只用内存里的时间戳与条数，不做 IO。 */
+function maybeSnapshot() {
+  if (lastSnapshotAt) {
+    if (Date.now() - lastSnapshotAt < SNAPSHOT_GAP) return;
+    if (leadsAtSnapshot >= 0 && leadCount() <= leadsAtSnapshot) return;
+  }
+  try { snapshotData(); }
+  catch (e) { console.error('[backup]', e.message); }
+}
+
 module.exports = {
   appendLead, readLeads, leadCount, leadsBytes, findRecentByEmail, invalidateLeads,
   updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
+  snapshotData, maybeSnapshot,
 };

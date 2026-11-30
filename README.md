@@ -609,6 +609,36 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 本机 `fetch` 到 loopback 有约 15ms 的固定底座（Windows 计时粒度），单次绝对值看不出差别时以并发总耗时为准。
 
+### 10.5 备份与恢复演练
+
+- 服务启动时 + 每 6 小时（且确实有新线索时）把 `leads.jsonl`、`settings.json`、`rules.json`、
+  `solutions.json`、`admin.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
+- 恢复演练：`node _tools/restore-test.mjs`。它逐行解析快照、校验 id 不重复、字段齐全、时间可解析，
+  发现坏行直接退出码 1 —— **"有备份"不等于"能恢复"，这一步必须真跑。**
+- 同盘快照只防误删和逻辑损坏，**不防磁盘/整机故障**。异地备份要外挂，例如：
+
+  ```bash
+  # rclone 推到对象存储（remote 需自行配置），建议每天一次
+  rclone sync server/data/backup remote:summonmecha-backup --include "snap-*/**"
+  ```
+
+### 10.6 CI 门禁
+
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → hardening.mjs → smoke.mjs**，
+任一失败即红。本地等价命令：
+
+```bash
+npm test          # 三件套串行
+```
+
+没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。
+
+### 10.7 口令存储
+
+`server/data/admin.json` 使用 **scrypt**（N=16384, r=8, p=1）+ 16 字节随机盐。
+历史遗留的 `sha256(密码+盐)` 记录仍可登录，校验通过时会自动升级为 scrypt，不需要人工迁移。
+`ADMIN_PASSWORD` 环境变量仍是明文（由部署方负责保密），适合首次启动；长期使用请在后台改密。
+
 **约定（新增代码请遵守）**
 
 - 只写标准属性。需要兼容旧内核时用「标准属性在前、前缀属性在后」的写法，不要只写 `-webkit-`。
@@ -621,9 +651,10 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 ## 11. 发布与回滚手册（A7）
 
 ### 发布前
-1. `node _tools/bump.mjs` —— 一键升级全站 CSS/JS 缓存版本号（改版必做，防浏览器缓存）。
-2. `node --check assets/js/main.js`（及其它改动文件）—— 语法自检。
+1. `npm test` —— 语法 + 全站自检 + 加固回归 + 业务冒烟，一次跑完（CI 里是同样的三步）。
+2. `node _tools/bump.mjs` —— 改过 CSS/JS 时升级全站缓存版本号（防浏览器缓存）。
 3. `node server/index.js` 起本地服务过一遍：首屏、方案轮播、FAQ、弹窗提交、后台。
+4. `node _tools/restore-test.mjs` —— 发布前确认备份可恢复（每月至少一次，大改前后各一次）。
 
 ### 发布（任选）
 - `git push` 后由 Vercel / Cloudflare Pages 自动部署；
