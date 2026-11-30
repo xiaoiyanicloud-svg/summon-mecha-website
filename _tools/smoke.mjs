@@ -1,10 +1,39 @@
 #!/usr/bin/env node
 /* smoke.mjs — 一键全站冒烟测试（T6）
-   用法：先 node server/index.js 起服务（默认 8788），然后 node _tools/smoke.mjs [baseUrl]
-   检查 12 项：页面可达 ×5、API ×4、安全头、子站脚本、后台鉴权。全部通过 exit 0。 */
+   用法：
+     node _tools/smoke.mjs                  # 推荐：自己拉起临时实例（随机端口 + 临时数据目录），不污染真实线索
+     node _tools/smoke.mjs http://host:port # 打指定实例（会往它的 leads 里写一条 source=smoke 的测试线索）
+   检查 18 项：页面可达 ×5、API ×4、安全头、子站脚本、后台鉴权、跨源拦截。全部通过 exit 0。 */
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const BASE = process.argv[2] || 'http://localhost:8788';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REMOTE = process.argv[2] || '';
+const PORT = 8861 + Math.floor(Math.random() * 60);
+const BASE = REMOTE || 'http://127.0.0.1:' + PORT;
+
+/* 临时实例：真实 data/ 一条都不碰。
+   以前直接打 localhost:8788，每跑一次就往生产线索库里塞一条"冒烟测试" —— 跑了 19 次就有 19 条脏数据。 */
+const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-smoke-'));
+let child = null;
+if (!REMOTE) {
+  child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'summon2026' },
+    stdio: 'ignore',
+  });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let up = false;
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch(BASE + '/api/health'); if (r.ok) { up = true; break; } } catch (e) { /* 还没起 */ }
+    await sleep(150);
+  }
+  if (!up) { console.error('❌ 临时实例没起来'); child.kill(); process.exit(1); }
+}
+
 const results = [];
 function check(name, ok, detail) {
   results.push({ name, ok, detail: detail || '' });
@@ -67,4 +96,9 @@ for (const p of ['/', '/en/', '/ja/', '/trust.html', '/privacy.html']) {
 const failed = results.filter((r) => !r.ok);
 console.log('—'.repeat(40));
 console.log(failed.length === 0 ? '✅ 全部 ' + results.length + ' 项通过' : '❌ ' + failed.length + '/' + results.length + ' 项失败');
+
+if (child) {
+  child.kill();
+  try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
+}
 process.exit(failed.length ? 1 : 0);

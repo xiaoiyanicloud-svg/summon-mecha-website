@@ -12,12 +12,26 @@ const LEADS_FILE = path.join(DATA_DIR, 'leads.jsonl');
 
 function ensureDir() { fs.mkdirSync(DATA_DIR, { recursive: true }); }
 
-function appendLead(lead) {
-  ensureDir();
-  fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + '\n', 'utf8');
+/* ── 线索文件缓存 ──
+   leads.jsonl 是一行一条的追加日志，解析成本随条数线性上升：实测 2 万条（8.5MB）
+   解析一次 ≈ 95ms，而 /api/health 以前每次请求都整份读一遍 —— 一个不需要登录的
+   接口，20 个并发就能让事件循环停 1.8 秒。
+   这里用「文件签名（size + mtime）」做失效判断：命中缓存时只花一次 statSync
+   （几十微秒），解析只在文件真的变过之后发生一次。
+   注意：对外永远返回数组副本 —— 调用方有 .reverse() / .sort() 之类的原地操作，
+   直接给缓存引用会被改乱。 */
+let leadsCache = null;   // { sig, list }
+
+function leadFileSig() {
+  try {
+    const s = fs.statSync(LEADS_FILE);
+    return s.size + ':' + s.mtimeMs;
+  } catch (e) {
+    return 'none';
+  }
 }
 
-function readLeads() {
+function parseLeads() {
   try {
     return fs.readFileSync(LEADS_FILE, 'utf8').split('\n')
       .filter(function (l) { return l.trim(); })
@@ -26,12 +40,56 @@ function readLeads() {
   } catch (e) { return []; }
 }
 
+/* 内部用：共享数组，只读，不要交给调用方 */
+function leadsList() {
+  const sig = leadFileSig();
+  if (leadsCache && leadsCache.sig === sig) return leadsCache.list;
+  const list = parseLeads();
+  leadsCache = { sig, list };
+  return list;
+}
+
+/* 写操作之后主动作废：mtime 在部分文件系统上精度只有秒级，
+   同一秒内追加两次可能签名不变，不能只依赖 stat。 */
+function invalidateLeads() { leadsCache = null; }
+
+function appendLead(lead) {
+  ensureDir();
+  fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + '\n', 'utf8');
+  invalidateLeads();
+}
+
+function readLeads() {
+  return leadsList().slice();
+}
+
+/* O(1) 计数：/api/health 这类高频只读接口用 */
+function leadCount() {
+  return leadsList().length;
+}
+
+/* 24 小时内同邮箱的最近一条（反重复提交用）。
+   文件是按时间追加的，从尾部往前扫，遇到超出窗口的记录直接停。 */
+function findRecentByEmail(emailLc, withinMs) {
+  const list = leadsList();
+  const now = Date.now();
+  for (let i = list.length - 1; i >= 0; i--) {
+    const l = list[i];
+    const t = Date.parse(l && l.receivedAt) || 0;
+    if (now - t >= withinMs) break;
+    if (!l || l.spam || typeof l.email !== 'string') continue;
+    if (l.email.toLowerCase() === emailLc) return l;
+  }
+  return null;
+}
+
 /* 线索改写：整读 → 修改 → 原子替换（tmp + rename） */
 function rewriteLeads(list) {
   ensureDir();
   const tmp = LEADS_FILE + '.tmp';
   fs.writeFileSync(tmp, list.map(function (l) { return JSON.stringify(l); }).join('\n') + (list.length ? '\n' : ''), 'utf8');
   fs.renameSync(tmp, LEADS_FILE);
+  invalidateLeads();
 }
 
 function updateLead(id, patch) {
@@ -96,4 +154,7 @@ function pruneBackups(dir, keepN) {
   } catch (e) { /* 目录不存在等，忽略 */ }
 }
 
-module.exports = { appendLead, readLeads, updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups };
+module.exports = {
+  appendLead, readLeads, leadCount, findRecentByEmail, invalidateLeads,
+  updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
+};

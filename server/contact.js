@@ -61,24 +61,18 @@ module.exports = async function handleContact(body, req) {
   const elapsed = parseInt(body.elapsedMs, 10) || 0;
   const spam = !!hp || (elapsed > 0 && elapsed < 2500);
 
-  /* B2 去重：同邮箱 24h 内重复提交 → 合并到原记录（计数+1，需求追加），不新增行 */
-  const leads = store.readLeads();
+  /* B2 去重：同邮箱 24h 内重复提交 → 合并到原记录（计数+1，需求追加），不新增行。
+     走 store 的索引扫描，不再整文件读+解析 —— 原实现在 2 万条线索时要 95ms，
+     而这个接口是公开可打的。 */
   const emailLc = email.toLowerCase();
-  const dupIdx = leads.findIndex(function (l) {
-    /* 历史数据里可能有缺 email 的老记录（早期 schema），要对 undefined 免疫：
-       原实现直接 l.email.toLowerCase()，一条脏记录就能让所有新提交 500。 */
-    return !l.spam && typeof l.email === 'string' &&
-      l.email.toLowerCase() === emailLc &&
-      (Date.now() - new Date(l.receivedAt).getTime()) < 86400000;
-  });
-  if (dupIdx >= 0) {
-    const d = leads[dupIdx];
-    store.updateLead(d.id, {
-      dupCount: (d.dupCount || 0) + 1,
+  const dup = store.findRecentByEmail(emailLc, 86400000);
+  if (dup) {
+    store.updateLead(dup.id, {
+      dupCount: (dup.dupCount || 0) + 1,
       lastAt: new Date().toISOString(),
-      message: (message && d.message !== message) ? ((d.message || '') + ' | ' + message).slice(0, 2000) : d.message,
+      message: (message && dup.message !== message) ? ((dup.message || '') + ' | ' + message).slice(0, 2000) : dup.message,
     });
-    return { status: 202, body: { ok: true, id: d.id, merged: true } };
+    return { status: 202, body: { ok: true, id: dup.id, merged: true } };
   }
 
   const lead = {

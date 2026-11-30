@@ -178,6 +178,50 @@ function serveStatic(req, res, pathname) {
   }
 }
 
+/* ── HTML 变体缓存 ──
+   每个页面按语言（data-geo 注入值）生成两份：原始 Buffer 与预压缩 gzip。
+   以前每个请求都要 readFile 60KB + gzip 一遍（实测首页 p50 15.6ms，其中大头是压缩）；
+   命中缓存后只剩一次 statSync + writeHead。文件改动（mtime 变）自动重建。
+   内存占用：7 个 HTML × 3 语言 × (原文件 + 约 1/4 的 gzip) ≈ 2MB 以内，可接受。 */
+const htmlCache = new Map();   // file -> { mtimeMs, size, byLang: { zh: {...} } }
+const HTML_CACHE_MAX = 32;
+
+function buildHtmlVariant(file, st, geoLang) {
+  const content = fs.readFileSync(file, 'utf8');
+  const injected = content.replace(/<html([^>]*)>/i, '<html$1 data-geo="' + geoLang + '">');
+  const raw = Buffer.from(injected, 'utf8');
+  let gz = null;
+  try {
+    const packed = zlib.gzipSync(raw, { level: 6 });
+    if (packed.length < raw.length) gz = packed;
+  } catch (e) { /* 压缩失败就只留原文 */ }
+  return {
+    raw: raw,
+    gz: gz,
+    /* ETag 沿用原公式（含语言变体），老缓存不会因此失效 */
+    etag: '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + '"',
+  };
+}
+
+function htmlVariant(file, st, geoLang) {
+  let entry = htmlCache.get(file);
+  if (!entry || entry.mtimeMs !== st.mtimeMs || entry.size !== st.size) {
+    entry = { mtimeMs: st.mtimeMs, size: st.size, byLang: Object.create(null) };
+    htmlCache.set(file, entry);
+    /* 上限只为理论上的内存失控兜底（页面数远超这个值时淘汰最早缓存的） */
+    if (htmlCache.size > HTML_CACHE_MAX) {
+      const oldest = htmlCache.keys().next().value;
+      if (oldest !== file) htmlCache.delete(oldest);
+    }
+  }
+  let v = entry.byLang[geoLang];
+  if (!v) {
+    v = buildHtmlVariant(file, st, geoLang);
+    entry.byLang[geoLang] = v;
+  }
+  return v;
+}
+
 /* 静态文件真正出流：HTML 注入语言、资源 gzip/ETag、视频 Range。
    与 serveStatic 拆开是为了让上层能用 try/catch 兜住同步错误。 */
 function sendFile(req, res, p, file, st) {
@@ -198,57 +242,46 @@ function sendFile(req, res, p, file, st) {
     else if (acceptLang.indexOf('ja') === 0) geoLang = 'ja';
     else geoLang = 'en';
 
-    return fs.readFile(file, 'utf8', function (err, content) {
-      if (err) return send(res, 404, { error: 'not found' });
-      /* ETag 必须带上语言变体，否则不同国家的访客会互相命中对方的 304 缓存 */
-      const etagH = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + '"';
-      const vary = 'CF-IPCountry, Accept-Language, Accept-Encoding';
-      if (req.headers['if-none-match'] === etagH) {
-        return notModified(res, { ETag: etagH, 'Cache-Control': 'no-cache', 'Vary': vary });
-      }
-      const injected = content.replace(/<html([^>]*)>/i, '<html$1 data-geo="' + geoLang + '">');
-      const buf = Buffer.from(injected, 'utf8');
-      const headers = Object.assign({
-        'Content-Type': 'text/html; charset=utf-8',
-        ETag: etagH,
-        'Cache-Control': 'no-cache',
-        'Vary': vary,
-      }, SECURITY_HEADERS);
+    /* 缓存里建变体可能抛（文件被删 / 编码异常），兜住，别让一个页面拖垮进程 */
+    let v;
+    try { v = htmlVariant(file, st, geoLang); }
+    catch (e) {
+      console.error('[html]', p, e.code || e.message);
+      return send(res, 500, { error: 'internal error' });
+    }
 
-      if (req.method === 'HEAD') {
-        headers['Content-Length'] = String(buf.length);
-        res.writeHead(200, headers);
-        return res.end();
-      }
+    const vary = 'CF-IPCountry, Accept-Language, Accept-Encoding';
+    if (req.headers['if-none-match'] === v.etag) {
+      return notModified(res, { ETag: v.etag, 'Cache-Control': 'no-cache', 'Vary': vary });
+    }
 
-      if (!(req.headers['accept-encoding'] || '').includes('gzip')) {
-        headers['Content-Length'] = String(buf.length);
-        res.writeHead(200, headers);
-        return res.end(buf);
-      }
+    const wantsGz = (req.headers['accept-encoding'] || '').includes('gzip');
+    const useGz = !!(wantsGz && v.gz);
+    const body = useGz ? v.gz : v.raw;
 
-      /* 先压缩、拿到结果再写头。原实现是先把 Content-Encoding: gzip 写进响应头，
-         压缩失败或压完反而更大时再 res.end(buf) 发原文 —— 浏览器拿到"声称是 gzip
-         的明文"，页面直接白屏。 */
-      zlib.gzip(buf, function (err2, gz) {
-        if (err2 || gz.length >= buf.length) {
-          headers['Content-Length'] = String(buf.length);
-          res.writeHead(200, headers);
-          return res.end(buf);
-        }
-        headers['Content-Encoding'] = 'gzip';
-        headers['Content-Length'] = String(gz.length);
-        res.writeHead(200, headers);
-        res.end(gz);
-      });
-    });
+    const headers = Object.assign({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': String(body.length),
+      ETag: v.etag,
+      'Cache-Control': 'no-cache',
+      'Vary': vary,
+    }, SECURITY_HEADERS);
+    if (useGz) headers['Content-Encoding'] = 'gzip';
+
+    res.writeHead(200, headers);
+    /* HEAD 也要走同一套头（Content-Length 按真实变体算），只是不发 body */
+    if (req.method === 'HEAD') return res.end();
+    return res.end(body);
   }
 
   /* HTML 引用带 ?v= 版本号，内容变更即换 URL —— 可以放心给超长 immutable 缓存 */
   const etag = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '"';
   const cacheControl = isAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
   if (req.headers['if-none-match'] === etag) {
-    return notModified(res, { ETag: etag, 'Accept-Ranges': 'bytes', 'Cache-Control': cacheControl });
+    /* Vary 必须和 200 保持一致：200 有 gzip/明文两个变体，304 不带 Vary
+       会让共享缓存把某个变体错误复用给不支持的客户端。 */
+    return notModified(res, { ETag: etag, 'Accept-Ranges': 'bytes', 'Cache-Control': cacheControl,
+      'Vary': 'Accept-Encoding' });
   }
   const type = MIME[ext] || 'application/octet-stream';
   const headers = Object.assign({
@@ -343,7 +376,7 @@ function route(req, res) {
   /* API（限频对公网部署建议再套一层网关/CDN 限流） */
   if (pathname === '/api/health' && req.method === 'GET') {
     let leads = 0;
-    try { leads = store.readLeads().length; } catch (e) { /* noop */ }
+    try { leads = store.leadCount(); } catch (e) { /* noop */ }
     return send(res, 200, {
       ok: true,
       version: '2.0.0',

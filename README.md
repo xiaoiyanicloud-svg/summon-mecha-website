@@ -558,9 +558,12 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ### 10.2 服务端加固回归（改 server/ 必跑）
 
 ```bash
-node _tools/hardening.mjs        # 自己拉起独立实例（随机端口 + 临时数据目录），25 项断言
-node _tools/smoke.mjs [baseUrl]  # 对着已起的服务跑 18 项业务冒烟
+node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），33 项断言
+node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
+node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 ```
+
+> 两个脚本默认都**不碰** `server/data/`。以前 smoke 直接打 8788，跑 19 次就往生产线索库塞了 19 条"冒烟测试"。
 
 `hardening.mjs` 专门守**"一个请求打崩整站"**这类事故，覆盖的是真实踩过的坑：
 
@@ -579,6 +582,20 @@ node _tools/smoke.mjs [baseUrl]  # 对着已起的服务跑 18 项业务冒烟
 - 响应头先算好再 `writeHead`：一旦写了头就不能再改主体策略（gzip 就是栽在这）。
 - 新增 async 路由处理函数必须 `.catch()`，否则异常会变成 unhandledRejection。
 - 直接暴露公网时不要设 `TRUST_PROXY`；在 Vercel / Cloudflare / Nginx 后面才设 `TRUST_PROXY=1`，否则限频用的 IP 可被伪造。
+- **不要在高频接口里整份读写 `leads.jsonl`**。`store.readLeads()` 是 O(n) 解析，条数一多就是自伤；
+  只要计数用 `store.leadCount()`，要单条去重用 `store.findRecentByEmail()`，都走签名缓存。
+  绕过 store 直接写文件的地方（如后台导入）必须调 `store.invalidateLeads()`。
+
+### 10.3 性能基线（2 万条线索 / 8.5MB 的 leads.jsonl，本机 loopback）
+
+| 请求 | 优化前 p50 | 优化后 p50 | 20 并发 |
+|------|-----------|-----------|---------|
+| `GET /api/health` | 95 ms | 15.6 ms（本机 fetch 底座） | **1774 ms → 21 ms** |
+| `GET /`（60KB，含 gzip） | 15.7 ms | 15.1 ms | 32 ms → 26 ms |
+
+`/api/health` 那次 85 倍的改善来自两件事：线索计数走签名缓存（不再整份解析），
+HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
+本机 `fetch` 到 loopback 有约 15ms 的固定底座（Windows 计时粒度），单次绝对值看不出差别时以并发总耗时为准。
 
 **约定（新增代码请遵守）**
 

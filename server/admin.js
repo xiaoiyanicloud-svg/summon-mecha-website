@@ -269,6 +269,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
       const file = require('path').join(store.DATA_DIR, 'leads.jsonl');
       fs2.mkdirSync(store.DATA_DIR, { recursive: true });
       fs2.writeFileSync(file, body.leads.map(function (l) { return JSON.stringify(l); }).join('\n') + (body.leads.length ? '\n' : ''), 'utf8');
+      store.invalidateLeads();   // 绕过了 store 的写入口，必须手动作废索引
       counts.leads = body.leads.length;
     }
     return send(res, 200, { ok: true, counts: counts });

@@ -25,6 +25,21 @@ const PORT = 8891 + Math.floor(Math.random() * 60);
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-hardening-'));
 
+/* 预置 1 万条线索（≈4MB）：
+   一箭双雕 —— 既测 O(n) 读放大有没有回退，也让计数/去重缓存有真实规模可测。 */
+const SEED = 10000;
+{
+  const lines = [];
+  for (let i = 0; i < SEED; i++) {
+    lines.push(JSON.stringify({
+      id: 'LD-seed-' + i, receivedAt: new Date(Date.now() - (i + 1) * 3600000).toISOString(),
+      name: 'seed' + i, email: 'seed' + i + '@example.com', company: 'c', message: 'm',
+      kind: 'client', lang: 'zh', status: 'new', spam: false, source: 'seed',
+    }));
+  }
+  fs.writeFileSync(path.join(DATA_DIR, 'leads.jsonl'), lines.join('\n') + '\n');
+}
+
 const results = [];
 function check(name, ok, detail) {
   results.push({ name, ok });
@@ -170,7 +185,78 @@ if (!(await waitUp())) {
     'HTTP ' + r.status + ' CSP=' + (r.headers.get('content-security-policy') ? 'yes' : 'no'));
 }
 
-/* 8. 打完之后服务依然健康 */
+/* 8. HTML 缓存必须按语言分开：同一 URL 换 Accept-Language，data-geo 要跟着变 */
+{
+  const want = { 'zh-CN,zh;q=0.9': 'zh', 'ja-JP,ja;q=0.9': 'ja', 'en-US,en;q=0.9': 'en' };
+  for (const [al, lang] of Object.entries(want)) {
+    const r = await fetch(BASE + '/', { headers: { 'Accept-Language': al } });
+    const t = await r.text();
+    check('语言变体缓存不串用：' + lang, r.status === 200 && t.includes('data-geo="' + lang + '"'),
+      'data-geo 匹配=' + t.includes('data-geo="' + lang + '"'));
+  }
+}
+
+/* 9. 性能：1 万条线索下 /api/health 必须仍是 O(1)（曾 95ms/次，实测上限 20ms） */
+{
+  const t = [];
+  for (let i = 0; i < 20; i++) {
+    const t0 = performance.now();
+    await (await fetch(BASE + '/api/health')).arrayBuffer();
+    t.push(performance.now() - t0);
+  }
+  t.sort((a, b) => a - b);
+  const p50 = t[10];
+  check('/api/health 在 ' + SEED + ' 条线索下 p50 < 20ms', p50 < 20, 'p50=' + p50.toFixed(2) + 'ms max=' + t[19].toFixed(2) + 'ms');
+
+  const t0 = performance.now();
+  await Promise.all(Array.from({ length: 20 }, () => fetch(BASE + '/api/health').then((r) => r.arrayBuffer())));
+  const burst = performance.now() - t0;
+  check('20 并发 /api/health < 300ms', burst < 300, burst.toFixed(0) + 'ms');
+}
+
+/* 10. 首页缓存后仍然正确且够快。
+    不能用绝对毫秒做门槛：本机 fetch 打 loopback 有 ~15ms 固定底座（Windows 计时粒度），
+    空文件也要 15ms。改成和"静态小文件"这个纯底座基线比，才有判别力。 */
+{
+  async function p50(url, opt, n) {
+    const t = [];
+    for (let i = 0; i < n; i++) {
+      const t0 = performance.now();
+      const r = await fetch(url, opt);
+      await r.arrayBuffer();
+      t.push(performance.now() - t0);
+    }
+    t.sort((a, b) => a - b);
+    return t[Math.floor(n / 2)];
+  }
+  const floor = await p50(BASE + '/assets/img/logo-mark.png', undefined, 20);
+  const home = await p50(BASE + '/', { headers: { 'Accept-Encoding': 'gzip' } }, 20);
+  const limit = floor * 1.5 + 5;
+  check('首页不比静态资源慢（缓存 + 预压缩生效）', home < limit,
+    '首页 p50=' + home.toFixed(2) + 'ms / 基线=' + floor.toFixed(2) + 'ms / 阈值=' + limit.toFixed(2) + 'ms');
+}
+
+/* 10b. 首页内容仍然正确（缓存不能把语言注入弄丢） */
+{
+  const r = await fetch(BASE + '/', { headers: { 'Accept-Encoding': 'gzip' } });
+  const t = await r.text();
+  check('首页缓存后 body 完整', t.length > 5000 && t.includes('<html') && /data-geo="(zh|en|ja)"/.test(t),
+    'bytes=' + t.length);
+}
+
+/* 11. 计数缓存要能被写操作失效：提交一条线索后 /api/health 必须 +1 */
+{
+  const before = (await (await fetch(BASE + '/api/health')).json()).leads;
+  const c = await fetch(BASE + '/api/contact', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: '缓存失效测试', email: 'cache-' + Date.now() + '@test.cn', elapsedMs: 9000 }),
+  });
+  const after = (await (await fetch(BASE + '/api/health')).json()).leads;
+  check('线索计数随写入更新（缓存失效正确）', c.status === 202 && after === before + 1, before + ' → ' + after);
+}
+
+/* 12. 打完之后服务依然健康 */
 {
   const h = await fetch(BASE + '/api/health');
   const j = await h.json();
