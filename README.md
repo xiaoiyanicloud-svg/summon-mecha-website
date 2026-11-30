@@ -615,10 +615,30 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
   `solutions.json`、`admin.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
 - 恢复演练：`node _tools/restore-test.mjs`。它逐行解析快照、校验 id 不重复、字段齐全、时间可解析，
   发现坏行直接退出码 1 —— **"有备份"不等于"能恢复"，这一步必须真跑。**
-- 同盘快照只防误删和逻辑损坏，**不防磁盘/整机故障**。异地备份要外挂，例如：
+- 同盘快照只防误删和逻辑损坏，**不防磁盘/整机故障**。异地备份用 `_tools/offsite-backup.mjs`：
 
   ```bash
-  # rclone 推到对象存储（remote 需自行配置），建议每天一次
+  # 目标可以是挂载的 NAS、移动硬盘、云盘同步目录、rclone mount 出来的路径
+  OFFSITE_DIR=/mnt/nas/summonmecha node _tools/offsite-backup.mjs --all
+
+  # 只校验已有副本（重算 sha256，不信"复制成功"）
+  OFFSITE_DIR=/mnt/nas/summonmecha node _tools/offsite-backup.mjs --verify-only
+
+  # 不接任何外部存储，验证工具本身（CI 每次都会跑）
+  node _tools/offsite-backup.mjs --self-test
+  ```
+
+  同步后会写 `manifest.json`（每个文件的 sha256 + 字节数），`--verify-only` 会重算哈希并对
+  `leads.jsonl` 逐行解析 —— **篡改、截断、空文件都能检出**，自测里专门验证了这一点。
+
+  定时执行：
+  - Linux / macOS：`0 3 * * * cd /path/to/site && OFFSITE_DIR=/mnt/nas/summonmecha /usr/bin/node _tools/offsite-backup.mjs >> /var/log/sm-backup.log 2>&1`
+  - Windows：任务计划程序，程序填 `node`，参数 `_tools\offsite-backup.mjs`，起始于项目目录，
+    并在系统环境变量里配好 `OFFSITE_DIR`。
+
+  如果要直接推对象存储（不走挂载），用 rclone 更省事：
+
+  ```bash
   rclone sync server/data/backup remote:summonmecha-backup --include "snap-*/**"
   ```
 

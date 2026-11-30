@@ -38,6 +38,9 @@ jobs:
       - name: 全站自检（UTF-8 / 内链 / head / 版本号 / 结构指纹）
         run: node _tools/check.mjs
 
+      - name: 异地备份工具自测（复制 + 哈希校验 + 篡改检出）
+        run: node _tools/offsite-backup.mjs --self-test
+
       - name: 服务端加固回归（36 项，含崩溃向量与性能基线）
         run: node _tools/hardening.mjs
 
