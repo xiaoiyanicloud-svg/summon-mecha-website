@@ -256,7 +256,61 @@ if (!(await waitUp())) {
   check('线索计数随写入更新（缓存失效正确）', c.status === 202 && after === before + 1, before + ' → ' + after);
 }
 
-/* 12. 打完之后服务依然健康 */
+/* 12. 健康检查要能观测容量与异常计数 */
+{
+  const h = await (await fetch(BASE + '/api/health')).json();
+  check('health 暴露 leadsBytes/fatals/trustProxy',
+    typeof h.leadsBytes === 'number' && h.leadsBytes > 0 && h.fatals === 0 && h.trustProxy === false,
+    'bytes=' + h.leadsBytes + ' fatals=' + h.fatals + ' trustProxy=' + h.trustProxy);
+}
+
+/* 13. 看板"今日"与列表"今天"必须同一口径。
+    注意断言要判类型：两个 undefined 相等也会通过，那是最典型的假通过。 */
+{
+  const login = await fetch(BASE + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'hardening-test-pw' }),
+  });
+  const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+  const sumRes = await fetch(BASE + '/api/admin/summary', { headers: { cookie } });
+  const sum = await sumRes.json();
+  const list = await (await fetch(BASE + '/api/admin/leads?range=today', { headers: { cookie } })).json();
+  const okShape = typeof sum.today === 'number' && typeof list.total === 'number';
+  check('看板 today == 列表 range=today', okShape && sum.today === list.total,
+    'login=' + login.status + ' summary=' + sumRes.status + ' today=' + sum.today + ' list=' + list.total);
+}
+
+/* 14. 超过体积上限自动归档（独立实例 + 极小上限，避免造假数据） */
+{
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-rotate-'));
+  fs.writeFileSync(path.join(dir2, 'leads.jsonl'), '{"junk":1}\n'.repeat(400));  // > 4KB
+  const port2 = PORT + 1;
+  const c2 = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port2), DATA_DIR: dir2, LEADS_MAX_BYTES: '4096', ADMIN_PASSWORD: 'x' },
+    stdio: 'ignore',
+  });
+  const base2 = 'http://127.0.0.1:' + port2;
+  let up2 = false;
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(base2 + '/api/health')).ok) { up2 = true; break; } } catch (e) {} await sleep(150); }
+  if (up2) {
+    const r = await fetch(base2 + '/api/contact', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: '归档测试', email: 'rotate@test.cn', elapsedMs: 9000 }),
+    });
+    const h = await (await fetch(base2 + '/api/health')).json();
+    const archived = fs.existsSync(path.join(dir2, 'archive'))
+      && fs.readdirSync(path.join(dir2, 'archive')).some((f) => /^leads-.+\.jsonl$/.test(f));
+    check('超过 LEADS_MAX_BYTES 触发归档', r.status === 202 && archived && h.leads === 1,
+      'HTTP ' + r.status + ' 归档=' + archived + ' 归档后条数=' + h.leads);
+  } else {
+    check('超过 LEADS_MAX_BYTES 触发归档', false, '第二实例未启动');
+  }
+  c2.kill();
+  try { fs.rmSync(dir2, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
+}
+
+/* 15. 打完之后服务依然健康 */
 {
   const h = await fetch(BASE + '/api/health');
   const j = await h.json();

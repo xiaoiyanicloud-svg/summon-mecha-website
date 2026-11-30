@@ -15,7 +15,7 @@ const handleContact = require('./contact');
 const handleRecommend = require('./recommend');
 const handleAdmin = require('./admin');
 const store = require('./store');
-const { clientIp } = require('./net');
+const { clientIp, TRUST_PROXY } = require('./net');
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
 const ROOT = path.resolve(__dirname, '..');
@@ -382,6 +382,9 @@ function route(req, res) {
       version: '2.0.0',
       uptime: Math.round(process.uptime()),
       leads: leads,
+      leadsBytes: (function () { try { return store.leadsBytes(); } catch (e) { return 0; } })(),
+      fatals: fatalCount,
+      trustProxy: TRUST_PROXY,
       memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
       ts: new Date().toISOString(),
     });
@@ -519,15 +522,27 @@ backupLeads();
 setInterval(backupLeads, 24 * 3600 * 1000).unref();
 
 /* ── 最后一道防线 ──
-   这是个无状态静态服务：单个请求的异常没有任何理由拖死整站。
-   所有已知抛错点（fs 同步抛、畸形 Cookie、第三方解析）都已各自兜住，这里只兜漏网的。
-   注意：不调用 process.exit，让已在处理的请求自然收尾。 */
-process.on('uncaughtException', function (e) {
-  console.error('[uncaught]', e && e.stack ? e.stack : e);
-});
-process.on('unhandledRejection', function (e) {
-  console.error('[unhandledRejection]', e && e.stack ? e.stack : e);
-});
+   这是个无状态静态服务：单个请求的异常没有理由拖死整站，所以先记日志、继续服务。
+   但"永远硬撑"是错的 —— 异常可能发生在写盘中途，进程状态未必还一致。
+   因此计数：1 分钟内累计 5 次就直接退出，交给 Docker / systemd / 计划任务干净重启。
+   计数同时暴露在 /api/health 的 fatals 字段上，监控能看到"它在硬撑"。 */
+let fatalCount = 0;
+let fatalFirstAt = 0;
+const FATAL_LIMIT = parseInt(process.env.FATAL_LIMIT || '5', 10);
+const FATAL_WINDOW = 60 * 1000;
+
+function onFatal(kind, e) {
+  const now = Date.now();
+  if (!fatalFirstAt || now - fatalFirstAt > FATAL_WINDOW) { fatalFirstAt = now; fatalCount = 0; }
+  fatalCount++;
+  console.error('[' + kind + ']', e && e.stack ? e.stack : e);
+  if (fatalCount >= FATAL_LIMIT) {
+    console.error('[fatal] ' + FATAL_WINDOW / 1000 + ' 秒内第 ' + fatalCount + ' 次未捕获异常，主动退出等待重启');
+    process.exit(1);
+  }
+}
+process.on('uncaughtException', function (e) { onFatal('uncaught', e); });
+process.on('unhandledRejection', function (e) { onFatal('unhandledRejection', e); });
 
 server.on('error', function (e) {
   if (e.code === 'EADDRINUSE') {
@@ -545,4 +560,11 @@ server.listen(PORT, function () {
   if (!process.env.ADMIN_PASSWORD) {
     console.warn('⚠ 未设置 ADMIN_PASSWORD，管理后台使用默认口令 "summon2026" —— 公网部署前务必在 .env 中修改！');
   }
+  if (!TRUST_PROXY) {
+    console.warn('⚠ 未设置 TRUST_PROXY：直接暴露公网时这是对的（不认伪造的 X-Forwarded-For）；' +
+      '但若跑在 Nginx / Vercel / Cloudflare 后面，请设 TRUST_PROXY=1，否则所有访客会被当成同一个 IP，限频会把全站锁死。');
+  }
+  console.log('线索文件         → ' + (store.leadsBytes() / 1048576).toFixed(2) + 'MB（上限 ' +
+    (parseInt(process.env.LEADS_MAX_BYTES || '', 10) > 0 ? (parseInt(process.env.LEADS_MAX_BYTES, 10) / 1048576).toFixed(0) : '64') +
+    'MB，超出自动归档到 server/data/archive/）');
 });

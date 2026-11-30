@@ -582,11 +582,23 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 - 响应头先算好再 `writeHead`：一旦写了头就不能再改主体策略（gzip 就是栽在这）。
 - 新增 async 路由处理函数必须 `.catch()`，否则异常会变成 unhandledRejection。
 - 直接暴露公网时不要设 `TRUST_PROXY`；在 Vercel / Cloudflare / Nginx 后面才设 `TRUST_PROXY=1`，否则限频用的 IP 可被伪造。
+  忘了设也不会静默出错：服务启动时会警告，收到第一个带 `X-Forwarded-For` 的请求时还会再提醒一次。
 - **不要在高频接口里整份读写 `leads.jsonl`**。`store.readLeads()` 是 O(n) 解析，条数一多就是自伤；
   只要计数用 `store.leadCount()`，要单条去重用 `store.findRecentByEmail()`，都走签名缓存。
   绕过 store 直接写文件的地方（如后台导入）必须调 `store.invalidateLeads()`。
+- 任何数据文件都必须挂在 `DATA_DIR` 下。`auth.js` 曾经把 `admin.json` 写死在 `server/data/`，
+  Docker 挂卷部署时后台改的密码会写进镜像层，重新部署即失效——这类"配置不跟着走"的坑要按 bug 对待。
 
-### 10.3 性能基线（2 万条线索 / 8.5MB 的 leads.jsonl，本机 loopback）
+### 10.3 容量与自愈
+
+| 场景 | 行为 |
+|------|------|
+| `leads.jsonl` 超过 `LEADS_MAX_BYTES`（默认 64MB ≈ 15 万条） | 整体归档到 `DATA_DIR/archive/leads-<时间>.jsonl`，保留最近 12 份，新文件从空开始；控制台明确打印一行 |
+| 未捕获异常 | 记日志 + 计数并继续服务；60 秒内累计 5 次（`FATAL_LIMIT`）主动 `exit 1`，交给 Docker / systemd 重启 |
+| `/api/health` | 暴露 `leads` / `leadsBytes` / `fatals` / `trustProxy` / `memory` / `uptime`，可直接接监控 |
+| 后台"今日新增"与列表"今天" | 统一用本地零点时间窗，UTC+8 的 00:00–08:00 不再出现两个数字打架 |
+
+### 10.4 性能基线（2 万条线索 / 8.5MB 的 leads.jsonl，本机 loopback）
 
 | 请求 | 优化前 p50 | 优化后 p50 | 20 并发 |
 |------|-----------|-----------|---------|

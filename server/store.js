@@ -10,7 +10,48 @@ const path = require('path');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const LEADS_FILE = path.join(DATA_DIR, 'leads.jsonl');
 
+/* 线索文件体积上限（默认 64MB ≈ 15 万条）。
+   这是最后一个没有上限的增长点：分布式换 IP + 换邮箱可以合法地把文件写到把磁盘占满，
+   而磁盘满会连带把备份、日志、配置全写不进去。达到上限时把老文件整体归档到
+   data/archive/，新文件从空开始 —— 数据不丢，热路径有界。 */
+const LEADS_MAX_BYTES = (function () {
+  const n = parseInt(process.env.LEADS_MAX_BYTES || '', 10);
+  return Number.isFinite(n) && n > 0 ? n : 64 * 1024 * 1024;
+})();
+const ARCHIVE_DIR = path.join(DATA_DIR, 'archive');
+const ARCHIVE_KEEP = 12;
+
 function ensureDir() { fs.mkdirSync(DATA_DIR, { recursive: true }); }
+
+function pruneArchives(dir, keepN) {
+  try {
+    const files = fs.readdirSync(dir)
+      .filter(function (f) { return /^leads-.*\.jsonl$/.test(f); })
+      .sort();
+    while (files.length > keepN) fs.unlinkSync(path.join(dir, files.shift()));
+  } catch (e) { /* 目录不存在等，忽略 */ }
+}
+
+/* 超限就整体归档。返回 true 表示发生了轮换（调用方日志里能看出来）。 */
+function rotateIfNeeded() {
+  let size = 0;
+  try { size = fs.statSync(LEADS_FILE).size; } catch (e) { return false; }
+  if (size < LEADS_MAX_BYTES) return false;
+  try {
+    fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const dst = path.join(ARCHIVE_DIR, 'leads-' + stamp + '.jsonl');
+    fs.renameSync(LEADS_FILE, dst);
+    invalidateLeads();
+    pruneArchives(ARCHIVE_DIR, ARCHIVE_KEEP);
+    console.warn('[store] leads.jsonl 已达 ' + (size / 1048576).toFixed(1) + 'MB 上限，归档到 ' +
+      path.relative(DATA_DIR, dst) + '（保留最近 ' + ARCHIVE_KEEP + ' 份）');
+    return true;
+  } catch (e) {
+    console.error('[store] 归档失败，继续追加：', e.message);
+    return false;
+  }
+}
 
 /* ── 线索文件缓存 ──
    leads.jsonl 是一行一条的追加日志，解析成本随条数线性上升：实测 2 万条（8.5MB）
@@ -55,6 +96,7 @@ function invalidateLeads() { leadsCache = null; }
 
 function appendLead(lead) {
   ensureDir();
+  rotateIfNeeded();
   fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + '\n', 'utf8');
   invalidateLeads();
 }
@@ -66,6 +108,11 @@ function readLeads() {
 /* O(1) 计数：/api/health 这类高频只读接口用 */
 function leadCount() {
   return leadsList().length;
+}
+
+/* 文件体积（只 stat，不读内容），给 /api/health 做容量观测 */
+function leadsBytes() {
+  try { return fs.statSync(LEADS_FILE).size; } catch (e) { return 0; }
 }
 
 /* 24 小时内同邮箱的最近一条（反重复提交用）。
@@ -155,6 +202,6 @@ function pruneBackups(dir, keepN) {
 }
 
 module.exports = {
-  appendLead, readLeads, leadCount, findRecentByEmail, invalidateLeads,
+  appendLead, readLeads, leadCount, leadsBytes, findRecentByEmail, invalidateLeads,
   updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
 };

@@ -64,10 +64,18 @@ function limited(ip) {
 /* 汇总数据 */
 function summary() {
   const leads = store.readLeads();
-  const today = new Date().toISOString().slice(0, 10);
+  /* 用"本地今天 0 点"做时间窗，和列表的 range=today 完全一致。
+     原实现是 toISOString().slice(0,10) —— 拿 UTC 日期串去比，在 UTC+8 每天
+     00:00–08:00 这 8 小时里，看板的"今日新增"和列表里筛出的条数对不上。 */
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const dayStart = t0.getTime();
+  const dayEnd = dayStart + 86400000;
   return {
     total: leads.length,
-    today: leads.filter(function (l) { return (l.receivedAt || '').slice(0, 10) === today; }).length,
+    today: leads.filter(function (l) {
+      const t = new Date(l.receivedAt || 0).getTime();
+      return t >= dayStart && t < dayEnd;
+    }).length,
     pending: leads.filter(function (l) { return l.status === 'new' && !l.spam; }).length,
     spam: leads.filter(function (l) { return l.spam; }).length,
     client: leads.filter(function (l) { return l.kind === 'client'; }).length,

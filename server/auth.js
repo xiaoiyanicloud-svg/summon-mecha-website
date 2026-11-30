@@ -10,7 +10,11 @@ const crypto = require('crypto');
    其次环境变量 ADMIN_PASSWORD，最后默认值（index.js 启动时打警告） */
 const fs = require('fs');
 const path = require('path');
-const PW_FILE = path.join(__dirname, 'data', 'admin.json');
+/* 口令文件必须跟着 DATA_DIR 走。
+   原来写死 __dirname/data/admin.json：Docker 里把 ./server/data 挂成卷时，
+   后台改的密码会写进镜像里的临时目录，一重新部署就回到默认口令 —— 而且没有任何报错。 */
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const PW_FILE = path.join(DATA_DIR, 'admin.json');
 let pwCache = null;
 function customPw() {
   if (pwCache) return pwCache;
