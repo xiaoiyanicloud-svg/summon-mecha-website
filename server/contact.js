@@ -63,16 +63,20 @@ module.exports = async function handleContact(body, req) {
 
   /* B2 去重：同邮箱 24h 内重复提交 → 合并到原记录（计数+1，需求追加），不新增行 */
   const leads = store.readLeads();
+  const emailLc = email.toLowerCase();
   const dupIdx = leads.findIndex(function (l) {
-    return !l.spam && l.email.toLowerCase() === email.toLowerCase() &&
+    /* 历史数据里可能有缺 email 的老记录（早期 schema），要对 undefined 免疫：
+       原实现直接 l.email.toLowerCase()，一条脏记录就能让所有新提交 500。 */
+    return !l.spam && typeof l.email === 'string' &&
+      l.email.toLowerCase() === emailLc &&
       (Date.now() - new Date(l.receivedAt).getTime()) < 86400000;
   });
   if (dupIdx >= 0) {
     const d = leads[dupIdx];
-    const merged = store.updateLead(d.id, {
+    store.updateLead(d.id, {
       dupCount: (d.dupCount || 0) + 1,
       lastAt: new Date().toISOString(),
-      message: (message && d.message !== message) ? (d.message + ' | ' + message).slice(0, 2000) : d.message,
+      message: (message && d.message !== message) ? ((d.message || '') + ' | ' + message).slice(0, 2000) : d.message,
     });
     return { status: 202, body: { ok: true, id: d.id, merged: true } };
   }

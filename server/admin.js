@@ -11,6 +11,7 @@ const store = require('./store');
 const content = require('./content');
 const recommend = require('./recommend');
 const ui = require('./admin-ui');
+const { clientIp } = require('./net');
 const DATA_DIR_LOG = require('./store').DATA_DIR;
 
 const LOGIN_RATE_MAX = parseInt(process.env.ADMIN_LOGIN_RATE_MAX || '8', 10);
@@ -46,7 +47,15 @@ function limited(ip) {
   const now = Date.now();
   const arr = (loginBuckets.get(ip) || []).filter(function (t) { return now - t < 15 * 60 * 1000; });
   loginBuckets.set(ip, arr);
-  if (loginBuckets.size > 5000) loginBuckets.clear();
+  /* 淘汰最旧的一批而不是 clear()：clear 会让"刷够 5000 个不同 IP"变成一次限频归零 */
+  if (loginBuckets.size > 5000) {
+    const it = loginBuckets.keys();
+    for (let i = 0; i < 1000; i++) {
+      const k = it.next();
+      if (k.done) break;
+      loginBuckets.delete(k.value);
+    }
+  }
   if (arr.length >= LOGIN_RATE_MAX) return true;
   arr.push(now);
   return false;
@@ -122,7 +131,7 @@ function sameOrigin(req) {
 }
 
 module.exports = async function handleAdmin(req, res, pathname) {
-  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const ip = clientIp(req);
 
   /* ── 登录（无需会话）── */
   if (pathname === '/api/admin/login' && req.method === 'POST') {

@@ -9,11 +9,13 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { pipeline } = require('stream');
 
 const handleContact = require('./contact');
 const handleRecommend = require('./recommend');
 const handleAdmin = require('./admin');
 const store = require('./store');
+const { clientIp } = require('./net');
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
 const ROOT = path.resolve(__dirname, '..');
@@ -21,11 +23,9 @@ const ROOT = path.resolve(__dirname, '..');
 /* 部署辅助目录一律不许经 HTTP 读出 */
 const BLOCKED = ['/server/', '/_tools/', '/_scaffold-backup/', '/.shots/', '/.git/'];
 /* _shot.html / _dbg.html 是截图与调试用的临时产物（.gitignore 里），
-   既不是点文件也不在上面的前缀表里，不显式拦就会被公开抓取。 */
-const BLOCKED_FILES = [
-  '/team.md', '/dockerfile', '/.env', '/.dockerignore', '/.vercelignore',
-  '/_shot.html', '/_dbg.html',
-];
+   既不是点文件也不在上面的前缀表里，不显式拦就会被公开抓取。
+   .md / 点文件（.env、.dockerignore…）已由后缀与点文件规则统一拦掉，不必重复列举。 */
+const BLOCKED_FILES = ['/dockerfile', '/docker-compose.yml', '/_shot.html', '/_dbg.html'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -62,13 +62,17 @@ const SECURITY_HEADERS = {
 const NOINDEX = { 'X-Robots-Tag': 'noindex, nofollow, noarchive' };
 
 function send(res, status, body, headers) {
-  /* Fix: API 响应统一带安全头（此前只有静态页有；nosniff/frame 拒绝对 JSON 同样该有） */
+  /* 修：JSON 接口与 HTML 页面必须用两套 CSP。
+     default-src 'none' 只适合纯数据响应；一旦 HTML（比如 404 兜底页）套上它，
+     页内 <style> 会被拦掉，用户看到的是无样式的裸文本。这里按 Content-Type 分流。 */
+  const isHtml = /^text\/html/i.test(String((headers && headers['Content-Type']) || ''));
   const h = Object.assign(
     { 'Content-Type': 'application/json; charset=utf-8' },
     SECURITY_HEADERS,
-    { 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" },
+    isHtml ? {} : { 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" },
     headers || {}
   );
+  if (res.headersSent) return res.end();
   res.writeHead(status, h);
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
@@ -110,14 +114,17 @@ function rateLimit(key, max, windowMs) {
   if (arr.length >= max) { buckets.set(key, arr); return false; }
   arr.push(now);
   buckets.set(key, arr);
-  if (buckets.size > 10000) buckets.clear();   // 防止 Map 无限膨胀
+  /* 防 Map 膨胀：按插入顺序淘汰最旧的一批。
+     原实现是 buckets.clear() —— 攻击者只要刷够 1 万个不同 key 就能让全站限频瞬间归零。 */
+  if (buckets.size > 10000) {
+    const it = buckets.keys();
+    for (let i = 0; i < 2000; i++) {
+      const k = it.next();
+      if (k.done) break;
+      buckets.delete(k.value);
+    }
+  }
   return true;
-}
-
-function clientIp(req) {
-  const xf = req.headers['x-forwarded-for'];
-  if (typeof xf === 'string' && xf.length) return xf.split(',')[0].trim();
-  return req.socket.remoteAddress || 'unknown';
 }
 
 /* ── 静态文件（gzip + ETag 协商缓存）── */
@@ -126,6 +133,12 @@ const GZIP_TYPES = /^text\/|application\/json|application\/xml|image\/svg/;
 function serveStatic(req, res, pathname) {
   let p;
   try { p = decodeURIComponent(pathname); } catch (e) { return send(res, 400, { error: 'bad path' }); }
+
+  /* 空字节防御：/%%00 这类 URL 解码后会带 \0，path.join 之后 fs.stat 会**同步抛
+     TypeError [ERR_INVALID_ARG_VALUE]**，而这里是请求回调 —— 一抛就是整个进程退出。
+     任何扫描器随手一发就能打挂站点，必须在进 fs 之前拦掉。 */
+  if (p.indexOf('\u0000') >= 0) return send(res, 400, { error: 'bad path' });
+
   if (p.endsWith('/')) p += 'index.html';
 
   /* 浏览器默认会来要 favicon；没有就给 logo，避免 404 噪声 */
@@ -137,117 +150,163 @@ function serveStatic(req, res, pathname) {
       /* 文档一律不对外：README.md 里写着 ADMIN_PASSWORD 的默认值，
          TEAM/STRATEGY/CREDITS 同理。用后缀通配而不是逐个列举，避免以后新增 .md 又漏掉。 */
       lower.endsWith('.md') || lower.endsWith('.jsonl') ||
-      lower.includes('/..') || path.basename(p).startsWith('.')) {
+      lower.includes('/..') || path.basename(lower).startsWith('.')) {
     return send(res, 404, { error: 'not found' });
   }
 
   const file = path.join(ROOT, p);
-  if (!file.startsWith(ROOT)) return send(res, 404, { error: 'not found' });
+  if (file !== ROOT && !file.startsWith(ROOT + path.sep)) return send(res, 404, { error: 'not found' });
 
-  fs.stat(file, function (err, st) {
-    if (err || !st.isFile()) {
-      /* 浏览器导航类请求给 HTML 404 页，接口/资源类给 JSON */
-      if ((req.headers.accept || '').indexOf('text/html') >= 0) {
-        return send(res, 404, HTML_404, { 'Content-Type': 'text/html; charset=utf-8' });
+  /* fs.stat 遇到非法路径是同步抛错，不是回调 error —— 包一层，兜住所有边角输入 */
+  let statPending = true;
+  try {
+    fs.stat(file, function (err, st) {
+      statPending = false;
+      if (err || !st.isFile()) {
+        /* 浏览器导航类请求给 HTML 404 页，接口/资源类给 JSON */
+        if ((req.headers.accept || '').indexOf('text/html') >= 0) {
+          return send(res, 404, HTML_404, { 'Content-Type': 'text/html; charset=utf-8' });
+        }
+        return send(res, 404, { error: 'not found' });
       }
-      return send(res, 404, { error: 'not found' });
-    }
-    const ext = path.extname(file).toLowerCase();
-    const isAsset = p.startsWith('/assets/');
+      sendFile(req, res, p, file, st);
+    });
+    statPending = false;
+  } catch (e) {
+    if (statPending) return send(res, 400, { error: 'bad path' });
+    throw e;
+  }
+}
 
-    /* HTML 页面：按访客来源注入语言提示（国内→中文，日本→日文，其余→英文）。
-       判定依据：CDN 国家头（Cloudflare / Vercel 等会带）优先，
-       没有则按 Accept-Language 降级近似。用户手动切过语言则前端以其为准。 */
-    if (ext === '.html' || ext === '') {
-      const country = (req.headers['cf-ipcountry']
-        || req.headers['x-vercel-ip-country']
-        || req.headers['x-country-code'] || '').toUpperCase();
-      const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
-      let geoLang;
-      if (['CN', 'HK', 'TW', 'MO', 'SG'].indexOf(country) >= 0) geoLang = 'zh';
-      else if (country === 'JP') geoLang = 'ja';
-      else if (country) geoLang = 'en';
-      else if (acceptLang.indexOf('zh') === 0) geoLang = 'zh';
-      else if (acceptLang.indexOf('ja') === 0) geoLang = 'ja';
-      else geoLang = 'en';
+/* 静态文件真正出流：HTML 注入语言、资源 gzip/ETag、视频 Range。
+   与 serveStatic 拆开是为了让上层能用 try/catch 兜住同步错误。 */
+function sendFile(req, res, p, file, st) {
+  const ext = path.extname(file).toLowerCase();
+  const isAsset = p.startsWith('/assets/');
 
-      return fs.readFile(file, 'utf8', function (err, content) {
-        if (err) return send(res, 404, { error: 'not found' });
-        /* ETag 必须带上语言变体，否则不同国家的访客会互相命中对方的 304 缓存 */
-        const etagH = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + '"';
-        if (req.headers['if-none-match'] === etagH) {
-          return notModified(res, { ETag: etagH, 'Cache-Control': 'no-cache',
-            'Vary': 'CF-IPCountry, Accept-Language' });
-        }
-        const injected = content.replace(/<html([^>]*)>/i,
-          '<html$1 data-geo="' + geoLang + '">');
-        const buf = Buffer.from(injected, 'utf8');
-        const headers = Object.assign({
-          'Content-Type': 'text/html; charset=utf-8',
-          'Content-Length': Buffer.byteLength(injected),
-          ETag: etagH,
-          'Cache-Control': 'no-cache',
-          'Vary': 'CF-IPCountry, Accept-Language',
-        }, SECURITY_HEADERS);
-        if ((req.headers['accept-encoding'] || '').includes('gzip')) {
-          headers['Content-Encoding'] = 'gzip';
-          delete headers['Content-Length'];
-          res.writeHead(200, headers);
-          zlib.gzip(buf, function (e2, gz) { if (e2 || gz.length >= buf.length) return res.end(buf); res.end(gz); });
-        } else {
-          res.writeHead(200, headers);
-          res.end(buf);
-        }
-      });
-    }
+  /* HTML 页面：按访客来源注入语言提示（国内→中文，日本→日文，其余→英文）。 */
+  if (ext === '.html' || ext === '') {
+    const country = (req.headers['cf-ipcountry']
+      || req.headers['x-vercel-ip-country']
+      || req.headers['x-country-code'] || '').toUpperCase();
+    const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
+    let geoLang;
+    if (['CN', 'HK', 'TW', 'MO', 'SG'].indexOf(country) >= 0) geoLang = 'zh';
+    else if (country === 'JP') geoLang = 'ja';
+    else if (country) geoLang = 'en';
+    else if (acceptLang.indexOf('zh') === 0) geoLang = 'zh';
+    else if (acceptLang.indexOf('ja') === 0) geoLang = 'ja';
+    else geoLang = 'en';
 
-    /* HTML 引用带 ?v= 版本号，内容变更即换 URL —— 可以放心给超长 immutable 缓存，
-       这是 LCP/回访速度最直接的杠杆 */
-    const etag = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '"';
-    if (req.headers['if-none-match'] === etag) {
-      return notModified(res, { ETag: etag, 'Accept-Ranges': 'bytes',
-        'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache' });
-    }
-    const type = MIME[ext] || 'application/octet-stream';
-    const headers = Object.assign({
-      'Content-Type': type,
-      ETag: etag,
-      'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
-      'Accept-Ranges': 'bytes',
-    }, SECURITY_HEADERS);
+    return fs.readFile(file, 'utf8', function (err, content) {
+      if (err) return send(res, 404, { error: 'not found' });
+      /* ETag 必须带上语言变体，否则不同国家的访客会互相命中对方的 304 缓存 */
+      const etagH = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + '"';
+      const vary = 'CF-IPCountry, Accept-Language, Accept-Encoding';
+      if (req.headers['if-none-match'] === etagH) {
+        return notModified(res, { ETag: etagH, 'Cache-Control': 'no-cache', 'Vary': vary });
+      }
+      const injected = content.replace(/<html([^>]*)>/i, '<html$1 data-geo="' + geoLang + '">');
+      const buf = Buffer.from(injected, 'utf8');
+      const headers = Object.assign({
+        'Content-Type': 'text/html; charset=utf-8',
+        ETag: etagH,
+        'Cache-Control': 'no-cache',
+        'Vary': vary,
+      }, SECURITY_HEADERS);
 
-    /* Range/206：视频拖动进度条、移动端按需拉流。
-       只对非压缩资源生效（gzip 分支在后面），单次默认最多 1MB，防止一次拖动拉全片。 */
-    const range = req.headers.range;
-    if (range && /^bytes=\d*-\d*$/.test(range)) {
-      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-      let start = 0, end = st.size - 1;
-      if (m[1] !== '') start = parseInt(m[1], 10);
-      if (m[2] !== '') end = Math.min(parseInt(m[2], 10), st.size - 1);
-      else if (m[1] !== '') end = Math.min(start + 1024 * 1024 - 1, st.size - 1);
-      if (isNaN(start) || start > end || start >= st.size) {
-        res.writeHead(416, { 'Content-Range': 'bytes */' + st.size });
+      if (req.method === 'HEAD') {
+        headers['Content-Length'] = String(buf.length);
+        res.writeHead(200, headers);
         return res.end();
       }
-      res.writeHead(206, Object.assign({}, headers, {
-        'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size,
-        'Content-Length': end - start + 1,
-      }));
-      return fs.createReadStream(file, { start: start, end: end }).pipe(res);
-    }
 
-    if (GZIP_TYPES.test(type) && (req.headers['accept-encoding'] || '').includes('gzip') && st.size > 1024) {
-      headers['Content-Encoding'] = 'gzip';
-      headers['Vary'] = 'Accept-Encoding';
-      delete headers['Content-Length'];
-      res.writeHead(200, headers);
-      fs.createReadStream(file).pipe(zlib.createGzip({ level: 6 })).pipe(res);
-    } else {
-      headers['Content-Length'] = st.size;
-      res.writeHead(200, headers);
-      fs.createReadStream(file).pipe(res);
+      if (!(req.headers['accept-encoding'] || '').includes('gzip')) {
+        headers['Content-Length'] = String(buf.length);
+        res.writeHead(200, headers);
+        return res.end(buf);
+      }
+
+      /* 先压缩、拿到结果再写头。原实现是先把 Content-Encoding: gzip 写进响应头，
+         压缩失败或压完反而更大时再 res.end(buf) 发原文 —— 浏览器拿到"声称是 gzip
+         的明文"，页面直接白屏。 */
+      zlib.gzip(buf, function (err2, gz) {
+        if (err2 || gz.length >= buf.length) {
+          headers['Content-Length'] = String(buf.length);
+          res.writeHead(200, headers);
+          return res.end(buf);
+        }
+        headers['Content-Encoding'] = 'gzip';
+        headers['Content-Length'] = String(gz.length);
+        res.writeHead(200, headers);
+        res.end(gz);
+      });
+    });
+  }
+
+  /* HTML 引用带 ?v= 版本号，内容变更即换 URL —— 可以放心给超长 immutable 缓存 */
+  const etag = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '"';
+  const cacheControl = isAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
+  if (req.headers['if-none-match'] === etag) {
+    return notModified(res, { ETag: etag, 'Accept-Ranges': 'bytes', 'Cache-Control': cacheControl });
+  }
+  const type = MIME[ext] || 'application/octet-stream';
+  const headers = Object.assign({
+    'Content-Type': type,
+    ETag: etag,
+    'Cache-Control': cacheControl,
+    'Accept-Ranges': 'bytes',
+  }, SECURITY_HEADERS);
+
+  /* Range/206：视频拖动进度条、移动端按需拉流。
+     只对非压缩资源生效（gzip 分支在后面），单次默认最多 1MB。 */
+  const range = req.headers.range;
+  if (range && /^bytes=\d*-\d*$/.test(range)) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+    let start = 0, end = st.size - 1;
+    if (m[1] !== '') start = parseInt(m[1], 10);
+    if (m[2] !== '') end = Math.min(parseInt(m[2], 10), st.size - 1);
+    else if (m[1] !== '') end = Math.min(start + 1024 * 1024 - 1, st.size - 1);
+    if (isNaN(start) || isNaN(end) || start > end || start >= st.size) {
+      res.writeHead(416, Object.assign({ 'Content-Range': 'bytes */' + st.size }, SECURITY_HEADERS));
+      return res.end();
     }
+    res.writeHead(206, Object.assign({}, headers, {
+      'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size,
+      'Content-Length': String(end - start + 1),
+    }));
+    return streamOut(fs.createReadStream(file, { start: start, end: end }), res);
+  }
+
+  if (req.method === 'HEAD') {
+    headers['Content-Length'] = String(st.size);
+    res.writeHead(200, headers);
+    return res.end();
+  }
+
+  if (GZIP_TYPES.test(type) && (req.headers['accept-encoding'] || '').includes('gzip') && st.size > 1024) {
+    headers['Content-Encoding'] = 'gzip';
+    headers['Vary'] = 'Accept-Encoding';
+    res.writeHead(200, headers);
+    return pipeline(fs.createReadStream(file), zlib.createGzip({ level: 6 }), res, function (e) {
+      if (e) { console.error('[static]', p, e.code || e.message); res.destroy(); }
+    });
+  }
+
+  headers['Content-Length'] = String(st.size);
+  res.writeHead(200, headers);
+  streamOut(fs.createReadStream(file), res);
+}
+
+/* 流式输出 + 错误兜底：读盘失败（文件在 stat 之后被删/被锁）时，
+   createReadStream 会 emit 'error'；没人监听就是未捕获异常 → 进程退出。 */
+function streamOut(stream, res) {
+  stream.on('error', function (e) {
+    console.error('[static] stream', e.code || e.message);
+    res.destroy();
   });
+  res.on('close', function () { stream.destroy(); });
+  stream.pipe(res);
 }
 
 /* HTML 404 兜底页 */
@@ -261,8 +320,22 @@ const HTML_404 = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">
   + '</style></head><body><div class="c"><h1>404</h1><p>页面不存在或已移动</p>'
   + '<a href="/">返回首页</a></div></body></html>';
 
-/* ── 路由 ── */
+/* ── 路由 ──
+   整个请求处理包在 try/catch 里：handler 里任何同步抛错（第三方库、边角输入）
+   都只影响这一个请求，返回 500，绝不升级成进程退出。 */
 const server = http.createServer(function (req, res) {
+  try {
+    route(req, res);
+  } catch (e) {
+    console.error('[fatal-request]', req.method, req.url, e);
+    try {
+      if (!res.headersSent) send(res, 500, { error: 'internal error' });
+      else res.destroy();
+    } catch (e2) { /* 连接已断 */ }
+  }
+});
+
+function route(req, res) {
   let pathname;
   try { pathname = new URL(req.url, 'http://x').pathname; }
   catch (e) { return send(res, 400, { error: 'bad url' }); }
@@ -302,7 +375,12 @@ const server = http.createServer(function (req, res) {
   if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin/login'
       || pathname.startsWith('/api/admin/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
-    return handleAdmin(req, res, pathname);
+    /* handleAdmin 是 async：不做 catch 的话内部异常会变成 unhandledRejection */
+    return handleAdmin(req, res, pathname).catch(function (e) {
+      console.error('[admin]', e);
+      if (!res.headersSent) send(res, 500, { error: 'internal error' });
+      else res.destroy();
+    });
   }
 
   /* 公开 API 允许跨域：file:// 本地打开的官网也能把线索提交到本服务
@@ -339,10 +417,10 @@ const server = http.createServer(function (req, res) {
       .then(function (body) {
         const msgs = Array.isArray(body.msgs) ? body.msgs.slice(0, 10) : [];
         if (msgs.length) {
-          const dir = path.join(store.DATA_DIR);
+          const dir = store.DATA_DIR;
           fs.mkdirSync(dir, { recursive: true });
           msgs.forEach(function (m) {
-            store.appendFileCapped(require('path').join(dir, 'errors.jsonl'), JSON.stringify({
+            store.appendFileCapped(path.join(dir, 'errors.jsonl'), JSON.stringify({
               at: new Date().toISOString(),
               msg: String(m.msg || '').slice(0, 300),
               src: String(m.src || '').slice(0, 200),
@@ -379,7 +457,7 @@ const server = http.createServer(function (req, res) {
   /* 路径版语言页：无斜杠形式 301 到带斜杠（统一相对资源基准）。
      /en/ /ja/ 本身由 serveStatic 命中 en/index.html、ja/index.html。 */
   if (pathname === '/en' || pathname === '/ja') {
-    res.writeHead(301, { Location: pathname + '/' });
+    res.writeHead(301, Object.assign({ Location: pathname + '/' }, SECURITY_HEADERS));
     return res.end();
   }
 
@@ -388,24 +466,45 @@ const server = http.createServer(function (req, res) {
     return send(res, 405, { error: 'method not allowed' });
   }
   serveStatic(req, res, pathname);
-});
+}
 
 /* B5: 数据备份 —— 启动时 + 每 24h，把 leads.jsonl 复制为带日期快照 */
 const storeMod = require('./store');
 function backupLeads() {
   try {
-    const src = require('path').join(storeMod.DATA_DIR, 'leads.jsonl');
+    const src = path.join(storeMod.DATA_DIR, 'leads.jsonl');
     if (fs.existsSync(src)) {
-      const dir = require('path').join(storeMod.DATA_DIR, 'backup');
+      const dir = path.join(storeMod.DATA_DIR, 'backup');
       fs.mkdirSync(dir, { recursive: true });
-      const dst = require('path').join(dir, 'leads-' + new Date().toISOString().slice(0, 10) + '.jsonl');
+      const dst = path.join(dir, 'leads-' + new Date().toISOString().slice(0, 10) + '.jsonl');
       if (!fs.existsSync(dst)) fs.copyFileSync(src, dst);
       storeMod.pruneBackups(dir, 30);   // T3: 只保留最近 30 份
     }
   } catch (e) { console.error('[backup]', e.message); }
 }
 backupLeads();
-setInterval(backupLeads, 24 * 3600 * 1000);
+setInterval(backupLeads, 24 * 3600 * 1000).unref();
+
+/* ── 最后一道防线 ──
+   这是个无状态静态服务：单个请求的异常没有任何理由拖死整站。
+   所有已知抛错点（fs 同步抛、畸形 Cookie、第三方解析）都已各自兜住，这里只兜漏网的。
+   注意：不调用 process.exit，让已在处理的请求自然收尾。 */
+process.on('uncaughtException', function (e) {
+  console.error('[uncaught]', e && e.stack ? e.stack : e);
+});
+process.on('unhandledRejection', function (e) {
+  console.error('[unhandledRejection]', e && e.stack ? e.stack : e);
+});
+
+server.on('error', function (e) {
+  if (e.code === 'EADDRINUSE') {
+    console.error('端口 ' + PORT + ' 已被占用：可能已经有一个实例在跑。');
+    console.error('先访问 http://localhost:' + PORT + '/ 确认，或换端口：PORT=8789 node server/index.js');
+  } else {
+    console.error('[server]', e);
+  }
+  process.exit(1);
+});
 
 server.listen(PORT, function () {
   console.log('SUMMON MECHA server → http://localhost:' + PORT);

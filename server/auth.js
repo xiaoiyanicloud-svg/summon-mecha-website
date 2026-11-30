@@ -84,7 +84,14 @@ function parseCookies(req) {
   if (!raw) return out;
   raw.split(';').forEach(function (pair) {
     const i = pair.indexOf('=');
-    if (i > 0) out[pair.slice(0, i).trim()] = decodeURIComponent(pair.slice(i + 1).trim());
+    if (i <= 0) return;
+    const key = pair.slice(0, i).trim();
+    const val = pair.slice(i + 1).trim();
+    /* decodeURIComponent 遇到 "%"、"%zz" 这种畸形转义会抛 URIError。
+       这里在请求主链路上，一抛就是整进程退出 —— 随便发个坏 Cookie 就能打挂站点。
+       解不开就原样保留，交给后面的令牌校验去拒绝。 */
+    try { out[key] = decodeURIComponent(val); }
+    catch (e) { out[key] = val; }
   });
   return out;
 }

@@ -555,6 +555,31 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 检查内容：文本文件严格 UTF-8、内链与静态资源是否存在、head 必备项（charset / viewport / title / lang / DOCTYPE）、
 `<img>` 的 alt、重复 id、同页资源版本号一致、三语首页结构指纹、非标准 CSS 属性（如 `html{zoom}`）。
 
+### 10.2 服务端加固回归（改 server/ 必跑）
+
+```bash
+node _tools/hardening.mjs        # 自己拉起独立实例（随机端口 + 临时数据目录），25 项断言
+node _tools/smoke.mjs [baseUrl]  # 对着已起的服务跑 18 项业务冒烟
+```
+
+`hardening.mjs` 专门守**"一个请求打崩整站"**这类事故，覆盖的是真实踩过的坑：
+
+| 输入 | 曾经的后果 | 现在 |
+|------|-----------|------|
+| `GET /%00` | `fs.stat` 同步抛 TypeError，进程直接退出 | 400，进程存活 |
+| `Cookie: sm_admin=%` | `decodeURIComponent` 抛 URIError，进程退出 | 302 到登录页 |
+| 不存在的 HTML 页面 | 404 页被 `default-src 'none'` 拦掉样式，变成裸文本 | 正常带样式的 404 |
+| 压缩失败 | 带着 `Content-Encoding: gzip` 头发明文，浏览器白屏 | 退回明文且不带头 |
+| 文件在 stat 后被删 | 读流 `error` 无人监听，进程退出 | `res.destroy()`，只断这一个连接 |
+
+**服务端约定**
+
+- 任何进入 `fs.*` 的字符串，先挡 `\0`；`fs.stat` 这类会**同步抛**的 API 一律包 try/catch。
+- 请求主链路上的 `decodeURIComponent` / `JSON.parse` 一律包 try/catch，不允许裸调。
+- 响应头先算好再 `writeHead`：一旦写了头就不能再改主体策略（gzip 就是栽在这）。
+- 新增 async 路由处理函数必须 `.catch()`，否则异常会变成 unhandledRejection。
+- 直接暴露公网时不要设 `TRUST_PROXY`；在 Vercel / Cloudflare / Nginx 后面才设 `TRUST_PROXY=1`，否则限频用的 IP 可被伪造。
+
 **约定（新增代码请遵守）**
 
 - 只写标准属性。需要兼容旧内核时用「标准属性在前、前缀属性在后」的写法，不要只写 `-webkit-`。
