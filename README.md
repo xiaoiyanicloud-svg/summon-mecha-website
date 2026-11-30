@@ -655,11 +655,11 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → i18n-lock.mjs --check → hardening.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → i18n-lock.mjs --check → i18n-text.mjs --check → hardening.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 四件套串行
+npm test          # 五件套串行
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。
@@ -684,6 +684,52 @@ node _tools/i18n-lock.mjs --update   # 人工确认后把当前状态接受为�
 它同时审计**运行时状态类**（`is-active` / `is-open` / `is-on` / `is-auto` / `is-current` …）。
 这些是 JS 算出来的，烤进静态 HTML 会出现"首屏状态错"甚至"卡片点不动"。白名单只有三处：
 当前语言按钮的 `is-active`、首条 FAQ 的 `is-open`、首屏 hero 场景层的 `is-on`。
+
+### 10.6.2 文案单一真相
+
+**这是本项目最容易误解的一点：静态 HTML 里的文案不一定会显示在屏幕上。**
+`assets/js/i18n.js` 在 `DOMContentLoaded` 时用 `textContent` 覆写所有 `[data-i18n]` 元素，
+值来自词典 `t(key)`；`t()` 的顺序是 **本语言 → zh → key 本身**。于是：
+
+- 页面上真正显示的是**词典里的值**，HTML 里的那串字只是"没有 JS 时的兜底"；
+- 只改 HTML 不改词典 = **改了但没有生效**（而且没有任何报错）；
+- 某个 key 在词典里缺失时不会报错，会静默回退到中文，英文页突然冒出中文。
+
+历史包袱就在这里：`en/` `ja/` 的静态文案是某次运行后的 DOM 快照，中文页又有一版比词典更新的合规文案，
+两边都不是"真相"，三份文件 + 一份词典共四个来源互相打架。
+
+`_tools/i18n-text.mjs` 把词典当唯一真相来对账：
+
+```bash
+node _tools/i18n-text.mjs              # 报告：词典层 + 逐页比对 + 死键
+node _tools/i18n-text.mjs --check      # CI：不一致就 exit 1
+node _tools/i18n-text.mjs --fix        # 把静态页的文本与属性回写成词典值（线上零视觉变化）
+node _tools/i18n-text.mjs --proposal <path>  # 页面比词典新时，导出提案而不是直接覆盖
+```
+
+它检查四件事：词典三语是否齐整（条数、空值、**重复 key**）、每页 `[data-i18n]` 文本是否等于词典值、
+`data-i18n-placeholder` / `data-i18n-aria` 的属性值是否等于词典值、以及**死键**（定义了但全站没人引用）。
+
+几条被它抓出来、且靠肉眼几乎不可能发现的真问题：
+
+1. 中文词典里 `privacy.s2.p2` **定义了两次**，第二次是英文句子，对象字面量后者胜出 ——
+   中文隐私政策里会蹦出一句英文；而 `en` 词典根本没有这个 key，英文页因为回退到 zh 的英文值才"看起来正常"。
+2. 首页表单的 `data-i18n-placeholder` 写的是**文案本身**（`你的姓名`），不是 key。
+   `t('你的姓名')` 原样返回，于是**切换语言时表单占位符永远不翻译**。
+   已改为 `modal.namePh` / `modal.companyPh` / `modal.emailPh` / `modal.msgPh`，并用无头浏览器实测三语验证。
+3. 属性比对曾误用 `norm(tag)`（会剥掉整个标签）与 `\bplaceholder=`（在 `data-i18n-placeholder` 里也成立），
+   导致"永远判不一致"和"把 key 写成文案"。两处都是工具自身的 bug，不是页面的 bug —— 写检查器时最先要验的是检查器。
+
+**新增/修改文案的正确姿势**：先改 `i18n.js` 三个语言块（同一 key 三语齐全）→ `node _tools/i18n-text.mjs --fix`
+把静态页同步成词典值 → `--check` 必须绿。**不要**只改 HTML。
+
+`_tools/pending-copy.zh.json` 是**冻结快照**：它保存的是 `--fix` 覆盖之前、页面上那版较新的合规文案
+（"把能被核验的部分，先摆出来"、"IP 仅以加盐哈希形式留存"、"部署方配置了 Webhook/LLM" 等 24 条）。
+`--fix` 之后页面已回写为词典值，这批文字**无法再由工具生成**。要上线它属于内容/法务决策：
+从该文件取原文 → 翻译三语 → 同时改词典与静态页。不做决定就保持现状，线上视觉零变化。
+
+死键（当前 29 条，如 `hero.scenes`、`scene.*`、`eco.*.en`）是历史遗留，报告里列出但不阻断 CI。
+
 
 ### 10.7 口令存储
 

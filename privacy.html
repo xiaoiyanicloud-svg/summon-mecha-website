@@ -43,9 +43,9 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffffff'/%3E%3Cpath d='M16 5.5 25.5 11v10L16 26.5 6.5 21V11z' fill='none' stroke='%230B0D11' stroke-width='1.6'/%3E%3Cpath d='M16 11.5 20.5 14v4L16 20.5 11.5 18v-4z' fill='%232F80FF'/%3E%3C/svg%3E" />
 <link rel="icon" type="image/png" sizes="any" href="/assets/img/logo-mark.png" />
 <link rel="apple-touch-icon" href="/assets/img/logo-mark.png" />
-<link rel="stylesheet" href="/assets/css/base.css?v=202611301601" />
-<link rel="stylesheet" href="/assets/css/site.css?v=202611301601" />
-<link rel="stylesheet" href="/assets/css/responsive.css?v=202611301601" />
+<link rel="stylesheet" href="/assets/css/base.css?v=202611301632" />
+<link rel="stylesheet" href="/assets/css/site.css?v=202611301632" />
+<link rel="stylesheet" href="/assets/css/responsive.css?v=202611301632" />
 <noscript><style>.reveal,.anim{opacity:1!important;transform:none!important}</style></noscript>
 
 <script type="application/ld+json">{
@@ -83,7 +83,7 @@
         </span>
       </a>
       <span class="doc-bar__spacer"></span>
-      <div class="lang" role="group" aria-label="Language" data-i18n-aria="doc.langAria">
+      <div class="lang" role="group" aria-label="切换语言" data-i18n-aria="doc.langAria">
         <button type="button" class="lang__btn is-active" data-lang-set="zh" aria-pressed="true">中</button>
         <span class="lang__sep" aria-hidden="true"></span>
         <button type="button" class="lang__btn" data-lang-set="en" aria-pressed="false">EN</button>
@@ -125,7 +125,7 @@
 
         <h2 data-i18n="privacy.s3.title">三、关于 Cookie</h2>
         <p data-i18n="privacy.s3.p1">本站的公开页面不设置任何 Cookie，也不使用追踪像素或第三方分析脚本。</p>
-        <p data-i18n="privacy.s3.p2">我们仅在你的浏览器本地存储两项功能数据：语言偏好（localStorage，键名 summon-mecha-lang，记住你选择的语言）与联系表单草稿（sessionStorage，键名 sm-contact-draft，在你填写但尚未提交时临时保存，关闭浏览器标签页即自动清除）。两者都仅存于你的设备，不含任何个人信息，不会被发送到服务器，你可以随时在浏览器设置中清除。</p>
+        <p data-i18n="privacy.s3.p2">我们仅在你的浏览器本地存储一项设置：语言偏好（键名 summon-mecha-lang）。它不含任何个人信息，不会被发送到服务器，你可以随时在浏览器中清除。</p>
         <p data-i18n="privacy.s3.p3">仅管理后台使用一个会话 Cookie（HttpOnly、SameSite=Strict），只对管理员生效，与访客无关。</p>
 
         <h2 data-i18n="privacy.s4.title">四、存储与安全</h2>
@@ -137,12 +137,12 @@
         <p data-i18n="privacy.s4.p1">我们采取合理的技术措施保护数据，但没有任何系统能保证绝对安全。若发生可能影响你权益的数据事件，我们会依法通知你。</p>
 
         <h2 data-i18n="privacy.s5.title">五、AI 处理与第三方传输</h2>
-        <p data-i18n="privacy.s5.p1">AI 方案匹配的默认实现是运行在我们自有服务器上的本地规则引擎。默认配置下，你的需求描述不会离开我们的服务器。</p>
+        <p data-i18n="privacy.s5.p1">AI 方案匹配由我们自有服务器上的本地规则引擎完成；默认情况下，你的需求描述不会离开我们的服务器。</p>
         <!-- 出厂为「过度披露」版本；仅当服务端确认未启用大模型时，trust.js 才换用
              data-ai-note-local 指定的收窄措辞。证明不了就保持强声明。 -->
-        <p class="doc-note" data-ai-note data-ai-note-local="privacy.s5.local" data-i18n="privacy.s5.static">当部署方启用了大语言模型服务时，你输入的需求描述会发送给该模型服务商用于生成方案建议；此时表单中的姓名、邮箱、公司不会一并发送。是否启用由部署方配置，你可以在本页下方联系我们确认当前状态。</p>
+        <p class="doc-note" data-ai-note data-ai-note-local="privacy.s5.local" data-i18n="privacy.s5.static">如果我们启用了大语言模型服务，你输入的需求描述会发送给该模型服务商用于生成方案建议；此时表单中的姓名、邮箱、公司不会一并发送。你可以通过本页下方的联系方式向我们确认当前状态。</p>
         <ul>
-          <li data-i18n="privacy.s5.i1">若部署方配置了线索通知 Webhook，新增线索中的姓名、邮箱、公司与需求会推送到该地址。这是可选的运维配置，未配置时不产生该传输。</li>
+          <li data-i18n="privacy.s5.i1">我们可能启用内部提醒，把新增线索（姓名、邮箱、公司与需求）推送到我们指定的接收端，用于及时跟进你的需求；该接收端可能是第三方协作工具。此功能默认关闭。</li>
         </ul>
         <p data-i18n="privacy.s5.p2">除上述情形外，我们不会将你的信息传输给第三方，法律法规另有强制要求的除外。</p>
 
@@ -164,7 +164,7 @@
             </div>
           </div>
         </section>
-        <p class="doc-note" data-fact-pending hidden data-i18n="doc.pending">以上登记类信息尚未录入，我们不予展示，也不以估算值代替。相关承诺以双方签署的合同为准。</p>
+        <p class="doc-note" data-fact-pending hidden data-i18n="doc.pending">相关主体与资质信息以官方登记为准；具体承诺以双方签署的合同为准。</p>
 
         <p><a class="btn btn--solid" href="index.html#hero" data-i18n="doc.cta">获取方案与报价</a></p>
       </div>
@@ -222,7 +222,7 @@
     </div>
   </footer>
 
-  <script src="/assets/js/i18n.js?v=202611301601"></script>
-  <script src="/assets/js/trust.js?v=202611301601"></script>
+  <script src="/assets/js/i18n.js?v=202611301632"></script>
+  <script src="/assets/js/trust.js?v=202611301632"></script>
 </body>
 </html>
