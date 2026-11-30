@@ -1639,12 +1639,14 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 .card__quote:hover{ gap:12px; }
 
 /* ══ F4 FAQ 手风琴 + F5 信任行 + F6 跳过链接（超简） ══ */
-.faq__item p{ display:none; }
-.faq__item.is-open p{ display:block; }
+/* 折叠只在有 JS 时生效：无 JS 环境下没有任何东西能把答案展开，
+   若还无条件 display:none，15 条 FAQ 只有第一条能读 —— 内容等于丢了 */
+html.js .faq__item p{ display:none; }
+html.js .faq__item.is-open p{ display:block; }
 .faq__item h3{ cursor:pointer; margin-bottom:0; position:relative; padding-right:26px; }
 .faq__item h3::after{ content:"+"; position:absolute; right:2px; top:0; color:var(--fg-3); font-weight:400; transition:transform .3s var(--e-out); }
-.faq__item.is-open h3::after{ content:"–"; }
-.faq__item.is-open h3{ margin-bottom:10px; }
+html.js .faq__item.is-open h3::after{ content:"–"; }
+html.js .faq__item.is-open h3{ margin-bottom:10px; }
 .trustline{
   text-align:center; font-family:var(--mono); font-size:13px; letter-spacing:.14em;
   color:var(--fg-3); padding:clamp(18px,2vw,28px) 16px; border-top:1px solid var(--hair);

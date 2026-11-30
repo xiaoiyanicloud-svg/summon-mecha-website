@@ -75,11 +75,12 @@ for (const f of htmls) {
     if (!exists) fail(`${name} 引用了不存在的路径 → ${u}`);
   }
 
-  /* img alt / 尺寸提示 */
+  /* img alt / 尺寸提示。
+     注意：首页的 <img> 全部位于 .media__photo（position:absolute; inset:0）里，
+     外层 .ind__media 已有 aspect-ratio，容器本身已占位，不会产生 CLS；
+     给这些图补 width/height 反而会与 object-fit 打架。所以这里不做告警。 */
   const imgs = [...s.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
   imgs.forEach((t) => { if (!/\balt=/.test(t)) fail(`${name} 有 <img> 缺 alt：${t.slice(0, 70)}…`); });
-  const noDim = imgs.filter((t) => !/\bwidth=/.test(t) || !/\bheight=/.test(t)).length;
-  if (noDim) warn(`${name} ${noDim}/${imgs.length} 张图未写 width/height（可能引起 CLS）`);
 
   /* 重复 id */
   const ids = [...s.matchAll(/\sid=["']([^"']+)["']/g)].map((m) => m[1]);
@@ -91,7 +92,8 @@ for (const f of htmls) {
   const vers = [...s.matchAll(/\?v=(\d+)/g)].map((m) => m[1]);
   if (new Set(vers).size > 1) fail(`${name} 资源版本号不统一：${[...new Set(vers)].join(' / ')}`);
 
-  /* 结构指纹（只取标签+class 骨架） */
+  /* 结构指纹（只取标签+class 骨架）—— 仅保留给下面的"是否一致"粗判，
+     精细比对（含状态类审计）交给 _tools/i18n-lock.mjs，避免两套口径打架 */
   structure[name] = s
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/>\s+</g, '><')
@@ -100,20 +102,18 @@ for (const f of htmls) {
 }
 pass(`页面检查：${htmls.length} 个 HTML`);
 
-/* ── 6. 三语首页结构一致（默认警告；--strict 视为错误） ── */
-const STRICT = process.argv.includes('--strict');
-const drift = STRICT ? fail : warn;
-const base = structure['index.html'];
-if (base) {
-  for (const other of ['en/index.html', 'ja/index.html']) {
-    const cmp = structure[other];
-    if (!cmp) continue;
-    if (cmp.length !== base.length) {
-      drift(`${other} 结构节点 ${cmp.length} 个 ≠ index.html ${base.length} 个（三语页面已跑偏，需同步）`);
-    } else {
-      const i = base.findIndex((t, k) => t !== cmp[k]);
-      if (i >= 0) drift(`${other} 第 ${i + 1} 个结构节点与 index.html 不一致：${base[i].slice(0, 60)}`);
-      else pass(`${other} 结构指纹与 index.html 一致`);
+/* ── 6. 三语结构 ──
+   这里只做"节点数"的量级对照（快、够用）；真正的逐节点对齐由 i18n-lock.mjs 负责。
+   早期版本按索引逐条比 class 字符串，结果"当前语言按钮的 is-active 在第 16 位"这类
+   运行期状态就被判成结构不一致 —— 那套逻辑已删除，口径统一到 i18n-lock。 */
+{
+  const baseN = structure['index.html'] ? structure['index.html'].length : 0;
+  if (baseN) {
+    for (const other of ['en/index.html', 'ja/index.html']) {
+      const n = structure[other] ? structure[other].length : 0;
+      if (!n) continue;
+      if (n === baseN) pass(`${other} 节点数与 index.html 一致（${n}），逐节点比对见 i18n-lock`);
+      else warn(`${other} 结构节点 ${n} 个 ≠ index.html ${baseN} 个（跑 node _tools/i18n-lock.mjs 看差异）`);
     }
   }
 }

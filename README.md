@@ -672,12 +672,18 @@ npm test          # 四件套串行
 
 ```bash
 node _tools/i18n-lock.mjs            # 人看的报告：缺了什么、多出什么
+node _tools/i18n-lock.mjs --all      # 不截断
 node _tools/i18n-lock.mjs --check    # CI：漂移比基线大就 exit 1
 node _tools/i18n-lock.mjs --update   # 人工确认后把当前状态接受为新基线
 ```
 
 存量漂移不可能一天清完，所以基线（`_tools/i18n-baseline.json`）的作用是**只增不减**：
-不会再让漂移变大，缩小时提示你收紧基线。
+不会再让漂移变大，缩小时提示你收紧基线。**当前基线为 0** —— 三份 HTML 元素数 530/530/530，
+逐节点序列完全一致，此后任何单边改动都会直接红。
+
+它同时审计**运行时状态类**（`is-active` / `is-open` / `is-on` / `is-auto` / `is-current` …）。
+这些是 JS 算出来的，烤进静态 HTML 会出现"首屏状态错"甚至"卡片点不动"。白名单只有三处：
+当前语言按钮的 `is-active`、首条 FAQ 的 `is-open`、首屏 hero 场景层的 `is-on`。
 
 ### 10.7 口令存储
 
