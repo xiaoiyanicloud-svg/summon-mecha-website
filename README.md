@@ -789,21 +789,26 @@ node _tools/i18n-meta.mjs --check   # CI
 把"英文版隐私政策"发给客户，LinkedIn 上抓到的仍是一张中文卡片。
 
 `server/dochead.js` 在出流前按语言改写头部：`<title>`、`meta description`、`og:title/description/image:alt`、
-`twitter:title/description/image:alt`、`og:locale`、`og:url`（补 `?lang=xx`）、`<html lang>`。
+`twitter:title/description/image:alt`、`og:locale`、`canonical` 与 `og:url`（都指向静态语言页）、`<html lang>`。
 
-设计上有三个刻意的取舍：
+设计上有四个刻意的取舍：
 
-1. **只在显式 `?lang=` 时改写**，默认 URL 一个字节都不动。默认地址是 canonical 的中文页，
-   hreflang 已把 `?lang=en/ja` 声明成独立变体；若按地域自动改写，不带 `Accept-Language` 的爬虫
-   会看到"中文页 + 英文标题"。
-2. **文案不新造第三份**：直接从 `assets/js/i18n.js` 的 DICT 取 `page.<name>.title/.desc`，
+1. **只在显式 `?lang=` 时改写**，默认 URL 一个字节都不动。默认地址是 canonical 的中文页；
+   若按地域自动改写，不带 `Accept-Language` 的爬虫会看到"中文页 + 英文标题"。
+2. **`?lang=` 不再自称 canonical**。以前这里把 `og:url` 写成 `…?lang=en`，而静态 `/en/trust.html`
+   说自己是正本——同一份英文内容两个 canonical，sitemap 与 hreflang 又都只认静态地址。
+   现在 `?lang=` 变体的 `canonical` 与 `og:url` 一律指向 `/en|ja/<page>.html`：
+   参数地址可以继续 200、可以分享，但**声明谁是被索引的正本**只有一处。
+3. **文案不新造第三份**：直接从 `assets/js/i18n.js` 的 DICT 取 `page.<name>.title/.desc`，
    与浏览器端 `apply()` 用同一批 key，改一处两边同时生效。解析失败（语法错误、文件缺失）就原样输出，
    绝不把页面变成 500，日志 60 秒最多一行，避免刷爆磁盘。
-3. **缓存键含语言**：`htmlCache` 的变体键从 `geoLang` 变为 `geoLang + docLang`，ETag 同步，
+4. **缓存键含语言**：`htmlCache` 的变体键从 `geoLang` 变为 `geoLang + docLang`，ETag 同步，
    不会出现"英文请求拿到中文缓存"。
 
-实测（`smoke.mjs` 5 条新用例）：`/privacy.html` 仍是中文；`?lang=en` 返回英文标题 + `og:locale=en_US` +
-`og:url=…?lang=en`；`?lang=ja` 返回日文。头部换了，正文 HTML 还是同一份（长度 > 5000，只换 head）。
+实测（`smoke.mjs` 6 条用例）：`/privacy.html` 仍是中文；`?lang=en` 返回英文标题 + `og:locale=en_US` +
+`canonical/og:url=…/en/privacy.html`；`?lang=ja` 同理指向 `/ja/`。头部换了，正文 HTML 还是同一份
+（长度 > 5000，只换 head）。`url-gate.mjs` 进一步逐字段比对 `?lang=xx` 变体与静态语言页的
+title/description/og/twitter/canonical，任何一项不一致都会红。
 
 `hardening.mjs` 另外守住缓存层：同一 `Accept-Language` 下，中文与 `?lang=en` 的 **ETag 必须不同**；
 拿中文 ETag 去请求英文变体**不得命中 304**（否则浏览器会继续显示中文标题），同语言 ETag 才正常 304。
@@ -829,10 +834,42 @@ node _tools/i18n-meta.mjs --check   # CI
 CI 与 `npm test` 都包含这一步，**改词典 → 重新 bump → 重新生成**是固定顺序（生成页里也有 `?v=` 引用）。
 
 `sitemap.xml` 已把旧的 `?lang=en/ja` 地址换成静态地址，并补上 8 条独立 URL（各带完整 alternate 组）。
-`?lang=` 的服务端头部本地化（10.6.4）保留为兜底：老链接、外链、历史邮件里的参数地址仍然能拿到正确标题。
+`?lang=` 的服务端头部本地化（10.6.4）保留：老链接、外链、历史邮件里的参数地址仍然能拿到正确标题，
+但它的 canonical 指向静态页，不再与 sitemap 争夺正本。
 
 `i18n-text` 与 `i18n-meta` 的页面清单已加入这 8 个生成页：前者验证生成页的静态文本与对应语言词典逐字一致，
 后者验证 head 是目标语言、`og:url==canonical`、`og:locale` 与语言匹配、CJK 泄漏检查等 10 条规则。
+
+### 10.6.6 URL 闭环门禁（`_tools/url-gate.mjs`）
+
+前面几把锁各自只看一个载体：`i18n-meta` 看页面 head 自洽，`gen-doc-lang --check` 看生成页没被手改，
+`check.mjs` 看内链不等于 404。**没有一把锁把 sitemap、磁盘页面、canonical/hreflang 声明、
+服务端真实响应这四份"同一事实"对起来**——所以历史上 sitemap 里放一条不存在的地址，全站测试仍全绿。
+
+`url-gate.mjs` 补的就是这一环，379 项断言，分六组：
+
+| 组 | 断言 |
+|---|---|
+| A | sitemap 可解析、loc 无重复、必须是 `https://www.summonmecha.com`、无查询串/锚点、lastmod 合法且不晚于明天 |
+| B | **双向集合相等**：每条 loc 有对应文件；每个公开 HTML 都有 loc；`index/trust/sla/privacy/terms` × `zh/en/ja` 语言族必须齐全 |
+| C | 每个静态页 `canonical==自身 URL`、`og:url==canonical`、`<html lang>` 与语言一致、`og:locale` 一致、hreflang 组恰为 zh-CN/en/ja/x-default 且互指、每个 hreflang 目标都进 sitemap |
+| D | sitemap 内每条 URL 的 hreflang 组与页面一致；robots.txt 的 `Sitemap:` 指向同一份 |
+| E | 临时起服务：每个 sitemap URL 返回 200、运行时 canonical 自指、**响应正文与磁盘逐字节一致（仅允许注入 `data-geo`）** |
+| F | `?lang=en/ja` 变体的 title/description/og/twitter/canonical 与静态语言页**逐字段相等**，canonical 指向静态页；`/en/x.html?lang=ja` 必须被忽略；`/?lang=en`、`?lang=xx` 不得改动头部 |
+
+变异测试（6 组，全部按预期变红）：
+
+| 变异 | 结果 |
+|---|---|
+| sitemap 删掉一条 `/ja/sla.html` | ✓ 红（公开页缺 loc） |
+| sitemap 加一条不存在的 `/pricing.html` | ✓ 红（loc 无文件） |
+| `en/trust.html` 的 canonical 指回中文页 | ✓ 红（canonical ≠ 自身） |
+| `trust.html` 删掉一条 ja hreflang | ✓ 红（组不完整） |
+| `dochead` 回退成 `?lang=` 自称 canonical | ✓ 红（canonical 未指向静态页） |
+| 删掉 `ja/sla.html` | ✓ 红（语言族缺页） |
+
+用法：`npm run url:gate`（含临时服务）或 `npm run url:gate:static`（只跑 A~D，不需要端口）。
+实测耗时 1.4 秒（静态） / 2.6 秒（含服务），已接入 `npm test` 与 CI。
 
 
 

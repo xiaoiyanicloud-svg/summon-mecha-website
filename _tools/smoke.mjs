@@ -76,7 +76,12 @@ for (const p of ['/', '/en/', '/ja/', '/trust.html', '/privacy.html']) {
   check('默认文档页头部保持中文', /隐私与数据保护/.test(titleOf(zh)) && /og:locale" content="zh_CN/.test(zh));
   check('?lang=en 返回英文标题', /Privacy &amp; Data Protection/.test(titleOf(en)) && /og:locale" content="en_US/.test(en));
   check('?lang=ja 返回日文标题', /プライバシーとデータ保護/.test(titleOf(ja)) && /og:locale" content="ja_JP/.test(ja));
-  check('英文变体 og:url 带 lang 参数', /og:url" content="[^"]*\?lang=en/.test(en));
+  check('英文变体 canonical/og:url 指向静态 /en/ 页',
+    /rel="canonical" href="https:\/\/www\.summonmecha\.com\/en\/privacy\.html"/.test(en) &&
+    /property="og:url" content="https:\/\/www\.summonmecha\.com\/en\/privacy\.html"/.test(en));
+  check('日文变体 canonical/og:url 指向静态 /ja/ 页',
+    /rel="canonical" href="https:\/\/www\.summonmecha\.com\/ja\/privacy\.html"/.test(ja) &&
+    /property="og:url" content="https:\/\/www\.summonmecha\.com\/ja\/privacy\.html"/.test(ja));
   check('英文变体正文仍是同一份 HTML（只换头部）', en.length > 5000 && ja.length > 5000);
 }
 

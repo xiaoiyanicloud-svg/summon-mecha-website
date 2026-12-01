@@ -20,6 +20,15 @@ const vm = require('vm');
 const I18N_FILE = path.resolve(__dirname, '..', 'assets', 'js', 'i18n.js');
 const LOCALE = { zh: 'zh_CN', en: 'en_US', ja: 'ja_JP' };
 const HTML_LANG = { zh: 'zh-CN', en: 'en', ja: 'ja' };
+const SITE = 'https://www.summonmecha.com';
+
+/* 每种语言只有一个规范地址：静态 /en/、/ja/ 路径。
+   ?lang= 是历史分享链接，可以继续 200，但**不能自称 canonical** ——
+   否则 /trust.html?lang=en 与 /en/trust.html 各自声明自己是正本，
+   搜索引擎两份都收、社交卡片两份都存。这里把头部声明统一指向静态页。 */
+function canonicalOf(page, lang) {
+  return lang === 'zh' ? SITE + '/' + page + '.html' : SITE + '/' + lang + '/' + page + '.html';
+}
 
 let cache = { mtimeMs: 0, dict: null };
 let lastWarn = 0;
@@ -113,7 +122,7 @@ function localize(html, page, lang) {
   out = replaceContent(out, /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i, title, log);
   out = replaceContent(out, /<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*\/?>/i, title, log);
 
-  /* og:locale / og:url（分享出去的地址要带上语言参数） */
+  /* og:locale / og:url（分享出去的地址要带语言声明） */
   if (/<meta\s+property="og:locale"\s+content="[^"]*"\s*\/?>/i.test(out)) {
     out = out.replace(/(<meta\s+property="og:locale"\s+content=")[^"]*(")/i, '$1' + LOCALE[lang] + '$2');
     log.push('og:locale');
@@ -128,9 +137,16 @@ function localize(html, page, lang) {
       return a + v + b;
     });
   }
-  out = out.replace(/(<meta\s+property="og:url"\s+content=")([^"]*)(")/i, (m, a, url, b) => {
-    if (/[?&]lang=/.test(url)) return m;
-    return a + url + (url.indexOf('?') >= 0 ? '&' : '?') + 'lang=' + lang + b;
+  /* canonical / og:url：指向静态语言页，而不是给当前地址加 ?lang=。
+     加参数会让同一份内容产生第二个"正本"，与 sitemap / hreflang 声明打架。 */
+  const canonical = canonicalOf(page, lang);
+  out = out.replace(/(<link\s+rel="canonical"\s+href=")[^"]*(")/i, (m, a, b) => {
+    log.push('canonical');
+    return a + canonical + b;
+  });
+  out = out.replace(/(<meta\s+property="og:url"\s+content=")[^"]*(")/i, (m, a, b) => {
+    log.push('og:url');
+    return a + canonical + b;
   });
 
   /* <html lang>：与正文实际语言对齐 */

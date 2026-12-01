@@ -50,10 +50,13 @@ jobs:
       - name: 头部元信息（title / og / twitter / alt 的三语一致性）
         run: node _tools/i18n-meta.mjs --check
 
+      - name: URL 闭环（sitemap ↔ 磁盘页面 ↔ 运行时 canonical / hreflang）
+        run: node _tools/url-gate.mjs
+
       - name: 异地备份工具自测（复制 + 哈希校验 + 篡改检出）
         run: node _tools/offsite-backup.mjs --self-test
 
-      - name: 服务端加固回归（37 项，含崩溃向量与性能基线）
+      - name: 服务端加固回归（42 项，含崩溃向量与性能基线）
         run: node _tools/hardening.mjs
 
       - name: 存储层回归（合并补丁 / 撕裂行 / 归档可见性 / 保留守卫 / 写放大）
@@ -62,5 +65,5 @@ jobs:
       - name: 认证与限流回归（sha256 升级 / XFF 语义 / 双桶限流 / 口令恢复）
         run: node _tools/auth-regress.mjs
 
-      - name: 业务冒烟（18 项，自包含临时实例）
+      - name: 业务冒烟（23 项，自包含临时实例）
         run: node _tools/smoke.mjs
