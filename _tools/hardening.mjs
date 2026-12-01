@@ -368,6 +368,53 @@ if (!(await waitUp())) {
   check('归档记录删除返回 409（只读）', del.status === 409, 'HTTP ' + del.status);
 }
 
+/* 13b. 后台改状态：只追加合并补丁，不整库重写（15 万条时整库重写约 300ms/21MB） */
+{
+  const login2 = await fetch(BASE + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'hardening-test-pw' }),
+  });
+  const ck = (login2.headers.get('set-cookie') || '').split(';')[0];
+  const file = path.join(DATA_DIR, 'leads.jsonl');
+  const beforeSize = fs.statSync(file).size;
+  const countLines = function () { return fs.readFileSync(file, 'utf8').split('\n').filter(function (l) { return l.trim(); }).length; };
+  const beforeLines = countLines();
+  const all = await (await fetch(BASE + '/api/admin/leads', { headers: { cookie: ck } })).json();
+  const target = all.leads.filter(function (l) { return !l.archived; })[0];
+
+  const r1 = await fetch(BASE + '/api/admin/leads/update', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ck },
+    body: JSON.stringify({ id: target.id, status: 'contacted', note: '第一次跟进' }),
+  });
+  const b1 = await r1.json();
+  const delta = fs.statSync(file).size - beforeSize;
+  const afterLines = countLines();
+  check('改状态返回 200 且补丁已生效',
+    r1.status === 200 && b1.lead && b1.lead.status === 'contacted' && b1.lead.note === '第一次跟进' && b1.archived === false,
+    'HTTP ' + r1.status + ' status=' + (b1.lead || {}).status);
+
+  check('改状态只追加一行（行数 +1，不整库重写）',
+    afterLines === beforeLines + 1 && delta > 0 && delta < 1024,
+    '行 ' + beforeLines + '→' + afterLines + ' delta=' + delta + 'B');
+
+  const r2 = await fetch(BASE + '/api/admin/leads/update', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ck },
+    body: JSON.stringify({ id: target.id, status: 'won' }),
+  });
+  const list2 = await (await fetch(BASE + '/api/admin/leads', { headers: { cookie: ck } })).json();
+  const rec = list2.leads.find(function (l) { return l.id === target.id; });
+  check('两次改状态叠加（note 保留、history 两条）',
+    r2.status === 200 && rec && rec.status === 'won' && rec.note === '第一次跟进' &&
+      Array.isArray(rec.history) && rec.history.length === 2,
+    'status=' + (rec || {}).status + ' note=' + (rec || {}).note + ' history=' + ((rec || {}).history || []).length);
+
+  const r3 = await fetch(BASE + '/api/admin/leads/update', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ck },
+    body: JSON.stringify({ id: 'LD-does-not-exist', status: 'won' }),
+  });
+  check('改不存在的 id 返回 404', r3.status === 404, 'HTTP ' + r3.status);
+}
+
 /* 14. 超过体积上限自动归档（独立实例 + 极小上限，避免造假数据） */
 {
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-rotate-'));

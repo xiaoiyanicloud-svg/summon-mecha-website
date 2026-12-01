@@ -569,8 +569,8 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ### 10.2 服务端加固回归（改 server/ 必跑）
 
 ```bash
-node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），54 项断言
-node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环，49 条断言
+node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），58 项断言
+node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁，51 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 升级 / XFF 语义 / 双桶 / 恢复通道 / CF 头，29 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
@@ -601,7 +601,8 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
   绕过 store 直接写文件的地方（如后台导入）必须调 `store.invalidateLeads()`。
 - 公开端点上**禁止整库重写**。同邮箱24h去重以前走 `updateLead()`（整读+整写），15 万条时一次
   重复提交要 0.3–4 秒，而 `/api/contact` 谁都能打。现在改追加 `store.appendMerge(id, patch)`，
-  读时由 `foldText()` 折叠 `_op:'merge'` 记录；整库重写只留给已认证、低频的后台改状态。
+  读时由 `foldText()` 折叠 `_op:'merge'` 记录；后台改状态（已认证、低频）也一样走追加补丁，
+  整库重写只剩删除、导入这类确实要改行数的操作。
 - 归档不是垃圾桶。`store.readLeads()` 只覆盖热文件，任何"导出/统计/迁移"必须用
   `store.readAllLeads()`（归档 + 热文件）；只导热文件会让用户在 64MB 轮换后突然"少了一半客户"。
   后台列表也一样：归档 ≤ `ADMIN_ARCHIVE_INLINE_MAX`（默认 4MB）时必须并入并标「归档」，
@@ -621,6 +622,7 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 | 归档可读 | `/api/health` 报 `archives` / `archivedBytes`；后台汇总与两种导出（CSV / JSON）**都包含归档**；`leadsMeta` 标出 hot / archived |
 | 后台列表与归档 | 归档 ≤ `ADMIN_ARCHIVE_INLINE_MAX`（默认 4MB）时**并入列表**：可搜索、可翻页、每条带「归档」标记且**只读**（改状态/删除返回 409）；超过阈值则退回只列热文件，响应 `archivedIncluded:false` 并给出未列条数与字节数 —— 同步解析 30MB 归档要 448ms 且 RSS +252MB（`DRILL-2026-12-01-archive.md`），宁可降级也不假装完整 |
 | 同邮箱重复提交 | 追加一行 `{"_op":"merge",...}` 合并补丁，读时折叠；**不再整库重写**（15 万条时整库重写约 0.3–4s，公开端点可被任意触发） |
+| 后台改状态 | 同样只追加合并补丁（实测 **206B/次**，行数 +1），不再整读整写；15 万条时从约 300ms/21MB 降到亚毫秒级。轮换边界上补丁先落盘再随文件归档，保证「改完状态真的变」，不会出现补丁孤立在新热文件里 |
 | 残缺/撕裂行 | 计入 `tornLines` 并在 `/api/health` 暴露；启动时把尾部半截行按原始字节隔离到 `DATA_DIR/quarantine/`（base64，逐字节可还原），累计条数报 `quarantined` |
 | 写耐久 | 线索追加、合并补丁、口令/规则写入、整库重写、快照副本全部 `fdatasync` 后返回；`/api/health.fsync` 暴露状态，`LEADS_FSYNC=0` 可关（仅限一次性环境） |
 | 静态资源 Range | `bytes=A-B` 精确区间；**`bytes=-N` 是最后 N 字节**（修复前被当成 `0-N`，返回文件开头）；`bytes=A-` 到末尾但单次封顶 1MB；多段 Range 明确退回 200 而不是假装 206；越界 / 首尾倒置 / `bytes=-0` 返回 416 |
@@ -693,7 +695,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ```bash
 npm test          # 十件套串行（含 URL 闭环、存储层与认证回归）
-npm run test:store  # 只跑存储层回归（49 条断言，约 8 秒）
+npm run test:store  # 只跑存储层回归（51 条断言，约 9 秒）
 npm run test:auth   # 只跑认证与限流回归（29 条断言，约 14 秒）
 npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）
 ```

@@ -367,6 +367,33 @@ await (async function testSnapshotAsync() {
     fs.readFileSync(path.join(t, 'leads.jsonl'), 'utf8').endsWith('nam'));
 })();
 
+/* ── 11. 轮换边界上的合并补丁不能丢 ──
+   先轮换再追加，补丁会落进新的空热文件、目标却在归档里 —— 读时折不上，
+   后台改状态会"返回 200 但状态没变"。补丁必须先落盘，再随文件一起轮换。 */
+(async function testMergeAtRotation() {
+  console.log('11) 轮换边界上的合并补丁');
+  const d = dir('merge-rotate');
+  const first = load({ DATA_DIR: d, LEADS_MAX_BYTES: String(64 * 1024 * 1024) }).store;
+  [0, 1, 2].forEach(function (i) { first.appendLead(lead(i)); });
+  const file = path.join(d, 'leads.jsonl');
+  const size = fs.statSync(file).size;
+
+  /* 重新加载：把上限压到当前体积以下，让下一次写必然触发轮换 */
+  const s2 = load({ DATA_DIR: d, LEADS_MAX_BYTES: String(size - 1) }).store;
+  s2.appendMerge('LD-1', { note: '轮换前打补丁' });
+
+  const rec = s2.readAllLeads().find(function (l) { return l.id === 'LD-1'; });
+  check('轮换后补丁仍折叠到目标记录', !!rec && rec.note === '轮换前打补丁', 'note=' + (rec || {}).note);
+
+  const archDir = path.join(d, 'archive');
+  const files = fs.existsSync(archDir) ? fs.readdirSync(archDir) : [];
+  const same = files.filter(function (f) {
+    const t = fs.readFileSync(path.join(archDir, f), 'utf8');
+    return t.indexOf('"LD-1"') >= 0 && t.indexOf('"_op":"merge"') >= 0;
+  });
+  check('补丁与目标记录在同一个归档文件里', same.length === 1, 'archives=' + files.length + ' 命中=' + same.length);
+})();
+
 const failed = results.filter((r) => !r.pass);
 console.log('—'.repeat(52));
 console.log((failed.length ? '❌ ' : '✅ ') + (results.length - failed.length) + '/' + results.length + ' 条断言通过');

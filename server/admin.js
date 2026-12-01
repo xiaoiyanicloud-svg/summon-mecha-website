@@ -348,9 +348,15 @@ module.exports = async function handleAdmin(req, res, pathname) {
     if (patch.status && patch.status !== hit.status) {
       patch2.history = (hit.history || []).concat([{ at: new Date().toISOString(), from: hit.status || 'new', to: patch.status }]);
     }
-    hit = store.updateLead(body.id, patch2);
+    /* 后台改状态曾走 updateLead()：整读 + 整写 15 万条约 300ms、写放大 21MB。
+       改成追加一行合并补丁（折叠在 foldText 里），写放大降到 ~300 字节；
+       轮换边界由 appendMerge 自己保证「补丁与目标同文件」。 */
+    const merged = Object.assign({}, hit, patch2);
+    if (!store.appendMerge(body.id, patch2)) return send(res, 500, { error: 'write failed' });
     logAct(ip, 'lead.update', body.id);
-    return hit ? send(res, 200, { ok: true, lead: hit }) : send(res, 404, { error: 'not found' });
+    /* 如果这次追加刚好触发轮换，记录已经进 archive：告诉前端，别让 UI 以为它还在热文件里 */
+    const stillHot = store.readLeads().some(function (l) { return l.id === body.id; });
+    return send(res, 200, { ok: true, lead: merged, archived: !stillHot });
   }
 
   if (pathname === '/api/admin/leads/delete' && req.method === 'POST') {

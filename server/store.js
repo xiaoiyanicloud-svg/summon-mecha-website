@@ -289,13 +289,15 @@ function appendLead(lead) {
 function appendMerge(id, patch) {
   if (!id || !patch || typeof patch !== 'object') return false;
   ensureDir();
-  rotateIfNeeded();
   appendDurable(LEADS_FILE, JSON.stringify({ _op: 'merge', id: id, patch: patch, at: new Date().toISOString() }) + '\n');
   syncCacheAfterWrite(function (list) {
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i] && list[i].id === id) { Object.assign(list[i], patch); return; }
     }
   });
+  /* 轮换放在追加之后：补丁必须和目标记录待在同一个文件里，轮换时一起进 archive，
+     读的时候才折得上。先轮换会把目标移走、补丁孤零零留在新热文件里 —— 静默不生效。 */
+  rotateIfNeeded();
   return true;
 }
 
