@@ -415,6 +415,39 @@ if (!(await waitUp())) {
   check('改不存在的 id 返回 404', r3.status === 404, 'HTTP ' + r3.status);
 }
 
+/* 13c. 后台删除：追加墓碑，不整库重写（15 万条时删除曾要重写 21MB） */
+{
+  const login3 = await fetch(BASE + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'hardening-test-pw' }),
+  });
+  const ck = (login3.headers.get('set-cookie') || '').split(';')[0];
+  const file = path.join(DATA_DIR, 'leads.jsonl');
+  const beforeLines = fs.readFileSync(file, 'utf8').split('\n').filter(function (l) { return l.trim(); }).length;
+  const beforeSize = fs.statSync(file).size;
+  const all = await (await fetch(BASE + '/api/admin/leads', { headers: { cookie: ck } })).json();
+  const target = all.leads.filter(function (l) { return !l.archived; })[0];
+
+  const r1 = await fetch(BASE + '/api/admin/leads/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ck },
+    body: JSON.stringify({ id: target.id }),
+  });
+  const delta = fs.statSync(file).size - beforeSize;
+  const afterLines = fs.readFileSync(file, 'utf8').split('\n').filter(function (l) { return l.trim(); }).length;
+  check('删除返回 200 且只追加一行墓碑', r1.status === 200 && afterLines === beforeLines + 1 && delta > 0 && delta < 1024,
+    'HTTP ' + r1.status + ' 行 ' + beforeLines + '→' + afterLines + ' delta=' + delta + 'B');
+
+  const list2 = await (await fetch(BASE + '/api/admin/leads', { headers: { cookie: ck } })).json();
+  const gone = !list2.leads.some(function (l) { return l.id === target.id; });
+  check('删除后列表不再出现该线索', gone && list2.total === all.total - 1, 'total ' + all.total + '→' + list2.total);
+
+  const r2 = await fetch(BASE + '/api/admin/leads/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ck },
+    body: JSON.stringify({ id: target.id }),
+  });
+  check('重复删除同一条返回 404', r2.status === 404, 'HTTP ' + r2.status);
+}
+
 /* 14. 超过体积上限自动归档（独立实例 + 极小上限，避免造假数据） */
 {
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-rotate-'));

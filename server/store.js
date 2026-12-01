@@ -220,12 +220,13 @@ function leadFileSig() {
 }
 
 /* 把一份 JSONL 文本折成对象数组。
-   _op:'merge' 是「合并补丁」记录：同邮箱 24h 内重复提交不再整库重写，
-   只追加一行补丁，读的时候折叠到目标条目上（见 appendMerge 与 contact.js）。
-   读不懂的行只计数、不抛错 —— 但必须能被监控看见，否则就是静默丢单。 */
+   _op:'merge' 是「合并补丁」：只追加一行，读的时候折叠到目标条目上。
+   _op:'delete' 是「墓碑」：后台删除不再整库重写，只追加一行，读时整条隐藏。
+     两条都必须在记录全部读完后再应用，否则墓碑/补丁写在记录前面（跨轮换）就折不上。 */
 function foldText(text) {
-  const list = [];
-  const byId = new Map();
+  const records = [];
+  const merges = [];
+  const deleted = new Set();
   let torn = 0;
   const lines = String(text).split('\n');
   for (let i = 0; i < lines.length; i++) {
@@ -234,13 +235,24 @@ function foldText(text) {
     let o;
     try { o = JSON.parse(s); } catch (e) { torn++; continue; }
     if (!o || typeof o !== 'object') { torn++; continue; }
-    if (o._op === 'merge') {
-      const at = byId.get(o.id);
-      if (at !== undefined && o.patch && typeof o.patch === 'object') Object.assign(list[at], o.patch);
-      continue;
+    if (o._op === 'merge') { merges.push(o); continue; }
+    if (o._op === 'delete') { if (typeof o.id === 'string') deleted.add(o.id); continue; }
+    records.push(o);
+  }
+  const list = [];
+  const byId = new Map();
+  for (let i = 0; i < records.length; i++) {
+    const o = records[i];
+    if (typeof o.id === 'string') {
+      if (deleted.has(o.id)) continue;
+      byId.set(o.id, list.length);
     }
-    if (typeof o.id === 'string') byId.set(o.id, list.length);
     list.push(o);
+  }
+  for (let i = 0; i < merges.length; i++) {
+    const m = merges[i];
+    const at = byId.get(m.id);
+    if (at !== undefined && m.patch && typeof m.patch === 'object') Object.assign(list[at], m.patch);
   }
   return { list, torn };
 }
@@ -450,11 +462,21 @@ function updateLead(id, patch) {
   return hit;
 }
 
+/* 删除：追加一行墓碑，读时整条隐藏。以前是 filter + rewriteLeads(整库)，
+   15 万条时删一条要重写 21MB —— 后台低频，但没有理由为一次删除付整库的代价。
+   轮换放在追加之后：墓碑必须和目标记录同文件，轮换后一起进归档才折得上。 */
 function deleteLead(id) {
-  const list = readLeads();
-  const next = list.filter(function (l) { return l.id !== id; });
-  if (next.length === list.length) return false;
-  rewriteLeads(next);
+  if (!id) return false;
+  const hit = leadsList().some(function (l) { return l.id === id; });
+  if (!hit) return false;
+  ensureDir();
+  appendDurable(LEADS_FILE, JSON.stringify({ _op: 'delete', id: id, at: new Date().toISOString() }) + '\n');
+  syncCacheAfterWrite(function (list) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i] && list[i].id === id) { list.splice(i, 1); return; }
+    }
+  });
+  rotateIfNeeded();
   return true;
 }
 

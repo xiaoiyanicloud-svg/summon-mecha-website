@@ -440,6 +440,46 @@ await (async function testAppendDuringSnapshot() {
   check('快照副本每行仍是合法 JSON（半行已截断）', allJson, snapLines.length + ' 行');
 })();
 
+/* ── 13. 删除墓碑：只追加一行，读时隐藏，不整库重写 ── */
+await (async function testTombstone() {
+  console.log('13) 删除墓碑');
+  const d = dir('tombstone');
+  const { store } = load({ DATA_DIR: d });
+  [0, 1, 2].forEach(function (i) { store.appendLead(lead(i)); });
+  const file = path.join(d, 'leads.jsonl');
+  const lines0 = rawLines(file);
+  const size0 = fs.statSync(file).size;
+
+  const ok = store.deleteLead('LD-1');
+  const size1 = fs.statSync(file).size;
+  const list = store.readLeads();
+  check('删除只追加一行（行数 +1，不整库重写）', ok && rawLines(file) === lines0 + 1,
+    '行 ' + lines0 + '→' + rawLines(file));
+  check('删除写放大 < 1KB', size1 - size0 > 0 && size1 - size0 < 1024, (size1 - size0) + 'B');
+  check('删除后读不到该条', list.length === 2 && !list.some(function (l) { return l.id === 'LD-1'; }),
+    'len=' + list.length);
+  check('落盘的是墓碑记录（_op:delete）', fs.readFileSync(file, 'utf8').indexOf('"_op":"delete"') >= 0);
+
+  store.appendMerge('LD-1', { note: '删除后补丁' });
+  check('删除后再来补丁不会复活', store.readLeads().length === 2, 'len=' + store.readLeads().length);
+
+  const reload = load({ DATA_DIR: d }).store;
+  check('重启后墓碑仍生效', reload.readLeads().length === 2 && !reload.readLeads().some(function (l) { return l.id === 'LD-1'; }),
+    'len=' + reload.readLeads().length);
+  check('删除不存在的 id 返回 false', reload.deleteLead('LD-none') === false);
+
+  /* 轮换边界：墓碑必须先落盘，才能和目标记录一起进归档 */
+  const d2 = dir('tombstone-rotate');
+  const first = load({ DATA_DIR: d2, LEADS_MAX_BYTES: String(64 * 1024 * 1024) }).store;
+  [0, 1, 2].forEach(function (i) { first.appendLead(lead(i)); });
+  const sz = fs.statSync(path.join(d2, 'leads.jsonl')).size;
+  const s2 = load({ DATA_DIR: d2, LEADS_MAX_BYTES: String(sz - 1) }).store;
+  s2.deleteLead('LD-1');
+  const all = s2.readAllLeads();
+  check('轮换边界删除：墓碑与目标同归档，读时已隐藏', all.length === 2 && !all.some(function (l) { return l.id === 'LD-1'; }),
+    'len=' + all.length);
+})();
+
 const failed = results.filter((r) => !r.pass);
 console.log('—'.repeat(52));
 console.log((failed.length ? '❌ ' : '✅ ') + (results.length - failed.length) + '/' + results.length + ' 条断言通过');
