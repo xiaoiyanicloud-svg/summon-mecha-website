@@ -846,7 +846,7 @@ CI 与 `npm test` 都包含这一步，**改词典 → 重新 bump → 重新生
 `check.mjs` 看内链不等于 404。**没有一把锁把 sitemap、磁盘页面、canonical/hreflang 声明、
 服务端真实响应这四份"同一事实"对起来**——所以历史上 sitemap 里放一条不存在的地址，全站测试仍全绿。
 
-`url-gate.mjs` 补的就是这一环，379 项断言，分六组：
+`url-gate.mjs` 补的就是这一环，379 项断言（`--static` 时 273 项），分六组：
 
 | 组 | 断言 |
 |---|---|
@@ -869,7 +869,7 @@ CI 与 `npm test` 都包含这一步，**改词典 → 重新 bump → 重新生
 | 删掉 `ja/sla.html` | ✓ 红（语言族缺页） |
 
 用法：`npm run url:gate`（含临时服务）或 `npm run url:gate:static`（只跑 A~D，不需要端口）。
-实测耗时 1.4 秒（静态） / 2.6 秒（含服务），已接入 `npm test` 与 CI。
+实测耗时 0.2 秒（静态） / 1.0 秒（含服务），已接入 `npm test` 与 CI。
 
 
 

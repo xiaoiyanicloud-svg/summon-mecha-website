@@ -24,6 +24,7 @@
      node _tools/url-gate.mjs --static   # 只跑 A~C（不需要端口）
    ═══════════════════════════════════════════════════════════ */
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -206,7 +207,15 @@ function diffHead(a, b, label) {
   check(label, bad.length === 0, bad.map((k) => k + ': ' + JSON.stringify(a[k]) + ' ≠ ' + JSON.stringify(b[k])).join(' ; '));
 }
 
-const PORT = 8898;
+/* 端口向系统要一个空闲的：固定 8898 在本机被别的实例占用时，门禁会误红 */
+const PORT = await new Promise((resolve, reject) => {
+  const srv = net.createServer();
+  srv.once('error', reject);
+  srv.listen(0, '127.0.0.1', () => {
+    const p = srv.address().port;
+    srv.close(() => resolve(p));
+  });
+});
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-urlgate-'));
 let child = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
