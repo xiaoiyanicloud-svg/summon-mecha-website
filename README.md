@@ -27,11 +27,18 @@ start index.html
 
 ### 部署
 
-把整个目录（排除 `_tools/`、`.shots/`、`_scaffold-backup/`）上传到任意静态托管：
+先生成只含公开文件的发布目录（不要直接上传仓库根目录）：
 
-- Vercel / Netlify / Cloudflare Pages：根目录直接拖拽
-- 对象存储 + CDN（OSS / S3 / COS）：整目录同步，`index.html` 设为默认首页
-- Nginx：`root /path/to/site; try_files $uri $uri/ /index.html;`
+```bash
+node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/llms
+```
+
+`server/`、`_tools/`、`.github/`、`README.md`、`package.json`、`.env*` 不会进入 `dist/`。
+
+- Vercel / Netlify / Cloudflare Pages：上传 `dist/`。这是纯静态站，没有 `/api/*` 与 `/admin`。
+- 对象存储 + CDN（OSS / S3 / COS）：同步 `dist/`，`index.html` 设为默认首页。
+- Nginx：`root /path/to/dist; try_files $uri $uri/ =404;`；要表单/后台时，另把 `/api/` 反代到 `node server/index.js`（见 §9）。
+- Docker：见 §9，镜像已包含全部 15 页与 API。
 
 ---
 
@@ -513,7 +520,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
    只写裸文件名会永久停在无版本状态（`bump.mjs` 只重写已存在的 `?v=`）。
 4. `node _tools/check-i18n.mjs` 校验三语一致与引用可解析。
 5. 补 `sitemap.xml`；Docker 部署还要在 `Dockerfile` 的 COPY 行里加上文件名，并跑
-   `node _tools/deploy-manifest.mjs`（CI 也会拦）。
+   `node _tools/deploy-manifest.mjs` 与 `node _tools/package-static.mjs --check`（CI 也会拦）。
 6. `node _tools/bump.mjs` 后提交。
 
 **关于 `data-page`**：`i18n.js` 的 `apply()` 用 `page.<name>.title/desc` 决定
@@ -579,6 +586,7 @@ node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 node _tools/deploy-manifest.mjs # Dockerfile COPY 必须覆盖全部公开页（含 en/ ja/）
+node _tools/package-static.mjs --check # 静态发布包只许公开文件，不得混入 server/ 与 *.md
 ```
 
 > 两个脚本默认都**不碰** `server/data/`。以前 smoke 直接打 8788，跑 19 次就往生产线索库塞了 19 条"冒烟测试"。

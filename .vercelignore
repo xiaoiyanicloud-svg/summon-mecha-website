@@ -1,4 +1,6 @@
 # Vercel / 静态托管排除：辅助目录不随部署上线
+# 首选只部署 dist/（node _tools/package-static.mjs 生成）；
+# 若仍从仓库根部署，以下排除不是可选项。
 _tools/
 _scaffold-backup/
 .shots/

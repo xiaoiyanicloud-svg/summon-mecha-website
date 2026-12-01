@@ -2,6 +2,7 @@ _tools/
 _scaffold-backup/
 .shots/
 server/data/
+dist/
 .git/
 .env
 *.md

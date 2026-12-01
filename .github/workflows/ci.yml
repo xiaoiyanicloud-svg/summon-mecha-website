@@ -38,6 +38,9 @@ jobs:
       - name: 部署清单（Dockerfile COPY 必须覆盖 en/ ja/ 与全部公开页）
         run: node _tools/deploy-manifest.mjs
 
+      - name: 静态发布包自检（只许公开文件，不得混入 server/ 与 *.md）
+        run: node _tools/package-static.mjs --check
+
       - name: 全站自检（UTF-8 / 内链 / head / 版本号 / 结构指纹）
         run: node _tools/check.mjs
 

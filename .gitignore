@@ -6,3 +6,6 @@ _dbg.html
 # server runtime data
 server/data/
 .env
+
+# 静态发布包（node _tools/package-static.mjs 生成）
+dist/
