@@ -612,7 +612,7 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 |------|------|
 | `leads.jsonl` 超过 `LEADS_MAX_BYTES`（默认 64MB ≈ 15 万条） | 整体归档到 `DATA_DIR/archive/leads-<时间>.jsonl`，新文件从空开始；控制台明确打印一行 |
 | 归档保留 | **未配置 `OFFSITE_DIR` 时只增不删**（归档是本机唯一一份历史，删了就没了）；配置后才按 12 份淘汰最旧的 |
-| 归档可读 | `/api/health` 报 `archives` / `archivedBytes`；后台汇总与两种导出（CSV / JSON）**都包含归档**；`leadsMeta` 标出 hot / archived |
+| 归档可读 | `/api/health` 报 `archives` / `archivedBytes`；后台汇总与两种导出（CSV / JSON）**都包含归档**；`leadsMeta` 标出 hot / archived。后台**列表页仍只翻热文件**（分页与筛选都在热文件上做），归档用导出看 |
 | 同邮箱重复提交 | 追加一行 `{"_op":"merge",...}` 合并补丁，读时折叠；**不再整库重写**（15 万条时整库重写约 0.3–4s，公开端点可被任意触发） |
 | 残缺/撕裂行 | 计入 `tornLines` 并在 `/api/health` 暴露；恒为 0 才正常，非 0 意味着丢过单 |
 | 未捕获异常 | 记日志 + 计数并继续服务；60 秒内累计 5 次（`FATAL_LIMIT`）主动 `exit 1`，交给 Docker / systemd 重启 |
