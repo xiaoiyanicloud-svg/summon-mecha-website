@@ -756,6 +756,34 @@ node _tools/i18n-meta.mjs --check   # CI
 空 `alt` 只允许装饰图（logo / aria-hidden / class 含 logo、deco、bg）；en/ja 页面的上述字段
 不得出现中文专用词（品牌名「召唤机甲」除外，那是有意保留的品牌写法）。
 
+还有一条三方对齐的锚点（规则 8b）：**文档页静态 `<title>` / description 必须与词典
+`page.<name>.title` / `page.<name>.desc` 的 zh 值逐字一致**。因为浏览器端 `apply()` 会用词典覆写，
+服务端的 `?lang=` 变体也从同一批 key 取值——静态页、运行时、服务端三者只要有一个不同，
+就是"加载前后两句话"。
+
+### 10.6.4 文档页头部的服务端本地化
+
+`trust/privacy/terms/sla` 只有一份中文 HTML，正文靠 `?lang=` 在浏览器里用 JS 切三语。
+正文能切，但 `<title>` 与 `og:*` 一直是写死的中文，而**社交平台、Slack、微信的链接预览不执行 JS**——
+把"英文版隐私政策"发给客户，LinkedIn 上抓到的仍是一张中文卡片。
+
+`server/dochead.js` 在出流前按语言改写头部：`<title>`、`meta description`、`og:title/description/image:alt`、
+`twitter:title/description/image:alt`、`og:locale`、`og:url`（补 `?lang=xx`）、`<html lang>`。
+
+设计上有三个刻意的取舍：
+
+1. **只在显式 `?lang=` 时改写**，默认 URL 一个字节都不动。默认地址是 canonical 的中文页，
+   hreflang 已把 `?lang=en/ja` 声明成独立变体；若按地域自动改写，不带 `Accept-Language` 的爬虫
+   会看到"中文页 + 英文标题"。
+2. **文案不新造第三份**：直接从 `assets/js/i18n.js` 的 DICT 取 `page.<name>.title/.desc`，
+   与浏览器端 `apply()` 用同一批 key，改一处两边同时生效。解析失败（语法错误、文件缺失）就原样输出，
+   绝不把页面变成 500，日志 60 秒最多一行，避免刷爆磁盘。
+3. **缓存键含语言**：`htmlCache` 的变体键从 `geoLang` 变为 `geoLang + docLang`，ETag 同步，
+   不会出现"英文请求拿到中文缓存"。
+
+实测（`smoke.mjs` 4 条新用例）：`/privacy.html` 仍是中文；`?lang=en` 返回英文标题 + `og:locale=en_US` +
+`og:url=…?lang=en`；`?lang=ja` 返回日文。头部换了，正文 HTML 还是同一份（长度 > 5000，只换 head）。
+
 
 
 ### 10.7 口令存储

@@ -216,7 +216,7 @@
          page.<name>.title / page.<name>.desc 覆盖 document.title 与描述。
          没有 data-page 的页面（首页）行为完全不变。 */
       'page.trust.title': '信任与合规｜公司主体 · 资质 · 交付流程｜召唤机甲 SUMMON MECHA',
-      'page.trust.desc': '召唤机甲的公司主体信息、资质证书、交付流程、客户案例与第三方核验入口。',
+      'page.trust.desc': '召唤机甲的公司主体信息、资质证书、交付流程、客户案例与第三方核验入口。登记类信息未配置时不展示，不以估算值代替。',
       'page.privacy.title': '隐私与数据保护｜召唤机甲 SUMMON MECHA',
       'page.privacy.desc': '我们收集什么、如何使用、存储在何处、AI 处理与第三方传输的完整说明，以及你查询、更正、删除个人信息的权利与联系方式。',
       'page.terms.title': '服务条款｜召唤机甲 SUMMON MECHA',
@@ -629,7 +629,7 @@
          and apply() uses it to pick page.<name>.title / .desc for document.title.
          Pages without data-page (the homepage) behave exactly as before. */
       'page.trust.title': 'Trust & Compliance | Legal Entity, Credentials, Delivery Process | SUMMON MECHA',
-      'page.trust.desc': 'Corporate identity, credentials, delivery process, client cases and independent verification links for SUMMON MECHA.',
+      'page.trust.desc': 'Corporate identity, credentials, delivery process, client cases and independent verification links for SUMMON MECHA. Registry information that has not been configured is not shown, and is never replaced with an estimate.',
       'page.privacy.title': 'Privacy & Data Protection | SUMMON MECHA',
       'page.privacy.desc': 'What we collect, how we use it, where it is stored, how AI processing and third-party transfers work, and how to access, correct or delete your information.',
       'page.terms.title': 'Terms of Service | SUMMON MECHA',
@@ -1041,7 +1041,7 @@
          apply() がこれに基づいて page.<name>.title / .desc を document.title に
          採用します。data-page のないページ（トップ）の挙動は一切変わりません。 */
       'page.trust.title': '信頼とコンプライアンス｜法人情報・資格・導入プロセス｜SUMMON MECHA',
-      'page.trust.desc': 'SUMMON MECHA の法人情報、保有資格、導入プロセス、導入事例、第三者による確認先を掲載しています。',
+      'page.trust.desc': 'SUMMON MECHA の法人情報、保有資格、導入プロセス、導入事例、第三者による確認先を掲載しています。未登録の登記情報は表示せず、推計値で代用することもありません。',
       'page.privacy.title': 'プライバシーとデータ保護｜SUMMON MECHA',
       'page.privacy.desc': '取得する情報、利用目的、保存場所、AI 処理と第三者提供の内容、ならびに開示・訂正・削除のご請求方法とお問い合わせ先を記載しています。',
       'page.terms.title': '利用規約｜SUMMON MECHA',

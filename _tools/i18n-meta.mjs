@@ -29,19 +29,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHECK = process.argv.includes('--check');
+/* 复用服务端的 DICT 解析器：文档页的 <title>/description 与词典 zh 必须逐字一致，
+   否则「静态 HTML」与「JS 加载后的 head」是两句话 —— 这正是上一批修过的病。 */
+const requireCjs = createRequire(import.meta.url);
+let DOC_DICT = null;
+try { DOC_DICT = requireCjs(path.join(ROOT, 'server/dochead.js')).loadDict(); } catch (e) { DOC_DICT = null; }
 
 /* 文档页用 ?lang= 切语言，静态头信息只有中文一份，所以按 zh 校验 */
 const PAGES = [
   { file: 'index.html', lang: 'zh' },
   { file: 'en/index.html', lang: 'en' },
   { file: 'ja/index.html', lang: 'ja' },
-  { file: 'trust.html', lang: 'zh' },
-  { file: 'privacy.html', lang: 'zh' },
-  { file: 'terms.html', lang: 'zh' },
-  { file: 'sla.html', lang: 'zh' },
+  { file: 'trust.html', lang: 'zh', doc: 'trust' },
+  { file: 'privacy.html', lang: 'zh', doc: 'privacy' },
+  { file: 'terms.html', lang: 'zh', doc: 'terms' },
+  { file: 'sla.html', lang: 'zh', doc: 'sla' },
 ];
 
 const LOCALE = { zh: 'zh_CN', en: 'en_US', ja: 'ja_JP' };
@@ -78,7 +84,7 @@ function chineseLeak(label, text, allowBrand) {
   }
 }
 
-for (const { file, lang } of PAGES) {
+for (const { file, lang, doc } of PAGES) {
   const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
   const local = [];
 
@@ -130,8 +136,17 @@ for (const { file, lang } of PAGES) {
   const ogTitle = meta(html, 'og:title');
   if (ogTitle && !ogTitle.includes(BRAND)) local.push('og:title 不含品牌 ' + BRAND);
 
-  /* 9. img alt */
-  const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+  /* 8b. 文档页：静态 head 必须与词典 zh 的 page.<name>.title/.desc 逐字一致。
+     JS 加载后 apply() 会用词典覆写标题与描述，两边不一致就是"加载前后两句话"；
+     服务端的 ?lang= 变体也从同一批 key 取值，这里是三方对齐的锚点。 */
+  if (doc && DOC_DICT && DOC_DICT.zh) {
+    const dt = DOC_DICT.zh['page.' + doc + '.title'];
+    const dd = DOC_DICT.zh['page.' + doc + '.desc'];
+    if (typeof dt === 'string' && title !== dt) local.push('静态 <title> 与词典 page.' + doc + '.title 不一致');
+    if (typeof dd === 'string' && desc !== dd) local.push('静态 description 与词典 page.' + doc + '.desc 不一致');
+  }
+
+  /* 9. img alt */  const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
   for (const im of imgs) {
     const altM = /\balt="([^"]*)"/.exec(im);
     const srcM = /\bsrc="([^"]*)"/.exec(im);

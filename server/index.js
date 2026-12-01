@@ -15,6 +15,7 @@ const handleContact = require('./contact');
 const handleRecommend = require('./recommend');
 const handleAdmin = require('./admin');
 const store = require('./store');
+const dochead = require('./dochead');
 const { clientIp, TRUST_PROXY } = require('./net');
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
@@ -186,9 +187,16 @@ function serveStatic(req, res, pathname) {
 const htmlCache = new Map();   // file -> { mtimeMs, size, byLang: { zh: {...} } }
 const HTML_CACHE_MAX = 32;
 
-function buildHtmlVariant(file, st, geoLang) {
+/* 只有这四个文档页需要按语言改写头部（正文本来就靠 JS 切三语）。
+   首页三份是各自独立的静态页，头部本来就是对的。 */
+const DOC_PAGES = { '/trust.html': 'trust', '/privacy.html': 'privacy', '/terms.html': 'terms', '/sla.html': 'sla' };
+
+function buildHtmlVariant(file, st, geoLang, docPage, docLang) {
   const content = fs.readFileSync(file, 'utf8');
-  const injected = content.replace(/<html([^>]*)>/i, '<html$1 data-geo="' + geoLang + '">');
+  let injected = content.replace(/<html([^>]*)>/i, '<html$1 data-geo="' + geoLang + '">');
+  /* 文档页：按目标语言改写标题、og 与 twitter 标签、html lang。
+     爬虫与社交预览不执行 JS，不在这里改，英文链接的卡片永远是中文。 */
+  if (docPage && docLang) injected = dochead.localize(injected, docPage, docLang).html;
   const raw = Buffer.from(injected, 'utf8');
   let gz = null;
   try {
@@ -199,11 +207,12 @@ function buildHtmlVariant(file, st, geoLang) {
     raw: raw,
     gz: gz,
     /* ETag 沿用原公式（含语言变体），老缓存不会因此失效 */
-    etag: '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + '"',
+    etag: '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + (docLang || '') + '"',
   };
 }
 
-function htmlVariant(file, st, geoLang) {
+function htmlVariant(file, st, geoLang, docPage, docLang) {
+  const key = geoLang + (docLang || '');
   let entry = htmlCache.get(file);
   if (!entry || entry.mtimeMs !== st.mtimeMs || entry.size !== st.size) {
     entry = { mtimeMs: st.mtimeMs, size: st.size, byLang: Object.create(null) };
@@ -214,10 +223,10 @@ function htmlVariant(file, st, geoLang) {
       if (oldest !== file) htmlCache.delete(oldest);
     }
   }
-  let v = entry.byLang[geoLang];
+  let v = entry.byLang[key];
   if (!v) {
-    v = buildHtmlVariant(file, st, geoLang);
-    entry.byLang[geoLang] = v;
+    v = buildHtmlVariant(file, st, geoLang, docPage, docLang);
+    entry.byLang[key] = v;
   }
   return v;
 }
@@ -242,9 +251,21 @@ function sendFile(req, res, p, file, st) {
     else if (acceptLang.indexOf('ja') === 0) geoLang = 'ja';
     else geoLang = 'en';
 
+    /* 文档页的头部语言：**只在显式 ?lang= 时改写**，默认 URL 一个字节都不动。
+       默认地址是 canonical 的中文页，hreflang 已经把 ?lang=en/ja 声明成独立变体；
+       若按地域/Accept-Language 自动改写，不带该头的爬虫会看到"中文页 + 英文标题"，
+       而没有 ?lang= 的访客浏览器里 JS 本来就会把标题切成对应语言。 */
+    const docPage = DOC_PAGES[p.toLowerCase()] || null;
+    let docLang = null;
+    if (docPage) {
+      let q = '';
+      try { q = new URL(req.url, 'http://localhost').searchParams.get('lang') || ''; } catch (e) { /* noop */ }
+      docLang = (q === 'en' || q === 'ja') ? q : null;   /* zh 就是原文，不必改写 */
+    }
+
     /* 缓存里建变体可能抛（文件被删 / 编码异常），兜住，别让一个页面拖垮进程 */
     let v;
-    try { v = htmlVariant(file, st, geoLang); }
+    try { v = htmlVariant(file, st, geoLang, docPage, docLang); }
     catch (e) {
       console.error('[html]', p, e.code || e.message);
       return send(res, 500, { error: 'internal error' });
