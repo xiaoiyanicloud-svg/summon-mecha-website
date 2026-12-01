@@ -220,11 +220,14 @@ module.exports = async function handleAdmin(req, res, pathname) {
     /* 归档要能被看见：只列热文件会让 64MB 之后的线索"像消失了一样"，
        搜索、筛「待跟进」、翻页都只覆盖最近一段。
        但 12×64MB 归档全解析进内存会 OOM，所以设一条明确的降级线：
-       归档 ≤32MB 合并列出（每条带 archived 标记）；超过就只列热文件，
+       归档 ≤4MB 合并列出（每条带 archived 标记）；超过就只列热文件，
        并在响应里显式说明 omit 原因 —— 宁可降级，也不假装完整。
+       4MB 不是拍脑袋：实测 4/8/30MB 归档的列表 p50 为 68/113/448ms，
+       RSS 峰值 +48/+176/+252MB，30MB 时公开 health 被同步解析堵住 496ms
+       （见 DRILL-2026-12-01-archive.md）。内存大的机器可调高。
        阈值可用 ADMIN_ARCHIVE_INLINE_MAX 调整（测试用小值验证降级分支）。 */
     const envMax = parseInt(process.env.ADMIN_ARCHIVE_INLINE_MAX || '', 10);
-    const ARCHIVE_INLINE_MAX = Number.isFinite(envMax) && envMax > 0 ? envMax : 32 * 1024 * 1024;
+    const ARCHIVE_INLINE_MAX = Number.isFinite(envMax) && envMax > 0 ? envMax : 4 * 1024 * 1024;
     const archInfo = (function () { try { return store.archiveSummary(); } catch (e) { return { files: 0, bytes: 0 }; } })();
     const includeArchived = archInfo.bytes <= ARCHIVE_INLINE_MAX;
     let leads;

@@ -251,7 +251,7 @@ function loadLeads(){
         +'</tr>';}).join('')
       +'</table>'
       +((r.archivedIncluded===false&&r.archived>0)
-        ?'<p style="color:#8a6d3b;font-size:12px;margin-top:10px">另有 '+r.archived+' 条历史线索在归档文件中（'+(r.archivedBytes/1048576).toFixed(1)+'MB，超过列表合并阈值 32MB），本次未列出；请用「导出 CSV」或归档恢复流程查看。</p>'
+        ?'<p style="color:#8a6d3b;font-size:12px;margin-top:10px">另有 '+r.archived+' 条历史线索在归档文件中（'+(r.archivedBytes/1048576).toFixed(1)+'MB，超过列表合并阈值 4MB），本次未列出；请用「导出 CSV」或归档恢复流程查看。</p>'
         :'')
       +(leadPages>1?'<div style="display:flex;gap:8px;justify-content:center;margin-top:12px;align-items:center">'
         +'<button class="btn btn--ghost" '+(leadPage<=1?'disabled':'')+' onclick="window.__pg('+(leadPage-1)+')">‹ 上一页</button>'

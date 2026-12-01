@@ -604,8 +604,10 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
   读时由 `foldText()` 折叠 `_op:'merge'` 记录；整库重写只留给已认证、低频的后台改状态。
 - 归档不是垃圾桶。`store.readLeads()` 只覆盖热文件，任何"导出/统计/迁移"必须用
   `store.readAllLeads()`（归档 + 热文件）；只导热文件会让用户在 64MB 轮换后突然"少了一半客户"。
-  后台列表也一样：归档 ≤ `ADMIN_ARCHIVE_INLINE_MAX`（默认 32MB）时必须并入并标「归档」，
+  后台列表也一样：归档 ≤ `ADMIN_ARCHIVE_INLINE_MAX`（默认 4MB）时必须并入并标「归档」，
   超过就降级为只列热文件、在 `archivedIncluded:false` 里说清缺了多少——**不许静默少列**。
+  4MB 是实测出来的（30MB 归档：列表 p50 448ms、RSS +252MB、公开 health 被堵 496ms），
+  见 `DRILL-2026-12-01-archive.md`；调高前按同法重测。
   列表、CSV、JSON 导出三条路径各有一条硬化断言，任何一个退回 `readLeads()` 都会红。
 - 任何数据文件都必须挂在 `DATA_DIR` 下。`auth.js` 曾经把 `admin.json` 写死在 `server/data/`，
   Docker 挂卷部署时后台改的密码会写进镜像层，重新部署即失效——这类"配置不跟着走"的坑要按 bug 对待。
@@ -617,7 +619,7 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 | `leads.jsonl` 超过 `LEADS_MAX_BYTES`（默认 64MB ≈ 15 万条） | 整体归档到 `DATA_DIR/archive/leads-<时间>.jsonl`，新文件从空开始；控制台明确打印一行 |
 | 归档保留 | **未配置 `OFFSITE_DIR` 时只增不删**（归档是本机唯一一份历史，删了就没了）；配置后才按 12 份淘汰最旧的 |
 | 归档可读 | `/api/health` 报 `archives` / `archivedBytes`；后台汇总与两种导出（CSV / JSON）**都包含归档**；`leadsMeta` 标出 hot / archived |
-| 后台列表与归档 | 归档 ≤ `ADMIN_ARCHIVE_INLINE_MAX`（默认 32MB）时**并入列表**：可搜索、可翻页、每条带「归档」标记且**只读**（改状态/删除返回 409）；超过阈值则退回只列热文件，响应 `archivedIncluded:false` 并给出未列条数与字节数 —— 12×64MB 全解析会 OOM，宁可降级也不假装完整 |
+| 后台列表与归档 | 归档 ≤ `ADMIN_ARCHIVE_INLINE_MAX`（默认 4MB）时**并入列表**：可搜索、可翻页、每条带「归档」标记且**只读**（改状态/删除返回 409）；超过阈值则退回只列热文件，响应 `archivedIncluded:false` 并给出未列条数与字节数 —— 同步解析 30MB 归档要 448ms 且 RSS +252MB（`DRILL-2026-12-01-archive.md`），宁可降级也不假装完整 |
 | 同邮箱重复提交 | 追加一行 `{"_op":"merge",...}` 合并补丁，读时折叠；**不再整库重写**（15 万条时整库重写约 0.3–4s，公开端点可被任意触发） |
 | 残缺/撕裂行 | 计入 `tornLines` 并在 `/api/health` 暴露；启动时把尾部半截行按原始字节隔离到 `DATA_DIR/quarantine/`（base64，逐字节可还原），累计条数报 `quarantined` |
 | 写耐久 | 线索追加、合并补丁、口令/规则写入、整库重写、快照副本全部 `fdatasync` 后返回；`/api/health.fsync` 暴露状态，`LEADS_FSYNC=0` 可关（仅限一次性环境） |
