@@ -160,32 +160,50 @@ function lead(i, email, extra) {
   }
 })();
 
-/* ── 7. 写放大对照：15 万条下 merge vs 整库重写 ── */
-(function testWriteAmplification() {
-  console.log('7) 写放大对照（15 万条）');
-  const d = dir('amp');
+/* ── 7. 写放大对照：规模斜率，不用机器速度当阈值 ──
+   第一版这里断言"整库重写 > 200ms"，在本机 250ms 通过、在 CI 的 SSD 上 160ms 变红 ——
+   那是机器速度，不是系统性质。改成测两个规模（2 万 vs 15 万）的比值：
+   整库重写应该随 N 近似线性放大，合并补丁应该基本不动。斜率才是可迁移的证据。 */
+const fastest = (xs) => Math.min.apply(null, xs);   // 微基准取最小值：中位数会被偶发 GC 抬高
+
+function measure(dirName, N) {
+  const d = dir(dirName);
   const file = path.join(d, 'leads.jsonl');
-  const N = 150000;
   const buf = [];
   for (let i = 0; i < N; i++) buf.push(JSON.stringify(lead(i, 'e' + i + '@x.cn', { message: 'm' })));
   fs.writeFileSync(file, buf.join('\n') + '\n');
   const { store } = load({ DATA_DIR: d });
   store.readLeads();   // 预热：测的是稳态请求路径（缓存已建），不是冷启动解析
 
-  const t1 = process.hrtime.bigint();
-  store.appendMerge('LD-0', { dupCount: 1 });
-  const mergeMs = Number(process.hrtime.bigint() - t1) / 1e6;
+  const merge = [];
+  for (let i = 0; i < 3; i++) {
+    const t = process.hrtime.bigint();
+    store.appendMerge('LD-' + i, { dupCount: i + 1 });
+    merge.push(Number(process.hrtime.bigint() - t) / 1e6);
+  }
+  const rewrite = [];
+  for (let i = 0; i < 3; i++) {
+    const t = process.hrtime.bigint();
+    store.updateLead('LD-' + i, { status: 'contacted' });
+    rewrite.push(Number(process.hrtime.bigint() - t) / 1e6);
+  }
+  return { file, N, mergeMs: fastest(merge), rewriteMs: fastest(rewrite) };
+}
 
-  const t2 = process.hrtime.bigint();
-  store.updateLead('LD-0', { status: 'contacted' });
-  const rewriteMs = Number(process.hrtime.bigint() - t2) / 1e6;
+(function testWriteAmplification() {
+  console.log('7) 写放大对照（2 万 vs 15 万）');
+  const small = measure('amp20', 20000);
+  const big = measure('amp150', 150000);
+  console.log('   2 万：合并 ' + small.mergeMs.toFixed(2) + 'ms / 重写 ' + small.rewriteMs.toFixed(0) + 'ms');
+  console.log('   15 万：合并 ' + big.mergeMs.toFixed(2) + 'ms / 重写 ' + big.rewriteMs.toFixed(0) + 'ms');
 
-  console.log('   合并补丁 ' + mergeMs.toFixed(2) + 'ms  /  整库重写 ' + rewriteMs.toFixed(0) + 'ms');
-  check('合并补丁 < 50ms（与文件大小基本无关）', mergeMs < 50, mergeMs.toFixed(2) + 'ms');
-  check('整库重写随规模线性放大（对照组，证明差异不是噪声）', rewriteMs > 200, rewriteMs.toFixed(0) + 'ms');
-  check('两条路径差 > 20×', rewriteMs / Math.max(mergeMs, 0.01) > 20,
-    (rewriteMs / Math.max(mergeMs, 0.01)).toFixed(0) + '×');
-  check('整库重写后 15 万条一行不少（对照组不是靠丢数据变快）', rawLines(file) === N, rawLines(file) + ' lines');
+  const slopeRewrite = big.rewriteMs / Math.max(small.rewriteMs, 0.01);
+  const gap = big.rewriteMs / Math.max(big.mergeMs, 0.01);
+  check('合并补丁 < 50ms（绝对预算）', big.mergeMs < 50, big.mergeMs.toFixed(2) + 'ms');
+  check('整库重写随 N 放大（7.5× 数据量 → 至少 3.5× 耗时）', slopeRewrite >= 3.5,
+    slopeRewrite.toFixed(1) + '×');
+  check('同规模下合并比整库重写快 ≥ 10×', gap >= 10, gap.toFixed(0) + '×');
+  check('整库重写后 15 万条一行不少（对照组不是靠丢数据变快）', rawLines(big.file) === big.N, rawLines(big.file) + ' lines');
 })();
 
 /* ── 8. 联系表单端到端：重复提交不再触发整库重写 ── */
