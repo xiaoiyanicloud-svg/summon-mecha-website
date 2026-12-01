@@ -142,8 +142,11 @@ for (const { file, lang, doc } of PAGES) {
   if (doc && DOC_DICT && DOC_DICT.zh) {
     const dt = DOC_DICT.zh['page.' + doc + '.title'];
     const dd = DOC_DICT.zh['page.' + doc + '.desc'];
-    if (typeof dt === 'string' && title !== dt) local.push('静态 <title> 与词典 page.' + doc + '.title 不一致');
-    if (typeof dd === 'string' && desc !== dd) local.push('静态 description 与词典 page.' + doc + '.desc 不一致');
+    /* key 被删也要红：服务端与浏览器端都靠它，缺了会静默回退成中文页头 */
+    if (typeof dt !== 'string') local.push('词典缺 page.' + doc + '.title');
+    else if (title !== dt) local.push('静态 <title> 与词典 page.' + doc + '.title 不一致');
+    if (typeof dd !== 'string') local.push('词典缺 page.' + doc + '.desc');
+    else if (desc !== dd) local.push('静态 description 与词典 page.' + doc + '.desc 不一致');
   }
 
   /* 9. img alt */  const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
