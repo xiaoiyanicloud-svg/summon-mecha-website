@@ -570,7 +570,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 
 ```bash
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），42 项断言
-node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行 / 归档可见性 / 保留守卫 / 写放大，27 条断言
+node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync，43 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 ```
@@ -614,9 +614,10 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 | 归档保留 | **未配置 `OFFSITE_DIR` 时只增不删**（归档是本机唯一一份历史，删了就没了）；配置后才按 12 份淘汰最旧的 |
 | 归档可读 | `/api/health` 报 `archives` / `archivedBytes`；后台汇总与两种导出（CSV / JSON）**都包含归档**；`leadsMeta` 标出 hot / archived。后台**列表页仍只翻热文件**（分页与筛选都在热文件上做），归档用导出看 |
 | 同邮箱重复提交 | 追加一行 `{"_op":"merge",...}` 合并补丁，读时折叠；**不再整库重写**（15 万条时整库重写约 0.3–4s，公开端点可被任意触发） |
-| 残缺/撕裂行 | 计入 `tornLines` 并在 `/api/health` 暴露；恒为 0 才正常，非 0 意味着丢过单 |
+| 残缺/撕裂行 | 计入 `tornLines` 并在 `/api/health` 暴露；启动时把尾部半截行按原始字节隔离到 `DATA_DIR/quarantine/`（base64，逐字节可还原），累计条数报 `quarantined` |
+| 写耐久 | 线索追加、合并补丁、口令/规则写入、整库重写、快照副本全部 `fdatasync` 后返回；`/api/health.fsync` 暴露状态，`LEADS_FSYNC=0` 可关（仅限一次性环境） |
 | 未捕获异常 | 记日志 + 计数并继续服务；60 秒内累计 5 次（`FATAL_LIMIT`）主动 `exit 1`，交给 Docker / systemd 重启 |
-| `/api/health` | 暴露 `leads` / `leadsBytes` / `archives` / `archivedBytes` / `tornLines` / `fatals` / `trustProxy` / `memory` / `uptime` |
+| `/api/health` | 暴露 `leads` / `leadsBytes` / `archives` / `archivedBytes` / `tornLines` / `quarantined` / `fsync` / `fatals` / `trustProxy` / `memory` / `uptime` |
 | 后台"今日新增"与列表"今天" | 统一用本地零点时间窗，UTC+8 的 00:00–08:00 不再出现两个数字打架 |
 
 ### 10.4 性能基线（2 万条线索 / 8.5MB 的 leads.jsonl，本机 loopback）
@@ -674,7 +675,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ```bash
 npm test          # 八件套串行（含存储层回归）
-npm run test:store  # 只跑存储层回归（27 条断言，约 5 秒）
+npm run test:store  # 只跑存储层回归（43 条断言，约 6 秒）
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。
@@ -846,6 +847,20 @@ CI 与 `npm test` 都包含这一步，**改词典 → 重新 bump → 重新生
 - 静态资源引用带 `?v=`，同一页面内版本号必须一致；改完 JS/CSS 跑 `node _tools/bump.mjs`（已递归 `en/` `ja/`）。
 - 文件编码 UTF-8（无 BOM）、换行 LF、缩进 2 空格，见 `.editorconfig`。
 - 静态资源引用带 `?v=`，同一页面内版本号必须一致；改完 JS/CSS 记得统一升版本号。
+
+### 10.8 写耐久与崩溃一致性（改 append / rename 前必读）
+
+| 事实 | 结论 |
+|------|------|
+| `appendFileSync` / `writeFileSync` 返回 ≠ 落盘 | 只是交到内核页缓存。进程被 kill 不丢，**整机掉电 / 内核崩溃会丢最后若干行** |
+| 现在所有线索写入走 `appendDurable` | 写 → `fdatasync` → 关。本机 NVMe 实测每条约 **+1ms**（0.94ms → 1.96ms），日 50 条可忽略；HTTP 层 p95 差异 <1ms，属噪声 |
+| 整库重写 / 口令 / 规则走 `writeFileDurable` | tmp 写完先 fsync，再 `rename`，再对目录 fsync（Windows 不支持目录 fsync，自动跳过） |
+| 崩溃残行会被"吃掉两条" | 半截行 + 下一条追加粘成一条坏行。启动时 `store.init()` 检查文件尾 64KB，把残字节按 base64 原样隔离到 `quarantine/` 再截断，`quarantined` 累计计数 |
+| `LEADS_FSYNC=0` | 一键关闭（一次性环境/压测用）。生产上 `/api/health.fsync` 看到 `off` 应当报警 |
+| **fsync 不是万能的** | 消费级 SSD、RAID 卡可能先回 ACK 再落盘（无 PLP）。真正的持久性上限由盘的规格决定，代码只能保证"把 flush 请求发出去并等它回来" |
+
+> 崩溃一致性没法在虚拟机里"证明"：`kill -9` 只验证进程级（本来就不会丢），断电才有意义。
+> 这里能做的是把窗口从"未知"压到"一次 fsync"，并让每一次隔离都留痕可查。
 
 ## 11. 发布与回滚手册（A7）
 

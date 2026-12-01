@@ -30,7 +30,7 @@ function load(env) {
   for (const k of Object.keys(require.cache)) {
     if (k === storePath || k === contactPath) delete require.cache[k];
   }
-  ['DATA_DIR', 'LEADS_MAX_BYTES', 'OFFSITE_DIR'].forEach((k) => { delete process.env[k]; });
+  ['DATA_DIR', 'LEADS_MAX_BYTES', 'OFFSITE_DIR', 'LEADS_FSYNC'].forEach((k) => { delete process.env[k]; });
   Object.assign(process.env, env);
   return { store: require(storePath), contact: require(contactPath) };
 }
@@ -75,19 +75,42 @@ function lead(i, email, extra) {
   check('增量 < 400 字节（整库重写会是 ~300 字节×3 起步，量级随历史线性涨）', grew < 400, grew + 'B');
 })();
 
-/* ── 2. 撕裂行：不吞、不崩，但必须可见 ── */
+/* ── 2. 撕裂行：可观测，且启动修复不丢字节 ── */
 (function testTorn() {
-  console.log('2) 撕裂行可观测');
+  console.log('2) 撕裂行可观测 + 启动隔离');
   const d = dir('torn');
   const { store } = load({ DATA_DIR: d });
   [0, 1, 2].forEach((i) => store.appendLead(lead(i)));
   const file = path.join(d, 'leads.jsonl');
   /* 模拟"写到一半被 kill -9"：最后一行只有半个 JSON */
-  fs.appendFileSync(file, '{"id":"LD-torn","receivedAt":"2026-01-');
+  const torn = '{"id":"LD-torn","receivedAt":"2026-01-';
+  fs.appendFileSync(file, torn);
   store.invalidateLeads();
   check('残缺行不会让服务抛错', true);
   check('残缺行不计入线索数', store.leadCount() === 3, 'count=' + store.leadCount());
   check('残缺行被计数（tornLineCount）', store.tornLineCount() === 1, 'torn=' + store.tornLineCount());
+
+  /* 启动修复：原始字节先入隔离区再截断 */
+  const r = store.init();
+  check('init 识别并隔离尾部残行', !!(r && r.repaired), JSON.stringify(r));
+  check('隔离后热文件只剩 3 条完整记录', rawLines(file) === 3, 'lines=' + rawLines(file));
+  store.leadCount();   // 强制重解析：tornLines 是"最近一次解析"的结果
+  check('隔离后不再有残缺行', store.tornLineCount() === 0, 'torn=' + store.tornLineCount());
+  const qdir = path.join(d, 'quarantine');
+  const qfiles = fs.existsSync(qdir) ? fs.readdirSync(qdir).filter((f) => /^leads-torn-/.test(f)) : [];
+  check('隔离文件已生成', qfiles.length === 1, qfiles.join(','));
+  let b64 = '';
+  if (qfiles.length) {
+    const rec = JSON.parse(fs.readFileSync(path.join(qdir, qfiles[0]), 'utf8').trim());
+    b64 = Buffer.from(rec.raw_b64, 'base64').toString('utf8');
+    check('隔离区保存的是原始字节（base64 可还原）', b64 === torn, b64.slice(0, 20));
+  }
+  check('累计隔离条数进 stats / quarantineCount', store.quarantineCount() === 1, 'quarantined=' + store.quarantineCount());
+
+  /* 修复后再写：不能和残行粘连 */
+  store.appendLead(lead(9));
+  check('修复后新记录独立成行', rawLines(file) === 4, 'lines=' + rawLines(file));
+  check('修复后新记录可解析', store.readLeads().length === 4, 'count=' + store.readLeads().length);
 })();
 
 /* ── 3. 坏日期不再让 24h 去重永久失效 ── */
@@ -235,8 +258,63 @@ const contactDone = (function testContactDup() {
   });
 })();
 
-/* 第 8 项是异步的：等它落定再收尾 */
+/* 第 8 项是异步的：等它落定，再跑同步的第 9 项 */
 await contactDone;
+
+/* ── 9. 写耐久：fsync 真的被调用、成本可测、能一键关掉且看得见 ──
+   注意这条只证明"系统调用发生了"，证明不了"盘真的落了"——消费级 SSD/RAID 卡
+   可能先回 ACK 再落盘，那层谎言只能靠断电实验或企业盘的 PLP 规格书，不在本脚本能力内。 */
+(function testFsync() {
+  console.log('9) 写耐久（fsync）');
+  const real = fs.fdatasyncSync;
+  let calls = 0;
+  fs.fdatasyncSync = function (fd) { calls++; return real.call(fs, fd); };
+  try {
+    const d = dir('fsync-on');
+    const { store } = load({ DATA_DIR: d });
+    store.appendLead(lead(0));
+    const afterLead = calls;
+    store.appendMerge('LD-0', { dupCount: 1 });
+    const afterMerge = calls;
+    store.writeJson('t.json', { a: 1 });
+    const afterJson = calls;
+    store.updateLead('LD-0', { status: 'contacted' });
+    const afterRewrite = calls;
+
+    /* 快照单独用干净目录测：同一个 DATA_DIR 里分钟级时间戳会命中"已存在 → skipped"，拷不到文件 */
+    const s3 = load({ DATA_DIR: dir('fsync-snap') }).store;
+    s3.writeJson('settings.json', { a: 1 });
+    const beforeSnap = calls;
+    s3.snapshotData();
+    const afterSnap = calls;
+
+    check('appendLead 落盘走 fdatasync', afterLead >= 1, afterLead + ' 次');
+    check('appendMerge 落盘走 fdatasync', afterMerge > afterLead, (afterMerge - afterLead) + ' 次');
+    check('writeJson（口令/规则）落盘走 fdatasync', afterJson > afterMerge, (afterJson - afterMerge) + ' 次');
+    check('整库重写（tmp→rename）落盘走 fdatasync', afterRewrite > afterJson, (afterRewrite - afterJson) + ' 次');
+    check('快照副本落盘走 fdatasync', afterSnap > beforeSnap, (afterSnap - beforeSnap) + ' 次');
+
+    const N = 200;
+    const t = process.hrtime.bigint();
+    for (let i = 1; i <= N; i++) store.appendLead(lead(i));
+    const onMs = Number(process.hrtime.bigint() - t) / 1e6 / N;
+
+    let callsOff = 0;
+    fs.fdatasyncSync = function (fd) { callsOff++; return real.call(fs, fd); };
+    const s2 = load({ DATA_DIR: dir('fsync-off'), LEADS_FSYNC: '0' }).store;
+    const t2 = process.hrtime.bigint();
+    for (let i = 1; i <= N; i++) s2.appendLead(lead(i));
+    const offMs = Number(process.hrtime.bigint() - t2) / 1e6 / N;
+
+    console.log('   每条线索写入成本：fsync on ' + onMs.toFixed(2) + 'ms / off ' + offMs.toFixed(2) + 'ms（N=' + N + '）');
+    check('LEADS_FSYNC=0 时确实不调 fdatasync（开关有效）', callsOff === 0, callsOff + ' 次');
+    check('fsync 状态在健康字段可见（on/off）', store.fsyncMode() === 'on' && s2.fsyncMode() === 'off',
+      store.fsyncMode() + '/' + s2.fsyncMode());
+    check('fsync 单条成本 < 20ms（否则公开写路径不可接受）', onMs < 20, onMs.toFixed(2) + 'ms');
+  } finally {
+    fs.fdatasyncSync = real;
+  }
+})();
 
 const failed = results.filter((r) => !r.pass);
 console.log('—'.repeat(52));

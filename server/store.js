@@ -23,6 +23,53 @@ const ARCHIVE_KEEP = 12;
 
 function ensureDir() { fs.mkdirSync(DATA_DIR, { recursive: true }); }
 
+/* ── 写耐久（fsync）──
+   appendFileSync 只把字节交给内核页缓存，函数返回不等于落盘：进程被 kill 不丢，
+   整机掉电 / 内核崩溃会丢最后若干行 —— 而丢的正好是刚收到、还没进快照的那条线索。
+   这里把「写 → fdatasync → 关」走全；rename 之后同步目录项。
+   LEADS_FSYNC=0 只给一次性/CI 环境用：等于把 RPO 交还给运气，/api/health 会显示 off。 */
+const FSYNC = process.env.LEADS_FSYNC !== '0';
+
+function fsyncFile(file) {
+  const fd = fs.openSync(file, 'r+');
+  try { fs.fdatasyncSync(fd); } finally { fs.closeSync(fd); }
+}
+
+/* Windows 不支持对目录 fsync（open 'r' 直接 EPERM），这类平台只能靠文件系统日志；
+   失败一律吞掉，绝不因为"目录同步不了"影响主流程。 */
+function fsyncDir(dir) {
+  if (process.platform === 'win32') return;
+  let fd;
+  try { fd = fs.openSync(dir, 'r'); fs.fsyncSync(fd); }
+  catch (e) { /* 平台/权限不支持 */ }
+  finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch (e) { /* noop */ } } }
+}
+
+/* 追加一行并落盘。write 可能短写，必须循环到写完。 */
+function appendDurable(file, line) {
+  const buf = Buffer.from(line, 'utf8');
+  const fd = fs.openSync(file, 'a');
+  try {
+    let off = 0;
+    while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off);
+    if (FSYNC) fs.fdatasyncSync(fd);
+  } finally { fs.closeSync(fd); }
+}
+
+/* tmp + fsync + rename + 目录 fsync：原子替换，且"替换"本身也是耐久的 */
+function writeFileDurable(file, data) {
+  const tmp = file + '.tmp';
+  const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
+  const fd = fs.openSync(tmp, 'w');
+  try {
+    let off = 0;
+    while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off);
+    if (FSYNC) fs.fdatasyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, file);
+  fsyncDir(path.dirname(file));
+}
+
 let pruneWarned = false;
 
 /* 归档清理：**没有异地副本就不删**。
@@ -207,7 +254,7 @@ function syncCacheAfterWrite(apply) {
 function appendLead(lead) {
   ensureDir();
   rotateIfNeeded();
-  fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + '\n', 'utf8');
+  appendDurable(LEADS_FILE, JSON.stringify(lead) + '\n');
   syncCacheAfterWrite(function (list) { list.push(lead); });
   /* 首条线索落盘、且今天还没有快照时，立刻补一份 —— 不让"刚上线就丢数据"发生 */
   if (!lastSnapshotAt) maybeSnapshot();
@@ -220,7 +267,7 @@ function appendMerge(id, patch) {
   if (!id || !patch || typeof patch !== 'object') return false;
   ensureDir();
   rotateIfNeeded();
-  fs.appendFileSync(LEADS_FILE, JSON.stringify({ _op: 'merge', id: id, patch: patch, at: new Date().toISOString() }) + '\n', 'utf8');
+  appendDurable(LEADS_FILE, JSON.stringify({ _op: 'merge', id: id, patch: patch, at: new Date().toISOString() }) + '\n');
   syncCacheAfterWrite(function (list) {
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i] && list[i].id === id) { Object.assign(list[i], patch); return; }
@@ -240,6 +287,100 @@ function leadCount() {
 
 /* 最近一次解析里的残缺行数（0 才是正常）。健康检查/监控用。 */
 function tornLineCount() { return tornLines; }
+
+/* ── 启动修复：尾部残行隔离 ──
+   kill -9 / 掉电时最后一行可能只写了一半。它既不算线索，又会让下一条追加
+   （"半行 + 新行"）粘成一条坏行 —— 一次崩溃吃掉两条。
+   策略：启动时只看文件尾 64KB；残字节**先按原始字节（base64）归档到 quarantine/ 并落盘**，
+   再截断热文件。原始字节一个不丢，条数写进 stats.json，在 /api/health 暴露。
+   中段坏行不在这里动（那是人工编辑/更严重的损坏），仍由 tornLines 报出来。 */
+const QUARANTINE_DIR = path.join(DATA_DIR, 'quarantine');
+let quarantineLines = 0;
+let bootRepair = null;
+
+function quarantineStatsFile() { return path.join(QUARANTINE_DIR, 'stats.json'); }
+
+function readQuarantineStats() {
+  try {
+    const s = JSON.parse(fs.readFileSync(quarantineStatsFile(), 'utf8'));
+    return { lines: s.lines || 0, bytes: s.bytes || 0, lastAt: s.lastAt || null, lastFile: s.lastFile || null };
+  } catch (e) { return { lines: 0, bytes: 0, lastAt: null, lastFile: null }; }
+}
+
+function repairTornTail() {
+  let size;
+  try { size = fs.statSync(LEADS_FILE).size; } catch (e) { return null; }
+  if (!size) return null;
+
+  const TAIL = Math.min(size, 64 * 1024);
+  const fd = fs.openSync(LEADS_FILE, 'r');
+  let text;
+  try {
+    const buf = Buffer.alloc(TAIL);
+    fs.readSync(fd, buf, 0, TAIL, size - TAIL);
+    text = buf.toString('utf8');
+  } finally { fs.closeSync(fd); }
+
+  const nl = text.lastIndexOf('\n');
+  if (nl === text.length - 1) return null;            // 末尾就是换行：没有残行
+  const partialStart = size - TAIL + nl + 1;
+  const len = size - partialStart;
+  if (len <= 0) return null;
+
+  const pfd = fs.openSync(LEADS_FILE, 'r');
+  let rawBuf;
+  try {
+    rawBuf = Buffer.alloc(len);
+    fs.readSync(pfd, rawBuf, 0, len, partialStart);
+  } finally { fs.closeSync(pfd); }
+
+  /* 完整 JSON 只是缺换行（外部工具写的）：补一个换行即可，不隔离 */
+  let parsedOk = false;
+  try { parsedOk = !!JSON.parse(rawBuf.toString('utf8')); } catch (e) { parsedOk = false; }
+  if (parsedOk) {
+    appendDurable(LEADS_FILE, '\n');
+    console.warn('[store] leads.jsonl 末尾记录缺换行，已补（未隔离）');
+    return { repaired: false, appendedNewline: true };
+  }
+
+  fs.mkdirSync(QUARANTINE_DIR, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const qfile = path.join(QUARANTINE_DIR, 'leads-torn-' + stamp + '.jsonl');
+  appendDurable(qfile, JSON.stringify({
+    at: new Date().toISOString(),
+    source: 'leads.jsonl',
+    offset: partialStart,
+    bytes: len,
+    /* base64 保证原始字节一个不丢；utf8 预览仅供人看（可能是半个多字节字符） */
+    raw_b64: rawBuf.toString('base64'),
+    raw_preview: rawBuf.toString('utf8').slice(0, 200),
+  }) + '\n');
+  fs.truncateSync(LEADS_FILE, partialStart);
+  fsyncFile(LEADS_FILE);
+
+  const stats = readQuarantineStats();
+  stats.lines += 1;
+  stats.bytes += len;
+  stats.lastAt = new Date().toISOString();
+  stats.lastFile = path.basename(qfile);
+  writeFileDurable(quarantineStatsFile(), JSON.stringify(stats, null, 2));
+
+  console.warn('[store] 尾部 ' + len + ' 字节是半截记录（进程被杀/掉电），已隔离到 ' +
+    path.relative(DATA_DIR, qfile) + '；原始字节未丢，热文件已截到最后一个完整换行');
+  return { repaired: true, bytes: len, file: qfile };
+}
+
+/* 启动时调用一次（index.js 在 listen 之前）。可重复调用，幂等。 */
+function init() {
+  try { bootRepair = repairTornTail(); } catch (e) { console.error('[store] 启动修复失败：' + e.message); }
+  quarantineLines = readQuarantineStats().lines;
+  invalidateLeads();
+  return bootRepair;
+}
+
+function quarantineCount() { return quarantineLines; }
+function fsyncMode() { return FSYNC ? 'on' : 'off'; }
+function bootRepairInfo() { return bootRepair; }
 
 /* 文件体积（只 stat，不读内容），给 /api/health 做容量观测 */
 function leadsBytes() {
@@ -266,9 +407,7 @@ function findRecentByEmail(emailLc, withinMs) {
 /* 线索改写：整读 → 修改 → 原子替换（tmp + rename） */
 function rewriteLeads(list) {
   ensureDir();
-  const tmp = LEADS_FILE + '.tmp';
-  fs.writeFileSync(tmp, list.map(function (l) { return JSON.stringify(l); }).join('\n') + (list.length ? '\n' : ''), 'utf8');
-  fs.renameSync(tmp, LEADS_FILE);
+  writeFileDurable(LEADS_FILE, list.map(function (l) { return JSON.stringify(l); }).join('\n') + (list.length ? '\n' : ''));
   invalidateLeads();
 }
 
@@ -302,9 +441,8 @@ function readJson(name, fallback) {
 function writeJson(name, obj) {
   ensureDir();
   const file = path.join(DATA_DIR, name);
-  const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), 'utf8');
-  fs.renameSync(tmp, file);
+  /* 口令哈希、规则、方案卡都走这里：半写一次等于把后台锁在门外，必须 fsync + 原子替换 */
+  writeFileDurable(file, JSON.stringify(obj, null, 2));
 }
 
 /* ── T3: 日志轮换 ──
@@ -361,7 +499,14 @@ function snapshotData() {
   files.forEach(function (f) {
     const src = path.join(DATA_DIR, f);
     try {
-      if (fs.existsSync(src)) { fs.copyFileSync(src, path.join(dst, f)); copied++; }
+      if (fs.existsSync(src)) {
+        const to = path.join(dst, f);
+        fs.copyFileSync(src, to);
+        /* 副本也要落盘：快照的全部意义是"机器没了它还在"，只在页缓存里的副本不算数。
+           LEADS_FSYNC=0（一次性环境）时跟随关闭，避免"半开半关"的假象。 */
+        if (FSYNC) fsyncFile(to);
+        copied++;
+      }
     } catch (e) { console.error('[backup] 复制失败 ' + f + '：' + e.message); }
   });
 
@@ -371,11 +516,11 @@ function snapshotData() {
   try {
     const archives = listArchives();
     if (archives.length) {
-      fs.writeFileSync(path.join(dst, 'archive-manifest.json'), JSON.stringify({
+      writeFileDurable(path.join(dst, 'archive-manifest.json'), JSON.stringify({
         at: new Date().toISOString(),
         archives: archives,
         note: '归档正文不随快照复制；异地副本见 OFFSITE_DIR/archive/',
-      }, null, 2), 'utf8');
+      }, null, 2));
       copied++;
     }
   } catch (e) { console.error('[backup] 写归档清单失败：' + e.message); }
@@ -415,5 +560,5 @@ module.exports = {
   appendLead, appendMerge, readLeads, readAllLeads, leadCount, totalLeadCount, archivedLeadCount,
   listArchives, leadsBytes, findRecentByEmail, invalidateLeads, tornLineCount,
   updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
-  snapshotData, maybeSnapshot,
+  snapshotData, maybeSnapshot, init, quarantineCount, fsyncMode, bootRepairInfo,
 };

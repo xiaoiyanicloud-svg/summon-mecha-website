@@ -415,6 +415,10 @@ function route(req, res) {
       archivedBytes: archBytes,
       /* 残缺/截断行数：恒为 0 才正常，非 0 意味着丢过单（以前是静默的） */
       tornLines: (function () { try { return store.tornLineCount(); } catch (e) { return 0; } })(),
+      /* 历史累计隔离的半截行数（重启不清零）：>0 说明至少崩过一次 */
+      quarantined: (function () { try { return store.quarantineCount(); } catch (e) { return 0; } })(),
+      /* off = 有人关了 fsync，掉电会丢最后几行；生产上看到 off 应当报警 */
+      fsync: (function () { try { return store.fsyncMode(); } catch (e) { return 'unknown'; } })(),
       fatals: fatalCount,
       trustProxy: TRUST_PROXY,
       memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
@@ -580,6 +584,10 @@ server.on('error', function (e) {
   }
   process.exit(1);
 });
+
+/* 启动修复必须在收流量之前：把上次 kill -9 / 掉电留下的半截行隔离掉，
+   否则新线索会直接追加在它后面，两条粘成一条坏行。 */
+store.init();
 
 server.listen(PORT, function () {
   console.log('SUMMON MECHA server → http://localhost:' + PORT);
