@@ -18,7 +18,9 @@
     "copy:proposal": "node _tools/i18n-text.mjs --proposal _tools/pending-copy.zh.json",
     "meta": "node _tools/i18n-meta.mjs",
     "meta:check": "node _tools/i18n-meta.mjs --check",
-    "test": "node _tools/check.mjs && node _tools/i18n-lock.mjs --check && node _tools/i18n-text.mjs --check && node _tools/i18n-meta.mjs --check && node _tools/hardening.mjs && node _tools/smoke.mjs",
+    "gen:docs": "node _tools/gen-doc-lang.mjs",
+    "gen:docs:check": "node _tools/gen-doc-lang.mjs --check",
+    "test": "node _tools/check.mjs && node _tools/gen-doc-lang.mjs --check && node _tools/i18n-lock.mjs --check && node _tools/i18n-text.mjs --check && node _tools/i18n-meta.mjs --check && node _tools/hardening.mjs && node _tools/smoke.mjs",
     "restore:verify": "node _tools/restore-test.mjs",
     "backup:offsite": "node _tools/offsite-backup.mjs",
     "backup:selftest": "node _tools/offsite-backup.mjs --self-test"

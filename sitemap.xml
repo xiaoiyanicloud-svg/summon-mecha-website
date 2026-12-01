@@ -24,8 +24,8 @@
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trust.html"/>
-    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/trust.html?lang=en"/>
-    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/trust.html?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/en/trust.html"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/ja/trust.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/trust.html"/>
   </url>
 
@@ -36,8 +36,8 @@
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/sla.html"/>
-    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/sla.html?lang=en"/>
-    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/sla.html?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/en/sla.html"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/ja/sla.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/sla.html"/>
   </url>
 
@@ -48,8 +48,8 @@
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/privacy.html"/>
-    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/privacy.html?lang=en"/>
-    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/privacy.html?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/en/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/ja/privacy.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/privacy.html"/>
   </url>
 
@@ -60,8 +60,8 @@
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/terms.html"/>
-    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/terms.html?lang=en"/>
-    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/terms.html?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="en"    href="https://www.summonmecha.com/en/terms.html"/>
+    <xhtml:link rel="alternate" hreflang="ja"    href="https://www.summonmecha.com/ja/terms.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/terms.html"/>
   </url>
   <url>
@@ -83,5 +83,94 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/"/>
+  </url>
+
+  <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
+  <url>
+    <loc>https://www.summonmecha.com/en/trust.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trust.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/trust.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/trust.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/trust.html"/>
+  </url>
+  <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
+  <url>
+    <loc>https://www.summonmecha.com/en/sla.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/sla.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/sla.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/sla.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/sla.html"/>
+  </url>
+  <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
+  <url>
+    <loc>https://www.summonmecha.com/en/privacy.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/privacy.html"/>
+  </url>
+  <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
+  <url>
+    <loc>https://www.summonmecha.com/en/terms.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/terms.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/terms.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/terms.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/terms.html"/>
+  </url>
+  <!-- ja 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
+  <url>
+    <loc>https://www.summonmecha.com/ja/trust.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trust.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/trust.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/trust.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/trust.html"/>
+  </url>
+  <!-- ja 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
+  <url>
+    <loc>https://www.summonmecha.com/ja/sla.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/sla.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/sla.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/sla.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/sla.html"/>
+  </url>
+  <!-- ja 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
+  <url>
+    <loc>https://www.summonmecha.com/ja/privacy.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/privacy.html"/>
+  </url>
+  <!-- ja 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
+  <url>
+    <loc>https://www.summonmecha.com/ja/terms.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/terms.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/terms.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/terms.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/terms.html"/>
   </url>
 </urlset>

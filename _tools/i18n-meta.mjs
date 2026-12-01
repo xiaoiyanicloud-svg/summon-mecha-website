@@ -47,6 +47,15 @@ const PAGES = [
   { file: 'privacy.html', lang: 'zh', doc: 'privacy' },
   { file: 'terms.html', lang: 'zh', doc: 'terms' },
   { file: 'sla.html', lang: 'zh', doc: 'sla' },
+  /* 生成的静态法务页：头部必须是目标语言，且与词典同语言值逐字一致 */
+  { file: 'en/trust.html', lang: 'en', doc: 'trust' },
+  { file: 'en/privacy.html', lang: 'en', doc: 'privacy' },
+  { file: 'en/terms.html', lang: 'en', doc: 'terms' },
+  { file: 'en/sla.html', lang: 'en', doc: 'sla' },
+  { file: 'ja/trust.html', lang: 'ja', doc: 'trust' },
+  { file: 'ja/privacy.html', lang: 'ja', doc: 'privacy' },
+  { file: 'ja/terms.html', lang: 'ja', doc: 'terms' },
+  { file: 'ja/sla.html', lang: 'ja', doc: 'sla' },
 ];
 
 const LOCALE = { zh: 'zh_CN', en: 'en_US', ja: 'ja_JP' };
@@ -144,9 +153,9 @@ for (const { file, lang, doc } of PAGES) {
   /* 8b. 文档页：静态 head 必须与词典 zh 的 page.<name>.title/.desc 逐字一致。
      JS 加载后 apply() 会用词典覆写标题与描述，两边不一致就是"加载前后两句话"；
      服务端的 ?lang= 变体也从同一批 key 取值，这里是三方对齐的锚点。 */
-  if (doc && DOC_DICT && DOC_DICT.zh) {
-    const dt = DOC_DICT.zh['page.' + doc + '.title'];
-    const dd = DOC_DICT.zh['page.' + doc + '.desc'];
+  if (doc && DOC_DICT && DOC_DICT[lang]) {
+    const dt = DOC_DICT[lang]['page.' + doc + '.title'];
+    const dd = DOC_DICT[lang]['page.' + doc + '.desc'];
     /* key 被删也要红：服务端与浏览器端都靠它，缺了会静默回退成中文页头 */
     if (typeof dt !== 'string') local.push('词典缺 page.' + doc + '.title');
     else if (title !== dt) local.push('静态 <title> 与词典 page.' + doc + '.title 不一致');

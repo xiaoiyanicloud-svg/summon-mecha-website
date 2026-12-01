@@ -23,8 +23,8 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-/* 文档页（privacy/terms/sla/trust）只有一份中文 HTML，靠 JS 切成三语，
-   所以它们的"静态文本"只该与 zh 词典对得上 */
+/* 中文文档页只有一份源 HTML，en/ ja/ 下的同页由 _tools/gen-doc-lang.mjs 生成，
+   生成时就直接用了词典值，所以它们的静态文本应当与对应语言的词典完全一致 */
 const PAGES = [
   { file: 'index.html', lang: 'zh' },
   { file: 'en/index.html', lang: 'en' },
@@ -33,6 +33,14 @@ const PAGES = [
   { file: 'terms.html', lang: 'zh' },
   { file: 'sla.html', lang: 'zh' },
   { file: 'trust.html', lang: 'zh' },
+  { file: 'en/privacy.html', lang: 'en' },
+  { file: 'en/terms.html', lang: 'en' },
+  { file: 'en/sla.html', lang: 'en' },
+  { file: 'en/trust.html', lang: 'en' },
+  { file: 'ja/privacy.html', lang: 'ja' },
+  { file: 'ja/terms.html', lang: 'ja' },
+  { file: 'ja/sla.html', lang: 'ja' },
+  { file: 'ja/trust.html', lang: 'ja' },
 ];
 const argv = process.argv.slice(2);
 const FIX = argv.includes('--fix');

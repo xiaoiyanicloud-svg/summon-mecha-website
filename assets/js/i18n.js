@@ -227,7 +227,7 @@
       /* 文档页外壳 */
       'doc.home': '返回首页',
       'doc.langAria': '切换语言',
-      'doc.updated': '最后更新',
+      'doc.updated': '最后更新：',
       'doc.cta': '获取方案与报价',
       'doc.legal': '法律与合规',
       'doc.pending': '相关主体与资质信息以官方登记为准；具体承诺以双方签署的合同为准。',
@@ -629,18 +629,18 @@
          and apply() uses it to pick page.<name>.title / .desc for document.title.
          Pages without data-page (the homepage) behave exactly as before. */
       'page.trust.title': 'Trust & Compliance | Legal Entity, Credentials, Delivery Process | SUMMON MECHA',
-      'page.trust.desc': 'Corporate identity, credentials, delivery process, client cases and independent verification links for SUMMON MECHA. Registry information that has not been configured is not shown, and is never replaced with an estimate.',
+      'page.trust.desc': 'Corporate identity, credentials, delivery process, client cases and verification links. Unconfigured registry data is not shown, never estimated.',
       'page.privacy.title': 'Privacy & Data Protection | SUMMON MECHA',
       'page.privacy.desc': 'What we collect, how we use it, where it is stored, how AI processing and third-party transfers work, and how to access, correct or delete your information.',
       'page.terms.title': 'Terms of Service | SUMMON MECHA',
       'page.terms.desc': 'Quotation, pricing, cost breakdown, delivery, payment, change and cancellation rules for SUMMON MECHA robotics deployment services, plus IP and liability notes.',
-      'page.sla.title': 'Service Levels & Performance Guarantees | Response Times, Liability, Insurance | SUMMON MECHA',
+      'page.sla.title': 'Service Levels & Assurance | Response, Liability, Insurance | SUMMON MECHA',
       'page.sla.desc': 'Support channels and ticket workflow, service level targets, and how liability is allocated for equipment damage, personal injury and data breach, including insurance cover.',
 
       /* Doc page shell */
       'doc.home': 'Back to home',
       'doc.langAria': 'Switch language',
-      'doc.updated': 'Last updated',
+      'doc.updated': 'Last updated: ',
       'doc.cta': 'Get a plan and quote',
       'doc.legal': 'Legal & compliance',
       'doc.pending': 'Corporate and certification details are governed by official registries; specific commitments are governed by the signed contract.',
@@ -1052,7 +1052,7 @@
       /* ドキュメントページの外枠 */
       'doc.home': 'トップへ戻る',
       'doc.langAria': '言語を切り替える',
-      'doc.updated': '最終更新',
+      'doc.updated': '最終更新：',
       'doc.cta': 'プランとお見積もりを依頼',
       'doc.legal': '法務・コンプライアンス',
       'doc.pending': '法人情報および資格は公式の登記情報に基づきます。個別の約束事は双方が締結する契約に基づきます。',

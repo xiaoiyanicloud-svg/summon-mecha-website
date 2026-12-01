@@ -38,6 +38,9 @@ jobs:
       - name: 全站自检（UTF-8 / 内链 / head / 版本号 / 结构指纹）
         run: node _tools/check.mjs
 
+      - name: 法务页生成结果必须与源一致（手改生成文件会红）
+        run: node _tools/gen-doc-lang.mjs --check
+
       - name: 三语结构锁（en/ja 漂移不得变大）
         run: node _tools/i18n-lock.mjs --check
 

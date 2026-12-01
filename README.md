@@ -655,11 +655,11 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → hardening.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → hardening.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 六件套串行
+npm test          # 七件套串行
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。
@@ -786,6 +786,32 @@ node _tools/i18n-meta.mjs --check   # CI
 
 `hardening.mjs` 另外守住缓存层：同一 `Accept-Language` 下，中文与 `?lang=en` 的 **ETag 必须不同**；
 拿中文 ETag 去请求英文变体**不得命中 304**（否则浏览器会继续显示中文标题），同语言 ETag 才正常 304。
+
+### 10.6.5 法务页的静态多语言化（生成的，不手写）
+
+10.6.4 解决了"卡片是中文"，但没解决**正文**：社交爬虫和搜索引擎看到 `?lang=en` 的页面，
+正文仍然是中文，只有 JS 会在浏览器里换成英文。参数化 URL 也不是一个能被独立收录、独立分享的地址。
+
+所以 `trust/privacy/terms/sla` 四个中文页仍是唯一源，`_tools/gen-doc-lang.mjs` 从它们生成
+`en/{trust,privacy,terms,sla}.html` 与 `ja/{…}.html` 共 8 个静态页：
+
+- `html/lang/data-lang/data-lang-fixed/data-page`、顶部加"生成文件，请勿手改"标记；
+- `<title>`、description、`og:*`、`twitter:*` 全部换成目标语言，`og:locale` 同步；
+- canonical 与 `og:url` 指向 `/{lang}/<page>.html`，四条 hreflang 重映射（zh→根页、en→`/en/`、ja→`/ja/`、x-default→根页）；
+- 两块 JSON-LD 用 `JSON.parse` 改字段再序列化，不做字符串替换（否则容易改出坏 JSON）；
+- 正文 `[data-i18n]` 的文本与 `placeholder`/`aria` 属性按目标语言词典替换；
+- 语言按钮改成**指向静态变体的 `<a href>`**（`i18n.js` 对 http(s) 下的 `.lang__btn` 链接只写偏好、不拦跳转）。
+  中文源页也一并改了，于是三语之间每次切换都是一次真实导航，地址栏、分享链接、爬虫看到的正文三者一致；
+  `file://` 直接打开时没有子站，脚本仍会拦下用原地切换。
+
+`--check` 重新生成后与磁盘逐字节比对，手改生成页会直接红；`npm run gen:docs` 重新生成。
+CI 与 `npm test` 都包含这一步，**改词典 → 重新 bump → 重新生成**是固定顺序（生成页里也有 `?v=` 引用）。
+
+`sitemap.xml` 已把旧的 `?lang=en/ja` 地址换成静态地址，并补上 8 条独立 URL（各带完整 alternate 组）。
+`?lang=` 的服务端头部本地化（10.6.4）保留为兜底：老链接、外链、历史邮件里的参数地址仍然能拿到正确标题。
+
+`i18n-text` 与 `i18n-meta` 的页面清单已加入这 8 个生成页：前者验证生成页的静态文本与对应语言词典逐字一致，
+后者验证 head 是目标语言、`og:url==canonical`、`og:locale` 与语言匹配、CJK 泄漏检查等 10 条规则。
 
 
 
