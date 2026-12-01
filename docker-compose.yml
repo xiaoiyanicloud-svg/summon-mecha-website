@@ -16,6 +16,7 @@ services:
       - LLM_BASE_URL=${LLM_BASE_URL:-}
       - LLM_MODEL=${LLM_MODEL:-}
       - ADMIN_LOGIN_RATE_MAX=${ADMIN_LOGIN_RATE_MAX:-8}
+      - ADMIN_IMPORT_MAX_BYTES=${ADMIN_IMPORT_MAX_BYTES:-134217728}
     volumes:
       - ./server/data:/app/server/data          # 线索/配置持久化到宿主机
     restart: unless-stopped

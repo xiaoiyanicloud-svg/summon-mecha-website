@@ -68,6 +68,12 @@ jobs:
       - name: 存储层回归（合并补丁 / 撕裂行 / 归档可见性 / 保留守卫 / 写放大）
         run: node _tools/store-regress.mjs
 
+      - name: 恢复校验自测（merge/delete 不得被当成坏行）
+        run: node _tools/restore-test.mjs --self-test
+
+      - name: 恢复链路回归（导出→导入 / 大 body / 归档迁移 / 快照完成标记）
+        run: node _tools/restore-regress.mjs
+
       - name: 认证与限流回归（sha256/旧档 scrypt 升级 / XFF 语义 / 双桶限流 / 口令恢复）
         run: node _tools/auth-regress.mjs
 

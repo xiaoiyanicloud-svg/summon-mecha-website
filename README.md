@@ -430,7 +430,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则 |
 | 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
 
-数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置。新增后台能力时在 `server/admin.js` 加路由、`server/admin-ui.js` 加标签页即可。
+数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。新增后台能力时在 `server/admin.js` 加路由、`server/admin-ui.js` 加标签页即可。
 
 **方案卡的两个字段容易漏**（`solutions.json` / `solutions-default.json`）：
 
@@ -581,12 +581,14 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 
 ```bash
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），61 项断言
-node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑，62 条断言
+node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，66 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 node _tools/deploy-manifest.mjs # Dockerfile COPY 必须覆盖全部公开页（含 en/ ja/）
 node _tools/package-static.mjs --check # 静态发布包只许公开文件，不得混入 server/ 与 *.md
+node _tools/restore-test.mjs --self-test # 恢复校验：2 条记录 + merge + delete 必须折叠通过
+node _tools/restore-regress.mjs  # 恢复链路：导出→导入、大 body、归档迁移、快照完成标记，9 项
 ```
 
 > 两个脚本默认都**不碰** `server/data/`。以前 smoke 直接打 8788，跑 19 次就往生产线索库塞了 19 条"冒烟测试"。
@@ -611,7 +613,8 @@ node _tools/package-static.mjs --check # 静态发布包只许公开文件，不
   忘了设也不会静默出错：服务启动时会警告，收到第一个带 `X-Forwarded-For` 的请求时还会再提醒一次。
 - **不要在高频接口里整份读写 `leads.jsonl`**。`store.readLeads()` 是 O(n) 解析，条数一多就是自伤；
   只要计数用 `store.leadCount()`，要单条去重用 `store.findRecentByEmail()`，都走签名缓存。
-  绕过 store 直接写文件的地方（如后台导入）必须调 `store.invalidateLeads()`。
+  后台导入现在走 `store.replaceAllLeadLines()`（临时文件 + fsync + rename + 旧归档移出），
+  不再直接 `writeFileSync`；改完仍会作废内存索引。
 - 公开端点上**禁止整库重写**。同邮箱24h去重以前走 `updateLead()`（整读+整写），15 万条时一次
   重复提交要 0.3–4 秒，而 `/api/contact` 谁都能打。现在改追加 `store.appendMerge(id, patch)`，
   读时由 `foldText()` 折叠 `_op:'merge'` 记录；后台改状态（已认证、低频）也一样走追加补丁，
@@ -661,9 +664,12 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 ### 10.5 备份与恢复演练
 
 - 服务启动时 + 每 6 小时（且确实有新线索时）把 `leads.jsonl`、`settings.json`、`rules.json`、
-  `solutions.json`、`admin.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
+  `solutions.json`、`admin.json`、`products.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
   有归档时额外写 `archive-manifest.json` 记下当时存在的归档文件与大小（归档正文不逐份复制，
   否则 12 × 64MB × 28 份会把盘吃光）。
+- **快照先写 `snap-<时间>.partial/`，最后写 `snapshot.json`（complete:true）再整体 rename。**
+  复制中断只会留下 `.partial`，`offsite-backup` 与 `restore-test` 都只认完成目录；
+  旧快照没有 `snapshot.json` 时按历史格式接受。
 - **快照是异步的**（`fs.promises` 复制 + `fdatasync`，都走线程池）。v1 用 `copyFileSync`：
   23MB / 5 份实测 600ms，这段时间整个进程不能处理请求；64MB / 1 份在本机约 250–300ms，
   机械盘或 NAS 会到秒级。现在主循环只在开始/结束各碰一次，复制期间正常接流量
@@ -671,8 +677,18 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
   两条约束写进代码：同一时刻只允许一份快照（重叠调用返回 `skipped:'busy'`）；
   复制窗口里落进来的半行由 `trimPartialTail` 截到最后一个换行，**只截副本、不动源文件**
   （源文件的半行仍由启动期 `repairTornTail` 隔离，两件事不能混）。
-- 恢复演练：`node _tools/restore-test.mjs`。它逐行解析快照、校验 id 不重复、字段齐全、时间可解析，
+- 恢复演练：`node _tools/restore-test.mjs`。它按 `foldText` 语义读快照：`_op:'merge'` 与
+  `_op:'delete'` 是合法记录，折叠后再校验 id 不重复、字段齐全、时间可解析；
+  旧版把补丁/墓碑当成“缺 receivedAt”，正常备份会被判坏（`--self-test` 固定跑 2 条记录 + merge + delete）。
   发现坏行直接退出码 1 —— **"有备份"不等于"能恢复"，这一步必须真跑。**
+- 导入/导出：`/api/admin/export` 导出 v3（含归档折叠记录、`products.json`）；`/api/admin/import`
+  默认接受 128MB body（`ADMIN_IMPORT_MAX_BYTES`），先整包校验，再由 `store.replaceAllLeadLines`
+  临时文件 + fsync + rename 原子替换 `leads.jsonl`；旧 `archive/` 整体移到
+  `backup/pre-restore-<时间>/`，不再和导入记录重复。导入支持数组内的 `_op:'merge'` / `_op:'delete'`。
+  崩溃中断由 `restore-journal.json` 在下次启动补完（热文件哈希匹配才移归档）。
+  快照异步复制期间导入会返回 409（避免得到半旧半新的备份）；快照结束后重试。
+  导入仍是**整包读进内存再解析**：15 万条 / 33.87MB body 实测服务 RSS 359MB、import 1.45s，
+  128MB 上限不是“内存安全线”，内存小的机器请按 `ADMIN_IMPORT_MAX_BYTES` 下调并先导出小批量。
 - 同盘快照只防误删和逻辑损坏，**不防磁盘/整机故障**。异地备份用 `_tools/offsite-backup.mjs`：
 
   ```bash
@@ -704,12 +720,12 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → hardening.mjs → store-regress.mjs → auth-regress.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
 npm test          # 十件套串行（含 URL 闭环、存储层与认证回归）
-npm run test:store  # 只跑存储层回归（62 条断言，约 11 秒）
+npm run test:store  # 只跑存储层回归（66 条断言，约 13 秒）
 npm run test:auth   # 只跑认证与限流回归（40 条断言，约 20 秒）
 npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）
 ```

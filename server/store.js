@@ -6,11 +6,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const fsp = fs.promises;
 const { pipeline } = require('stream/promises');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const LEADS_FILE = path.join(DATA_DIR, 'leads.jsonl');
+const RESTORE_JOURNAL = path.join(DATA_DIR, 'restore-journal.json');
 
 /* 线索文件体积上限（默认 64MB ≈ 15 万条）。
    这是最后一个没有上限的增长点：分布式换 IP + 换邮箱可以合法地把文件写到把磁盘占满，
@@ -159,10 +161,15 @@ function archivedLeadCount() {
 function readAllLeads() {
   const out = [];
   listArchives().forEach(function (a) {
-    try { Array.prototype.push.apply(out, foldText(fs.readFileSync(path.join(ARCHIVE_DIR, a.name), 'utf8')).list); }
-    catch (e) { console.error('[store] 读取归档失败 ' + a.name + '：' + e.message); }
+    try {
+      const list = foldText(fs.readFileSync(path.join(ARCHIVE_DIR, a.name), 'utf8')).list;
+      /* 不能 push.apply(out, list)：15 万条时参数个数超过 V8 调用栈上限，
+         导出直接 RangeError（2026-12-01 15 万条恢复压测抓到）。 */
+      for (let i = 0; i < list.length; i++) out.push(list[i]);
+    } catch (e) { console.error('[store] 读取归档失败 ' + a.name + '：' + e.message); }
   });
-  Array.prototype.push.apply(out, readLeads());
+  const hot = readLeads();
+  for (let i = 0; i < hot.length; i++) out.push(hot[i]);
   return out;
 }
 
@@ -263,6 +270,134 @@ function parseLeads() {
   const r = foldText(text);
   tornLines = r.torn;
   return r.list;
+}
+
+/* ── 恢复导入（P0-3）──
+   旧实现直接 fs.writeFileSync(leads.jsonl)：覆盖不是原子的、不 fsync，
+   且把归档留在原处 —— 导出的可见记录写进热文件后，读路径又把旧归档拼一遍，
+   同一条线索出现两次。这里把导入当成一次"换数据集"：
+     1. 先把所有行写到同目录临时文件 + fsync；
+     2. 写 restore-journal，rename 临时文件覆盖热文件（同一分区，原子）；
+     3. 把旧 archive/ 整体移到 backup/pre-restore-<时间>/，不再进入读路径；
+     4. 删 journal。
+   崩溃恢复：init() 会读 journal —— 热文件哈希等于新内容就补做第 3 步，
+   否则删临时文件、保留旧数据。 */
+function sha256File(file) {
+  try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
+  catch (e) { return ''; }
+}
+
+function leadLineFromItem(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    throw new Error('线索记录必须是对象');
+  }
+  if (item._op === 'merge') {
+    if (typeof item.id !== 'string' || !item.id) throw new Error('merge 缺 id');
+    if (!item.patch || typeof item.patch !== 'object' || Array.isArray(item.patch)) {
+      throw new Error('merge 缺 patch 对象');
+    }
+    return JSON.stringify(item);
+  }
+  if (item._op === 'delete') {
+    if (typeof item.id !== 'string' || !item.id) throw new Error('delete 缺 id');
+    return JSON.stringify(item);
+  }
+  if (item._op) throw new Error('未知 _op: ' + item._op);
+  if (typeof item.id !== 'string' || !item.id) throw new Error('线索缺 id');
+  if (!item.email) throw new Error('线索缺 email');
+  return JSON.stringify(item);
+}
+
+function leadLinesFromItems(items) {
+  if (!Array.isArray(items)) throw new Error('leads 必须是数组');
+  return items.map(leadLineFromItem);
+}
+
+function moveArchiveDir(backup) {
+  if (!fs.existsSync(ARCHIVE_DIR)) return 0;
+  let files = 0;
+  try { files = fs.readdirSync(ARCHIVE_DIR).filter(function (f) { return /^leads-.*\.jsonl$/.test(f); }).length; }
+  catch (e) { files = 0; }
+  let dst = backup;
+  for (let n = 2; fs.existsSync(dst); n++) dst = backup + '-' + n;
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  fs.renameSync(ARCHIVE_DIR, dst);
+  fsyncDir(path.dirname(dst));
+  archiveLineCache.clear();
+  invalidateArchiveSummary();
+  console.warn('[store] 导入前归档已移到 ' + path.relative(DATA_DIR, dst) +
+    '（' + files + ' 份；仍可人工找回，不参与当前读路径）');
+  return files;
+}
+
+function finishPendingRestore() {
+  if (!fs.existsSync(RESTORE_JOURNAL)) return false;
+  let j;
+  try { j = JSON.parse(fs.readFileSync(RESTORE_JOURNAL, 'utf8')); }
+  catch (e) {
+    try { fs.renameSync(RESTORE_JOURNAL, RESTORE_JOURNAL + '.bad'); } catch (e2) { /* 忽略 */ }
+    console.error('[store] restore-journal 无法解析，已改名为 .bad');
+    return false;
+  }
+  try {
+    const hotHash = sha256File(LEADS_FILE);
+    if (j.phase === 'hot' || (j.phase === 'prepared' && j.hash && hotHash === j.hash)) {
+      if (j.archiveBackup) moveArchiveDir(j.archiveBackup);
+      try { fs.unlinkSync(RESTORE_JOURNAL); fsyncDir(DATA_DIR); } catch (e) { /* 忽略 */ }
+      invalidateLeads();
+      console.warn('[store] 已补完上次未完成的导入归档切换');
+      return true;
+    }
+    /* 热文件还没被换掉：临时文件是垃圾，旧数据与旧归档都保持原样 */
+    if (j.temp) { try { fs.rmSync(j.temp, { force: true }); } catch (e) { /* 忽略 */ } }
+    try { fs.unlinkSync(RESTORE_JOURNAL); fsyncDir(DATA_DIR); } catch (e) { /* 忽略 */ }
+    return false;
+  } catch (e) {
+    console.error('[store] 恢复 journal 失败：' + e.message);
+    return false;
+  }
+}
+
+function replaceAllLeadLines(lines) {
+  if (!Array.isArray(lines)) throw new Error('lines 必须是数组');
+  /* 快照是异步复制的：复制到一半被导入 rename 掉，会得到"半旧半新"的备份。
+     导入是低频人工操作，直接让调用方稍后重试，比生成一份不可信的备份便宜。 */
+  if (snapshotRunning) throw new Error('快照进行中，请稍后重试');
+  ensureDir();
+  const text = lines.join('\n') + (lines.length ? '\n' : '');
+  const folded = foldText(text);
+  if (folded.torn) throw new Error('导入数据有 ' + folded.torn + ' 行无法解析');
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const tmp = path.join(DATA_DIR, '.leads-restore-' + process.pid + '-' + Date.now() + '.jsonl');
+  const backup = path.join(DATA_DIR, 'backup', 'pre-restore-' + stamp);
+  writeFileDurable(tmp, text);
+  const hash = sha256File(tmp);
+  const journal = {
+    at: new Date().toISOString(),
+    phase: 'prepared',
+    temp: tmp,
+    hash: hash,
+    archiveBackup: backup,
+  };
+  writeFileDurable(RESTORE_JOURNAL, JSON.stringify(journal, null, 2));
+  try {
+    fs.renameSync(tmp, LEADS_FILE);
+    fsyncDir(DATA_DIR);
+    writeFileDurable(RESTORE_JOURNAL, JSON.stringify(Object.assign({}, journal, { phase: 'hot' }), null, 2));
+    const archivesMoved = moveArchiveDir(backup);
+    try { fs.unlinkSync(RESTORE_JOURNAL); fsyncDir(DATA_DIR); } catch (e) { /* 下次启动会补 */ }
+    invalidateLeads();
+    invalidateArchiveSummary();
+    return { lines: lines.length, records: folded.list.length, archivesMoved: archivesMoved };
+  } catch (e) {
+    try { finishPendingRestore(); } catch (e2) { /* 保留 journal 给下次启动 */ }
+    throw e;
+  }
+}
+
+function replaceAllLeads(items) {
+  return replaceAllLeadLines(leadLinesFromItems(items));
 }
 
 /* 内部用：共享数组，只读，不要交给调用方 */
@@ -410,6 +545,7 @@ function repairTornTail() {
 
 /* 启动时调用一次（index.js 在 listen 之前）。可重复调用，幂等。 */
 function init() {
+  try { finishPendingRestore(); } catch (e) { console.error('[store] 恢复 journal 失败：' + e.message); }
   try { bootRepair = repairTornTail(); } catch (e) { console.error('[store] 启动修复失败：' + e.message); }
   quarantineLines = readQuarantineStats().lines;
   invalidateLeads();
@@ -534,6 +670,7 @@ let lastSnapshotAt = 0;
 let leadsAtSnapshot = -1;
 const SNAPSHOT_GAP = 6 * 3600 * 1000;   // 最短间隔 6 小时
 let snapshotRunning = false;             // 同一时刻只允许一份快照在写
+function isSnapshotRunning() { return snapshotRunning; }
 
 /* 异步版快照前的收尾：复制过程中可能有 append 落进来，副本最后一行可能是半截。
    就地截到最后一个换行符 —— 快照宁可少一条，也不能留一条 JSON 断尾，
@@ -588,21 +725,28 @@ async function fsyncPath(file) {
 async function snapshotData() {
   if (snapshotRunning) return { dir: '', files: 0, skipped: true, reason: 'busy' };
   snapshotRunning = true;
+  let partial = '';
   try {
     const dir = path.join(DATA_DIR, 'backup');
     await fsp.mkdir(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
-    const dst = path.join(dir, 'snap-' + stamp);
-    if (fs.existsSync(dst)) return { dir: dst, files: 0, skipped: true };
+    const base = path.join(dir, 'snap-' + stamp);
+    if (fs.existsSync(base)) return { dir: base, files: 0, skipped: true };
 
-    await fsp.mkdir(dst, { recursive: true });
-    const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'admin.json'];
+    partial = base + '.' + process.pid + '.partial';
+    /* 上次崩溃留下的半份：直接丢掉，绝不能让它被当成完整快照同步出去。
+       带 pid 是为了两个进程（或测试里两个 store 实例）同分钟启动时各写各的，
+       不能共用一个 .partial 目录。 */
+    try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
+    await fsp.mkdir(partial, { recursive: true });
+    const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'admin.json', 'products.json'];
+    const copiedNames = [];
     let copied = 0;
     for (const f of files) {
       const src = path.join(DATA_DIR, f);
       try {
         if (!fs.existsSync(src)) continue;
-        const to = path.join(dst, f);
+        const to = path.join(partial, f);
         /* 不能用 fsp.copyFile：Windows 的 CopyFileW 打开源文件时不允许并发写，
            复制窗口里来一条线索，append 的 openSync 会直接 EBUSY —— 公开表单 500。
            改成流拷贝（普通 CreateFile 共享读写），复制期间追加照常。 */
@@ -610,12 +754,13 @@ async function snapshotData() {
         /* 副本也要落盘：快照的全部意义是"机器没了它还在"，只在页缓存里的副本不算数。 */
         await fsyncPath(to);
         copied++;
+        copiedNames.push(f);
       } catch (e) { console.error('[backup] 复制失败 ' + f + '：' + e.message); }
     }
 
     /* 复制窗口内的半行：截掉，别让恢复端读到断尾 */
     try {
-      const cut = await trimPartialTail(path.join(dst, 'leads.jsonl'));
+      const cut = await trimPartialTail(path.join(partial, 'leads.jsonl'));
       if (cut) console.warn('[backup] 快照尾部半行已截断 ' + cut + ' 字节（复制期间有新写入）');
     } catch (e) { /* 文件不存在等，忽略 */ }
 
@@ -624,17 +769,56 @@ async function snapshotData() {
     try {
       const archives = listArchives();
       if (archives.length) {
-        writeFileDurable(path.join(dst, 'archive-manifest.json'), JSON.stringify({
+        writeFileDurable(path.join(partial, 'archive-manifest.json'), JSON.stringify({
           at: new Date().toISOString(),
           archives: archives,
           note: '归档正文不随快照复制；异地副本见 OFFSITE_DIR/archive/',
         }, null, 2));
         copied++;
+        copiedNames.push('archive-manifest.json');
       }
     } catch (e) { console.error('[backup] 写归档清单失败：' + e.message); }
 
+    /* 一个文件都没拷到（首次启动、数据目录还空）就不要留空快照。 */
+    if (copied === 0) {
+      try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
+      return { dir: base, files: 0, skipped: true };
+    }
+
+    /* 完成标记最后写；没有它的 snap-*.partial 永远不会被改成正式名字。 */
+    writeFileDurable(path.join(partial, 'snapshot.json'), JSON.stringify({
+      schema: 1,
+      complete: true,
+      at: new Date().toISOString(),
+      files: copiedNames.concat(['snapshot.json']),
+      leadsBytes: (function () { try { return fs.statSync(path.join(partial, 'leads.jsonl')).size; } catch (e) { return 0; } })(),
+    }, null, 2));
+    copied++;
+
+    /* 同一分区 rename 是原子的：offsite 只会看到完整目录，不会复制到一半。
+       若同分钟已有另一个进程先完成，直接让位，不覆盖也不报错。 */
+    if (fs.existsSync(base)) {
+      try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
+      partial = '';
+      return { dir: base, files: 0, skipped: true };
+    }
     try {
-      const snaps = (await fsp.readdir(dir)).filter(function (f) { return /^snap-/.test(f); }).sort();
+      await fsp.rename(partial, base);
+    } catch (e) {
+      if (fs.existsSync(base)) {
+        try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e2) { /* 忽略 */ }
+        partial = '';
+        return { dir: base, files: 0, skipped: true };
+      }
+      throw e;
+    }
+    partial = '';
+    fsyncDir(dir);
+
+    try {
+      const snaps = (await fsp.readdir(dir)).filter(function (f) {
+        return /^snap-/.test(f) && !f.endsWith('.partial');
+      }).sort();
       let over = snaps.length - SNAPSHOT_KEEP;
       for (const name of snaps) {
         if (over-- <= 0) break;
@@ -642,17 +826,12 @@ async function snapshotData() {
       }
     } catch (e) { /* 清理失败不影响本次快照 */ }
 
-    /* 一个文件都没拷到（首次启动、数据目录还空）就不要留空快照。 */
-    if (copied === 0) {
-      try { await fsp.rm(dst, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
-      return { dir: dst, files: 0, skipped: true };
-    }
-
     lastSnapshotAt = Date.now();
     try { leadsAtSnapshot = leadCount(); } catch (e) { leadsAtSnapshot = -1; }
-    return { dir: dst, files: copied, skipped: false };
+    return { dir: base, files: copied, skipped: false };
   } finally {
     snapshotRunning = false;
+    if (partial) { try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 已改名或忽略 */ } }
   }
 }
 
@@ -674,4 +853,6 @@ module.exports = {
   listArchives, archiveSummary, leadsBytes, findRecentByEmail, invalidateLeads, tornLineCount,
   updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
   snapshotData, maybeSnapshot, init, quarantineCount, fsyncMode, bootRepairInfo,
+  foldText, leadLinesFromItems, replaceAllLeads, replaceAllLeadLines, finishPendingRestore,
+  isSnapshotRunning,
 };

@@ -36,9 +36,21 @@ const SELF_TEST = argv.includes('--self-test');
 const log = (...a) => console.log(...a);
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
+function snapshotComplete(dir) {
+  const marker = path.join(dir, 'snapshot.json');
+  if (!fs.existsSync(marker)) return true;   // 旧快照没有完成标记，按历史格式接受
+  try {
+    const j = JSON.parse(fs.readFileSync(marker, 'utf8'));
+    return !!j && j.complete === true;
+  } catch (e) { return false; }
+}
+
 function listSnaps(dir) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((f) => /^snap-/.test(f) && fs.statSync(path.join(dir, f)).isDirectory()).sort();
+  return fs.readdirSync(dir)
+    .filter((f) => /^snap-/.test(f) && !f.endsWith('.partial') && fs.statSync(path.join(dir, f)).isDirectory())
+    .filter((f) => snapshotComplete(path.join(dir, f)))
+    .sort();
 }
 
 function readManifest(target) {
@@ -73,6 +85,7 @@ function copySnap(src, dst) {
 /* 校验副本：哈希、字节数、线索行数 */
 function verifySnap(dst, expected) {  const problems = [];
   if (!fs.existsSync(dst)) return ['目标快照目录不存在'];
+  if (!snapshotComplete(dst)) problems.push('snapshot.json 未标记 complete（半份快照）');
   for (const [name, meta] of Object.entries(expected || {})) {
     const f = path.join(dst, name);
     if (!fs.existsSync(f)) { problems.push(name + '：缺失'); continue; }
@@ -233,6 +246,12 @@ function selfTest() {
   const leads = [1, 2, 3].map((i) => JSON.stringify({ id: 'LD-self-' + i, receivedAt: new Date().toISOString(), email: 'a' + i + '@x.cn' })).join('\n') + '\n';
   fs.writeFileSync(path.join(snap, 'leads.jsonl'), leads);
   fs.writeFileSync(path.join(snap, 'settings.json'), JSON.stringify({ ai: {} }));
+  fs.writeFileSync(path.join(snap, 'snapshot.json'), JSON.stringify({ schema: 1, complete: true, files: ['leads.jsonl', 'settings.json'] }));
+
+  /* 半份快照：名字也以 snap- 开头，但没有完成标记；同步必须当它不存在 */
+  const partial = path.join(dataDir, 'backup', 'snap-2026-01-01T00-01.partial');
+  fs.mkdirSync(partial, { recursive: true });
+  fs.writeFileSync(path.join(partial, 'leads.jsonl'), '{"id":"HALF"}\n');
 
   /* 归档一份，验证它也会被镜像并纳入校验 */
   const archDir = path.join(dataDir, 'archive');

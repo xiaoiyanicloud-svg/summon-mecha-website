@@ -18,6 +18,13 @@ const DATA_DIR_LOG = require('./store').DATA_DIR;
 const LOGIN_RATE_MAX = parseInt(process.env.ADMIN_LOGIN_RATE_MAX || '8', 10);
 const LOGIN_GLOBAL_MAX = parseInt(process.env.ADMIN_LOGIN_GLOBAL_MAX || '200', 10);
 const LOGIN_WINDOW = 15 * 60 * 1000;
+/* 导入是唯一一个合理的大 body：15 万条线索导出约 22–34MB（字段多少决定），
+   LEADS_MAX_BYTES 默认 64MB 的文件转成 JSON 数组还会再涨；旧 256KB 只能导回 1%。
+   默认 128MB；非法值回落到默认，不让配置错误把导入静默关死。 */
+const IMPORT_MAX_BYTES = (function () {
+  const n = parseInt(process.env.ADMIN_IMPORT_MAX_BYTES || '', 10);
+  return Number.isFinite(n) && n > 0 ? n : 128 * 1024 * 1024;
+})();
 
 /* 操作审计：登录已有记录；关键写操作统一走这里，追记到 admin-log.jsonl */
 function logAct(ip, action, detail) {
@@ -278,16 +285,18 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const all = store.readAllLeads();
     const payload = {
       exportedAt: new Date().toISOString(),
-      version: 2,   // v2：leads 含归档区间的历史记录（v1 只有热文件）
+      version: 3,   // v3：leads 含归档区间的历史记录；products 随包；导入可按 _op 折叠
       settings: store.readJson('settings.json', {}),
       rules: store.readJson('rules.json', null),
       solutions: require('./content').getSolutions(),
+      products: store.readJson('products.json', null),
       leads: all,
       leadsMeta: {
         total: all.length,
         hot: store.leadCount(),
         archived: all.length - store.leadCount(),
         archives: store.listArchives().map(function (a) { return a.name; }),
+        format: 'folded',
       },
     };
     return send(res, 200, payload, {
@@ -295,9 +304,13 @@ module.exports = async function handleAdmin(req, res, pathname) {
     });
   }
 
-  /* D4: 导入恢复（覆盖式；字段校验失败整包拒绝，不写一半） */
+  /* D4: 导入恢复（覆盖式；先整包校验，再原子替换 leads 热文件）
+     旧实现直接用 fs.writeFileSync 覆盖 leads.jsonl：不是原子写、不 fsync，
+     而且归档区留在原处，导入的全量记录会和旧归档在 readAllLeads 里重复。
+     现在走 store.replaceAllLeadLines：临时文件 + fsync + rename，旧归档移到
+     backup/pre-restore-<时间>/（保留可人工找回，但不再参与读路径）。 */
   if (pathname === '/api/admin/import' && req.method === 'POST') {
-    const body = await readBody(req, res); if (body === null) return;
+    const body = await readBody(req, res, IMPORT_MAX_BYTES); if (body === null) return;
     const content = require('./content');
     if (body.solutions !== undefined) {
       const err = content.validateSolutions(body.solutions);
@@ -306,24 +319,37 @@ module.exports = async function handleAdmin(req, res, pathname) {
     if (body.rules !== undefined && body.rules !== null && !Array.isArray(body.rules)) {
       return send(res, 400, { error: 'rules 必须是数组或 null' });
     }
+    let leadLines = null;
     if (body.leads !== undefined) {
-      if (!Array.isArray(body.leads)) return send(res, 400, { error: 'leads 必须是数组' });
-      for (const l of body.leads) {
-        if (!l || typeof l !== 'object' || !l.id || !l.email) return send(res, 400, { error: 'leads 存在非法记录' });
+      try { leadLines = store.leadLinesFromItems(body.leads); }
+      catch (e) { return send(res, 400, { error: 'leads: ' + e.message }); }
+    }
+    if (body.products !== undefined && body.products !== null) {
+      const p = body.products;
+      if (!p || typeof p !== 'object' || Array.isArray(p) || !Array.isArray(p.products)) {
+        return send(res, 400, { error: 'products 必须是 { products: [...] } 或 null' });
       }
+    }
+    /* 快照异步复制期间导入会让孩子"半旧半新"。导入是低频人工操作，
+       先让调用方等快照结束，别生成一份不可信的备份。 */
+    if (typeof store.isSnapshotRunning === 'function' && store.isSnapshotRunning()) {
+      return send(res, 409, { error: '快照进行中，请 30 秒后重试' });
     }
     const counts = {};
     if (body.settings !== undefined && body.settings !== null) { store.writeJson('settings.json', body.settings); counts.settings = 1; }
     if (body.rules !== undefined) { store.writeJson('rules.json', body.rules && body.rules.length ? body.rules : null); counts.rules = (body.rules || []).length; }
     if (body.solutions !== undefined) { content.saveSolutions(body.solutions); counts.solutions = body.solutions.length; }
-    if (body.leads !== undefined) {
-      const fs2 = require('fs');
-      const file = require('path').join(store.DATA_DIR, 'leads.jsonl');
-      fs2.mkdirSync(store.DATA_DIR, { recursive: true });
-      fs2.writeFileSync(file, body.leads.map(function (l) { return JSON.stringify(l); }).join('\n') + (body.leads.length ? '\n' : ''), 'utf8');
-      store.invalidateLeads();   // 绕过了 store 的写入口，必须手动作废索引
-      counts.leads = body.leads.length;
+    if (body.products !== undefined) {
+      store.writeJson('products.json', body.products);
+      counts.products = body.products && Array.isArray(body.products.products) ? body.products.products.length : 0;
     }
+    if (leadLines !== null) {
+      const r = store.replaceAllLeadLines(leadLines);
+      counts.leads = r.records;
+      counts.leadLines = r.lines;
+      counts.archivesMoved = r.archivesMoved;
+    }
+    logAct(ip, 'data.import', JSON.stringify(counts));
     return send(res, 200, { ok: true, counts: counts });
   }
 
@@ -455,12 +481,18 @@ module.exports = async function handleAdmin(req, res, pathname) {
   return send(res, 404, { error: 'not found' });
 };
 
-function readBody(req, res) {
+function readBody(req, res, maxBytes) {
+  const limit = maxBytes || 256 * 1024;
   return new Promise(function (resolve) {
     let size = 0; const chunks = [];
+    const declared = Number(req.headers['content-length'] || 0);
+    if (declared > limit) {
+      send(res, 413, { error: 'too large', limit: limit });
+      resolve(null); req.destroy(); return;
+    }
     req.on('data', function (c) {
       size += c.length;
-      if (size > 256 * 1024) { send(res, 413, { error: 'too large' }); resolve(null); req.destroy(); return; }
+      if (size > limit) { send(res, 413, { error: 'too large', limit: limit }); resolve(null); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', function () {

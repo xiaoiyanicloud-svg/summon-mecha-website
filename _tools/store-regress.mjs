@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -143,8 +144,36 @@ function lead(i, email, extra) {
     store.readAllLeads().length === N, store.readAllLeads().length + ' vs ' + N);
 })();
 
-/* ── 5. 保留守卫：没有异地副本就不删归档 ── */
-(function testPruneGuard() {
+/* ── 4b. 15 万条导出视图：旧 push.apply 会在 V8 参数上限处栈溢出 ── */
+(function testReadAllLarge() {
+  console.log('4b) 15 万条导出视图');
+  const d = dir('readall-stack');
+  const N = 150000;
+  const lines = [];
+  for (let i = 0; i < N; i++) lines.push(JSON.stringify(lead(i)));
+  fs.mkdirSync(path.join(d, 'archive'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'archive', 'leads-2026-01-01T00-00-00.jsonl'), lines.join('\n') + '\n');
+  const { store } = load({ DATA_DIR: d });
+  let all;
+  try { all = store.readAllLeads(); } catch (e) { all = null; check('15 万条 readAllLeads 不崩溃', false, e.message); }
+  if (all) check('15 万条 readAllLeads 条数完整', all.length === N, all.length + ' vs ' + N);
+})();
+
+/* ── 4c. 快照复制期间禁止导入：不能生成"半旧半新"的备份 ── */
+await (async function testImportDuringSnapshot() {
+  console.log('4c) 快照/导入互斥');
+  const d = dir('import-snapshot');
+  const { store } = load({ DATA_DIR: d });
+  store.appendLead(lead(0));
+  const p = store.snapshotData();
+  let err = '';
+  try { store.replaceAllLeadLines([JSON.stringify(lead(1))]); }
+  catch (e) { err = e.message; }
+  check('快照复制期间导入被拒绝', /快照进行中/.test(err), err || '未拒绝');
+  await p;
+})();
+
+/* ── 5. 保留守卫：没有异地副本就不删归档 ── */(function testPruneGuard() {
   console.log('5) 归档保留守卫');
   const d = dir('prune');
   fs.mkdirSync(path.join(d, 'archive'), { recursive: true });
@@ -478,6 +507,43 @@ await (async function testTombstone() {
   const all = s2.readAllLeads();
   check('轮换边界删除：墓碑与目标同归档，读时已隐藏', all.length === 2 && !all.some(function (l) { return l.id === 'LD-1'; }),
     'len=' + all.length);
+})();
+
+/* ── 14. 恢复 journal：热文件换成功但归档没来得及移走，重启必须补完 ── */
+(function testRestoreJournal() {
+  console.log('14) 恢复 journal 崩溃补偿');
+  const d = dir('restore-journal');
+  const archive = path.join(d, 'archive');
+  fs.mkdirSync(archive, { recursive: true });
+  fs.writeFileSync(path.join(archive, 'leads-old.jsonl'),
+    JSON.stringify(lead(1)) + '\n');
+  const newText = JSON.stringify(lead(9, 'new@x.cn')) + '\n';
+  fs.writeFileSync(path.join(d, 'leads.jsonl'), newText);
+  const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(d, 'leads.jsonl'))).digest('hex');
+  const backup = path.join(d, 'backup', 'pre-restore-test');
+  fs.writeFileSync(path.join(d, 'restore-journal.json'), JSON.stringify({
+    phase: 'prepared', temp: path.join(d, '.gone.jsonl'), hash: hash, archiveBackup: backup,
+  }));
+  const { store } = load({ DATA_DIR: d });
+  const done = store.finishPendingRestore();
+  check('热文件已是新内容时，启动补完归档移动', done && !fs.existsSync(archive) && fs.existsSync(backup),
+    'done=' + done + ' 旧归档=' + (fs.existsSync(archive) ? '在' : '已移') + ' 备份=' + (fs.existsSync(backup) ? '在' : '缺'));
+
+  /* 反向：热文件还是旧的，journal 是上次没来得及 rename 的残留；不能动旧归档 */
+  const d2 = dir('restore-journal-old');
+  const arch2 = path.join(d2, 'archive');
+  fs.mkdirSync(arch2, { recursive: true });
+  fs.writeFileSync(path.join(arch2, 'leads-old.jsonl'), JSON.stringify(lead(1)) + '\n');
+  fs.writeFileSync(path.join(d2, 'leads.jsonl'), JSON.stringify(lead(2)) + '\n');
+  const tmp2 = path.join(d2, '.pending.jsonl');
+  fs.writeFileSync(tmp2, JSON.stringify(lead(3)) + '\n');
+  fs.writeFileSync(path.join(d2, 'restore-journal.json'), JSON.stringify({
+    phase: 'prepared', temp: tmp2, hash: 'not-the-hot-file-hash', archiveBackup: path.join(d2, 'backup', 'never'),
+  }));
+  const s2 = load({ DATA_DIR: d2 }).store;
+  const done2 = s2.finishPendingRestore();
+  check('热文件未替换时，清理临时文件且保留旧归档', done2 === false && !fs.existsSync(tmp2) && fs.existsSync(arch2) && !fs.existsSync(path.join(d2, 'restore-journal.json')),
+    'done=' + done2 + ' 临时=' + (fs.existsSync(tmp2) ? '在' : '已清') + ' 旧归档=' + (fs.existsSync(arch2) ? '在' : '缺'));
 })();
 
 const failed = results.filter((r) => !r.pass);
