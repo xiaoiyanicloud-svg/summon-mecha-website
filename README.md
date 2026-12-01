@@ -570,6 +570,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 
 ```bash
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），42 项断言
+node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行 / 归档可见性 / 保留守卫 / 写放大，27 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 ```
@@ -597,6 +598,11 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 - **不要在高频接口里整份读写 `leads.jsonl`**。`store.readLeads()` 是 O(n) 解析，条数一多就是自伤；
   只要计数用 `store.leadCount()`，要单条去重用 `store.findRecentByEmail()`，都走签名缓存。
   绕过 store 直接写文件的地方（如后台导入）必须调 `store.invalidateLeads()`。
+- 公开端点上**禁止整库重写**。同邮箱24h去重以前走 `updateLead()`（整读+整写），15 万条时一次
+  重复提交要 0.3–4 秒，而 `/api/contact` 谁都能打。现在改追加 `store.appendMerge(id, patch)`，
+  读时由 `foldText()` 折叠 `_op:'merge'` 记录；整库重写只留给已认证、低频的后台改状态。
+- 归档不是垃圾桶。`store.readLeads()` 只覆盖热文件，任何"导出/统计/迁移"必须用
+  `store.readAllLeads()`（归档 + 热文件）；只导热文件会让用户在 64MB 轮换后突然"少了一半客户"。
 - 任何数据文件都必须挂在 `DATA_DIR` 下。`auth.js` 曾经把 `admin.json` 写死在 `server/data/`，
   Docker 挂卷部署时后台改的密码会写进镜像层，重新部署即失效——这类"配置不跟着走"的坑要按 bug 对待。
 
@@ -604,9 +610,13 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 
 | 场景 | 行为 |
 |------|------|
-| `leads.jsonl` 超过 `LEADS_MAX_BYTES`（默认 64MB ≈ 15 万条） | 整体归档到 `DATA_DIR/archive/leads-<时间>.jsonl`，保留最近 12 份，新文件从空开始；控制台明确打印一行 |
+| `leads.jsonl` 超过 `LEADS_MAX_BYTES`（默认 64MB ≈ 15 万条） | 整体归档到 `DATA_DIR/archive/leads-<时间>.jsonl`，新文件从空开始；控制台明确打印一行 |
+| 归档保留 | **未配置 `OFFSITE_DIR` 时只增不删**（归档是本机唯一一份历史，删了就没了）；配置后才按 12 份淘汰最旧的 |
+| 归档可读 | `/api/health` 报 `archives` / `archivedBytes`；后台汇总与两种导出（CSV / JSON）**都包含归档**；`leadsMeta` 标出 hot / archived |
+| 同邮箱重复提交 | 追加一行 `{"_op":"merge",...}` 合并补丁，读时折叠；**不再整库重写**（15 万条时整库重写约 0.3–4s，公开端点可被任意触发） |
+| 残缺/撕裂行 | 计入 `tornLines` 并在 `/api/health` 暴露；恒为 0 才正常，非 0 意味着丢过单 |
 | 未捕获异常 | 记日志 + 计数并继续服务；60 秒内累计 5 次（`FATAL_LIMIT`）主动 `exit 1`，交给 Docker / systemd 重启 |
-| `/api/health` | 暴露 `leads` / `leadsBytes` / `fatals` / `trustProxy` / `memory` / `uptime`，可直接接监控 |
+| `/api/health` | 暴露 `leads` / `leadsBytes` / `archives` / `archivedBytes` / `tornLines` / `fatals` / `trustProxy` / `memory` / `uptime` |
 | 后台"今日新增"与列表"今天" | 统一用本地零点时间窗，UTC+8 的 00:00–08:00 不再出现两个数字打架 |
 
 ### 10.4 性能基线（2 万条线索 / 8.5MB 的 leads.jsonl，本机 loopback）
@@ -624,6 +634,8 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 - 服务启动时 + 每 6 小时（且确实有新线索时）把 `leads.jsonl`、`settings.json`、`rules.json`、
   `solutions.json`、`admin.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
+  有归档时额外写 `archive-manifest.json` 记下当时存在的归档文件与大小（归档正文不逐份复制，
+  否则 12 × 64MB × 28 份会把盘吃光）。
 - 恢复演练：`node _tools/restore-test.mjs`。它逐行解析快照、校验 id 不重复、字段齐全、时间可解析，
   发现坏行直接退出码 1 —— **"有备份"不等于"能恢复"，这一步必须真跑。**
 - 同盘快照只防误删和逻辑损坏，**不防磁盘/整机故障**。异地备份用 `_tools/offsite-backup.mjs`：
@@ -641,6 +653,8 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
   同步后会写 `manifest.json`（每个文件的 sha256 + 字节数），`--verify-only` 会重算哈希并对
   `leads.jsonl` 逐行解析 —— **篡改、截断、空文件都能检出**，自测里专门验证了这一点。
+  `data/archive/*.jsonl` 也会镜像到 `OFFSITE_DIR/archive/` 并纳入同一份 manifest
+  （归档是轮换后的历史线索，只同步快照等于没备份历史）；自测同时验证归档的镜像与篡改检出。
 
   定时执行：
   - Linux / macOS：`0 3 * * * cd /path/to/site && OFFSITE_DIR=/mnt/nas/summonmecha /usr/bin/node _tools/offsite-backup.mjs >> /var/log/sm-backup.log 2>&1`
@@ -655,11 +669,12 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → hardening.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → offsite-backup.mjs --self-test → hardening.mjs → store-regress.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 七件套串行
+npm test          # 八件套串行（含存储层回归）
+npm run test:store  # 只跑存储层回归（27 条断言，约 5 秒）
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。

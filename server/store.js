@@ -23,13 +23,82 @@ const ARCHIVE_KEEP = 12;
 
 function ensureDir() { fs.mkdirSync(DATA_DIR, { recursive: true }); }
 
+let pruneWarned = false;
+
+/* 归档清理：**没有异地副本就不删**。
+   归档是这台机器上唯一一份历史线索，删掉就真的没有了。OFFSITE_DIR 配好
+   （NAS / 移动硬盘 / 云盘同步目录，见 _tools/offsite-backup.mjs）之后才允许按份数淘汰。 */
 function pruneArchives(dir, keepN) {
+  if (!process.env.OFFSITE_DIR) {
+    if (!pruneWarned) {
+      pruneWarned = true;
+      console.warn('[store] 未配置 OFFSITE_DIR，归档只增不删（否则历史线索只剩这一份，删了就没了）');
+    }
+    return;
+  }
   try {
     const files = fs.readdirSync(dir)
       .filter(function (f) { return /^leads-.*\.jsonl$/.test(f); })
       .sort();
-    while (files.length > keepN) fs.unlinkSync(path.join(dir, files.shift()));
+    while (files.length > keepN) {
+      const victim = path.join(dir, files.shift());
+      console.warn('[store] 淘汰最旧归档（已有异地副本）：' + path.basename(victim));
+      fs.unlinkSync(victim);
+    }
   } catch (e) { /* 目录不存在等，忽略 */ }
+}
+
+/* ── 归档（rotate 出来的历史文件）──
+   轮换本身没问题，问题在轮换之后：归档文件只被写、从没被读过，
+   后台/导出/去重全看不见它，等于「把历史扫进地毯下面」。
+   这里补上只读视图：清单、条数（按文件签名缓存，归档不可变所以只算一次）、
+   以及导出用的全量解析。热路径（/api/health、列表）不碰这些函数。 */
+function listArchives() {
+  try {
+    return fs.readdirSync(ARCHIVE_DIR)
+      .filter(function (f) { return /^leads-.*\.jsonl$/.test(f); })
+      .sort()
+      .map(function (name) {
+        const st = fs.statSync(path.join(ARCHIVE_DIR, name));
+        return { name: name, bytes: st.size, mtimeMs: st.mtimeMs };
+      });
+  } catch (e) { return []; }
+}
+
+const archiveLineCache = new Map();   // name -> { sig, lines }
+
+function archiveLineCount(a) {
+  const sig = a.bytes + ':' + a.mtimeMs;
+  const hit = archiveLineCache.get(a.name);
+  if (hit && hit.sig === sig) return hit.lines;
+  let lines = 0;
+  try {
+    const text = fs.readFileSync(path.join(ARCHIVE_DIR, a.name), 'utf8');
+    const r = foldText(text);
+    lines = r.list.length;
+  } catch (e) { lines = 0; }
+  archiveLineCache.set(a.name, { sig: sig, lines: lines });
+  return lines;
+}
+
+function archivedLeadCount() {
+  return listArchives().reduce(function (n, a) { return n + archiveLineCount(a); }, 0);
+}
+
+/* 导出/迁移用：归档 + 当前文件，按时间顺序（归档文件名带 ISO 时间戳，天然有序） */
+function readAllLeads() {
+  const out = [];
+  listArchives().forEach(function (a) {
+    try { Array.prototype.push.apply(out, foldText(fs.readFileSync(path.join(ARCHIVE_DIR, a.name), 'utf8')).list); }
+    catch (e) { console.error('[store] 读取归档失败 ' + a.name + '：' + e.message); }
+  });
+  Array.prototype.push.apply(out, readLeads());
+  return out;
+}
+
+/* 当前线索条数 + 归档条数：后台「总数」不能只报热文件，否则 64MB 后看起来像数据没了 */
+function totalLeadCount() {
+  return leadCount() + archivedLeadCount();
 }
 
 /* 超限就整体归档。返回 true 表示发生了轮换（调用方日志里能看出来）。 */
@@ -40,12 +109,18 @@ function rotateIfNeeded() {
   try {
     fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const dst = path.join(ARCHIVE_DIR, 'leads-' + stamp + '.jsonl');
+    /* renameSync 会静默覆盖同名目标：同一秒内轮换两次（阈值被调小、或压力测试）
+       就会把上一份归档整份吃掉。加 -2/-3 后缀保证一份都不丢。 */
+    let dst = path.join(ARCHIVE_DIR, 'leads-' + stamp + '.jsonl');
+    for (let n = 2; fs.existsSync(dst); n++) {
+      dst = path.join(ARCHIVE_DIR, 'leads-' + stamp + '-' + n + '.jsonl');
+    }
     fs.renameSync(LEADS_FILE, dst);
     invalidateLeads();
     pruneArchives(ARCHIVE_DIR, ARCHIVE_KEEP);
     console.warn('[store] leads.jsonl 已达 ' + (size / 1048576).toFixed(1) + 'MB 上限，归档到 ' +
-      path.relative(DATA_DIR, dst) + '（保留最近 ' + ARCHIVE_KEEP + ' 份）');
+      path.relative(DATA_DIR, dst) + '（当前保留策略：' +
+      (process.env.OFFSITE_DIR ? '最多 ' + ARCHIVE_KEEP + ' 份' : '不删除，需配置 OFFSITE_DIR') + '）');
     return true;
   } catch (e) {
     console.error('[store] 归档失败，继续追加：', e.message);
@@ -62,6 +137,7 @@ function rotateIfNeeded() {
    注意：对外永远返回数组副本 —— 调用方有 .reverse() / .sort() 之类的原地操作，
    直接给缓存引用会被改乱。 */
 let leadsCache = null;   // { sig, list }
+let tornLines = 0;       // 最近一次解析里读不懂的行数（写到一半/人工编辑），暴露到 /api/health
 
 function leadFileSig() {
   try {
@@ -72,13 +148,38 @@ function leadFileSig() {
   }
 }
 
+/* 把一份 JSONL 文本折成对象数组。
+   _op:'merge' 是「合并补丁」记录：同邮箱 24h 内重复提交不再整库重写，
+   只追加一行补丁，读的时候折叠到目标条目上（见 appendMerge 与 contact.js）。
+   读不懂的行只计数、不抛错 —— 但必须能被监控看见，否则就是静默丢单。 */
+function foldText(text) {
+  const list = [];
+  const byId = new Map();
+  let torn = 0;
+  const lines = String(text).split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const s = lines[i].trim();
+    if (!s) continue;
+    let o;
+    try { o = JSON.parse(s); } catch (e) { torn++; continue; }
+    if (!o || typeof o !== 'object') { torn++; continue; }
+    if (o._op === 'merge') {
+      const at = byId.get(o.id);
+      if (at !== undefined && o.patch && typeof o.patch === 'object') Object.assign(list[at], o.patch);
+      continue;
+    }
+    if (typeof o.id === 'string') byId.set(o.id, list.length);
+    list.push(o);
+  }
+  return { list, torn };
+}
+
 function parseLeads() {
-  try {
-    return fs.readFileSync(LEADS_FILE, 'utf8').split('\n')
-      .filter(function (l) { return l.trim(); })
-      .map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } })
-      .filter(Boolean);
-  } catch (e) { return []; }
+  let text;
+  try { text = fs.readFileSync(LEADS_FILE, 'utf8'); } catch (e) { tornLines = 0; return []; }
+  const r = foldText(text);
+  tornLines = r.torn;
+  return r.list;
 }
 
 /* 内部用：共享数组，只读，不要交给调用方 */
@@ -94,13 +195,38 @@ function leadsList() {
    同一秒内追加两次可能签名不变，不能只依赖 stat。 */
 function invalidateLeads() { leadsCache = null; }
 
+/* 追加之后同步内存缓存：自己写的记录自己折进缓存，不必作废再全量重解析。
+   2 万条时一次重解析 100ms、15 万条时 1s —— 高频写 + 高频读的站点会被这一下拖死。
+   只有在缓存不存在（冷启动/刚被外部改动作废）时才退回「下次读时重解析」。 */
+function syncCacheAfterWrite(apply) {
+  if (!leadsCache) return;
+  apply(leadsCache.list);
+  leadsCache.sig = leadFileSig();
+}
+
 function appendLead(lead) {
   ensureDir();
   rotateIfNeeded();
   fs.appendFileSync(LEADS_FILE, JSON.stringify(lead) + '\n', 'utf8');
-  invalidateLeads();
+  syncCacheAfterWrite(function (list) { list.push(lead); });
   /* 首条线索落盘、且今天还没有快照时，立刻补一份 —— 不让"刚上线就丢数据"发生 */
   if (!lastSnapshotAt) maybeSnapshot();
+}
+
+/* 合并补丁：同邮箱 24h 内重复提交时调用。
+   只追加一行 {_op:'merge'}，不重写整库 —— 15 万条时整库重写要 3.9 秒，
+   而这是公开端点，任何人都能触发。折叠在 parseLeads/foldText 里完成。 */
+function appendMerge(id, patch) {
+  if (!id || !patch || typeof patch !== 'object') return false;
+  ensureDir();
+  rotateIfNeeded();
+  fs.appendFileSync(LEADS_FILE, JSON.stringify({ _op: 'merge', id: id, patch: patch, at: new Date().toISOString() }) + '\n', 'utf8');
+  syncCacheAfterWrite(function (list) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i] && list[i].id === id) { Object.assign(list[i], patch); return; }
+    }
+  });
+  return true;
 }
 
 function readLeads() {
@@ -112,20 +238,25 @@ function leadCount() {
   return leadsList().length;
 }
 
+/* 最近一次解析里的残缺行数（0 才是正常）。健康检查/监控用。 */
+function tornLineCount() { return tornLines; }
+
 /* 文件体积（只 stat，不读内容），给 /api/health 做容量观测 */
 function leadsBytes() {
   try { return fs.statSync(LEADS_FILE).size; } catch (e) { return 0; }
 }
 
 /* 24 小时内同邮箱的最近一条（反重复提交用）。
-   文件是按时间追加的，从尾部往前扫，遇到超出窗口的记录直接停。 */
+   文件是按时间追加的，从尾部往前扫；只有「日期可解析且确实超出窗口」才停。
+   原实现是 `Date.parse(...) || 0` 后直接 break —— 末尾只要有一条缺 receivedAt 的老记录，
+   整个去重就永远失效，重复提交重新变成整库重写。 */
 function findRecentByEmail(emailLc, withinMs) {
   const list = leadsList();
   const now = Date.now();
   for (let i = list.length - 1; i >= 0; i--) {
     const l = list[i];
-    const t = Date.parse(l && l.receivedAt) || 0;
-    if (now - t >= withinMs) break;
+    const t = Date.parse(l && l.receivedAt);
+    if (Number.isFinite(t) && now - t >= withinMs) break;
     if (!l || l.spam || typeof l.email !== 'string') continue;
     if (l.email.toLowerCase() === emailLc) return l;
   }
@@ -234,6 +365,21 @@ function snapshotData() {
     } catch (e) { console.error('[backup] 复制失败 ' + f + '：' + e.message); }
   });
 
+  /* 归档清单：归档文件本身不拷进每份快照（12 × 64MB × 28 份会把盘吃光），
+     但必须记下「当时存在哪些归档、多大」，恢复时才知道缺了什么。
+     真正把归档拷出机器的是 _tools/offsite-backup.mjs（它按文件同步 archive/）。 */
+  try {
+    const archives = listArchives();
+    if (archives.length) {
+      fs.writeFileSync(path.join(dst, 'archive-manifest.json'), JSON.stringify({
+        at: new Date().toISOString(),
+        archives: archives,
+        note: '归档正文不随快照复制；异地副本见 OFFSITE_DIR/archive/',
+      }, null, 2), 'utf8');
+      copied++;
+    }
+  } catch (e) { console.error('[backup] 写归档清单失败：' + e.message); }
+
   try {
     const snaps = fs.readdirSync(dir).filter(function (f) { return /^snap-/.test(f); }).sort();
     while (snaps.length > SNAPSHOT_KEEP) {
@@ -266,7 +412,8 @@ function maybeSnapshot() {
 }
 
 module.exports = {
-  appendLead, readLeads, leadCount, leadsBytes, findRecentByEmail, invalidateLeads,
+  appendLead, appendMerge, readLeads, readAllLeads, leadCount, totalLeadCount, archivedLeadCount,
+  listArchives, leadsBytes, findRecentByEmail, invalidateLeads, tornLineCount,
   updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
   snapshotData, maybeSnapshot,
 };

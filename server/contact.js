@@ -62,17 +62,25 @@ module.exports = async function handleContact(body, req) {
   const spam = !!hp || (elapsed > 0 && elapsed < 2500);
 
   /* B2 去重：同邮箱 24h 内重复提交 → 合并到原记录（计数+1，需求追加），不新增行。
-     走 store 的索引扫描，不再整文件读+解析 —— 原实现在 2 万条线索时要 95ms，
-     而这个接口是公开可打的。 */
+     以前这里走 store.updateLead()，它会整读 + 整写整个 leads.jsonl：
+     15 万条时一次重复提交要 3.9 秒，而这是公开端点，谁都能触发。
+     现在改成追加一行合并补丁（_op:'merge'），成本与文件大小无关。 */
   const emailLc = email.toLowerCase();
   const dup = store.findRecentByEmail(emailLc, 86400000);
   if (dup) {
-    store.updateLead(dup.id, {
+    const patch = {
       dupCount: (dup.dupCount || 0) + 1,
       lastAt: new Date().toISOString(),
       message: (message && dup.message !== message) ? ((dup.message || '') + ' | ' + message).slice(0, 2000) : dup.message,
-    });
-    return { status: 202, body: { ok: true, id: dup.id, merged: true } };
+    };
+    try {
+      /* 返回 false = 这条老记录没有 id（历史数据）→ 不能假装合并成功，
+         否则这次提交就静默消失了；落到下面走正常建档。 */
+      if (store.appendMerge(dup.id, patch)) return { status: 202, body: { ok: true, id: dup.id, merged: true } };
+    } catch (e) {
+      console.error('[store] merge', e);
+      return { status: 500, body: { error: 'storage failed' } };
+    }
   }
 
   const lead = {

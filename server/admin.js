@@ -64,6 +64,10 @@ function limited(ip) {
 /* 汇总数据 */
 function summary() {
   const leads = store.readLeads();
+  /* 归档条数要读归档全文（按文件签名缓存，只算一次）。后台是低频页面，
+     这里慢一点可以接受；但如果只报热文件，64MB 轮换后看板会显示"线索归零"。 */
+  let archived = 0;
+  try { archived = store.archivedLeadCount(); } catch (e) { archived = 0; }
   /* 用"本地今天 0 点"做时间窗，和列表的 range=today 完全一致。
      原实现是 toISOString().slice(0,10) —— 拿 UTC 日期串去比，在 UTC+8 每天
      00:00–08:00 这 8 小时里，看板的"今日新增"和列表里筛出的条数对不上。 */
@@ -71,7 +75,9 @@ function summary() {
   const dayStart = t0.getTime();
   const dayEnd = dayStart + 86400000;
   return {
-    total: leads.length,
+    total: leads.length + archived,
+    hot: leads.length,
+    archived: archived,
     today: leads.filter(function (l) {
       const t = new Date(l.receivedAt || 0).getTime();
       return t >= dayStart && t < dayEnd;
@@ -191,8 +197,10 @@ module.exports = async function handleAdmin(req, res, pathname) {
   }
 
   if (pathname === '/api/admin/leads/export' && req.method === 'GET') {
-    /* CSV 导出（Excel 直接打开；前缀 BOM 防中文乱码） */
-    const leads = store.readLeads().reverse();
+    /* CSV 导出（Excel 直接打开；前缀 BOM 防中文乱码）。
+       导出的是「归档 + 当前文件」的全量：只导热文件的话，64MB 轮换之后
+       导出的 CSV 会突然只剩几条，用的人不会知道少了什么。 */
+    const leads = store.readAllLeads().reverse();
     const head = ['id', 'receivedAt', 'name', 'email', 'company', 'message', 'kind', 'lang', 'status', 'spam'];
     const rows = leads.map(function (l) {
       return head.map(function (k) {
@@ -233,18 +241,25 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
     const pages = Math.max(1, Math.ceil(total / perPage));
     const pageItems = leads.slice((page - 1) * perPage, page * perPage);
-    return send(res, 200, { leads: pageItems, total: total, page: page, pages: pages });
+    return send(res, 200, { leads: pageItems, total: total, page: page, pages: pages, archived: (function () { try { return store.archivedLeadCount(); } catch (e) { return 0; } })() });
   }
 
   /* D4: 全量导出（数据迁移 / 备份） */
   if (pathname === '/api/admin/export' && req.method === 'GET') {
+    const all = store.readAllLeads();
     const payload = {
       exportedAt: new Date().toISOString(),
-      version: 1,
+      version: 2,   // v2：leads 含归档区间的历史记录（v1 只有热文件）
       settings: store.readJson('settings.json', {}),
       rules: store.readJson('rules.json', null),
       solutions: require('./content').getSolutions(),
-      leads: store.readLeads(),
+      leads: all,
+      leadsMeta: {
+        total: all.length,
+        hot: store.leadCount(),
+        archived: all.length - store.leadCount(),
+        archives: store.listArchives().map(function (a) { return a.name; }),
+      },
     };
     return send(res, 200, payload, {
       'Content-Disposition': 'attachment; filename="summonmecha-backup-' + new Date().toISOString().slice(0, 10) + '.json"',

@@ -398,12 +398,23 @@ function route(req, res) {
   if (pathname === '/api/health' && req.method === 'GET') {
     let leads = 0;
     try { leads = store.leadCount(); } catch (e) { /* noop */ }
+    /* 归档只报「几份、多少字节」（readdir + stat，几十微秒）；条数要读全文，
+       那是后台的事，不能挂在公开的探针上。 */
+    let archFiles = 0, archBytes = 0;
+    try {
+      store.listArchives().forEach(function (a) { archFiles++; archBytes += a.bytes; });
+    } catch (e) { /* noop */ }
     return send(res, 200, {
       ok: true,
       version: '2.0.0',
       uptime: Math.round(process.uptime()),
       leads: leads,
       leadsBytes: (function () { try { return store.leadsBytes(); } catch (e) { return 0; } })(),
+      /* 轮换后热文件会从 N 行掉到 1 行，只报 leads 会让人以为数据没了 */
+      archives: archFiles,
+      archivedBytes: archBytes,
+      /* 残缺/截断行数：恒为 0 才正常，非 0 意味着丢过单（以前是静默的） */
+      tornLines: (function () { try { return store.tornLineCount(); } catch (e) { return 0; } })(),
       fatals: fatalCount,
       trustProxy: TRUST_PROXY,
       memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',

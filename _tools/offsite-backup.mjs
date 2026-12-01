@@ -71,8 +71,7 @@ function copySnap(src, dst) {
 }
 
 /* 校验副本：哈希、字节数、线索行数 */
-function verifySnap(dst, expected) {
-  const problems = [];
+function verifySnap(dst, expected) {  const problems = [];
   if (!fs.existsSync(dst)) return ['目标快照目录不存在'];
   for (const [name, meta] of Object.entries(expected || {})) {
     const f = path.join(dst, name);
@@ -94,10 +93,56 @@ function verifySnap(dst, expected) {
   return problems;
 }
 
+/* ── 归档同步 ──
+   服务端超过 64MB 会把 leads.jsonl 整体改名进 data/archive/，那之后热文件从
+   N 行掉到 1 行。以前这里只同步 backup/snap-*（快照里只有 5 个根文件），
+   归档既不进快照、也不出机器 —— 等于"历史线索只存在于这台机器的这块盘上"。
+   现在把 archive/*.jsonl 全量镜像到 OFFSITE/archive/，归档不可变，按 name+size+hash 判重。 */
+function listArchiveFiles(archiveDir) {
+  if (!fs.existsSync(archiveDir)) return [];
+  return fs.readdirSync(archiveDir).filter((f) => /^leads-.*\.jsonl$/.test(f)).sort();
+}
+
+function copyArchives(archiveDir, target) {
+  const names = listArchiveFiles(archiveDir);
+  if (!names.length) return { copied: 0, skipped: 0, files: {} };
+  const dstDir = path.join(target, 'archive');
+  fs.mkdirSync(dstDir, { recursive: true });
+  const files = {};
+  let copied = 0, skipped = 0;
+  for (const name of names) {
+    const from = path.join(archiveDir, name);
+    const to = path.join(dstDir, name);
+    const size = fs.statSync(from).size;
+    const sum = sha256(from);
+    files[name] = { size, sha256: sum };
+    /* 目标端已有同尺寸同哈希就直接跳过：归档动辄几十 MB，没必要每次重拷 */
+    if (fs.existsSync(to) && fs.statSync(to).size === size && sha256(to) === sum) { skipped++; continue; }
+    fs.copyFileSync(from, to);
+    copied++;
+  }
+  return { copied, skipped, files };
+}
+
+function verifyArchives(target, expected) {
+  const problems = [];
+  for (const [name, meta] of Object.entries(expected || {})) {
+    const f = path.join(target, 'archive', name);
+    if (!fs.existsSync(f)) { problems.push('archive/' + name + '：缺失'); continue; }
+    const size = fs.statSync(f).size;
+    if (size !== meta.size) problems.push('archive/' + name + '：字节数不符 ' + size + ' ≠ ' + meta.size);
+    else if (sha256(f) !== meta.sha256) problems.push('archive/' + name + '：哈希不符');
+  }
+  return problems;
+}
+
 function sync({ srcDir, target, all, quiet }) {
   const snaps = listSnaps(srcDir);
-  if (!snaps.length) {
-    if (!quiet) log('源端还没有任何快照（' + srcDir + '），先在服务端产生数据再来同步。');
+  /* 归档和快照是兄弟目录：data/backup/snap-* 与 data/archive/*.jsonl */
+  const archiveDir = path.join(path.dirname(srcDir), 'archive');
+  const archiveNames = listArchiveFiles(archiveDir);
+  if (!snaps.length && !archiveNames.length) {
+    if (!quiet) log('源端还没有任何快照或归档（' + srcDir + '），先在服务端产生数据再来同步。');
     return { copied: 0, verified: 0, failures: [], snaps: 0 };
   }
   fs.mkdirSync(target, { recursive: true });
@@ -123,6 +168,19 @@ function sync({ srcDir, target, all, quiet }) {
     }
   }
 
+  /* 归档：只增不删，全量镜像 + 哈希校验 */
+  let archCopied = 0;
+  if (archiveNames.length) {
+    const r = copyArchives(archiveDir, target);
+    archCopied = r.copied;
+    const problems = verifyArchives(target, r.files);
+    if (problems.length) failures.push('archive：' + problems.join('；'));
+    else {
+      manifest.archives = Object.assign({}, r.files);
+      if (!quiet) log('  ✓ 归档 ' + archiveNames.length + ' 份（新拷 ' + r.copied + '，已存在 ' + r.skipped + '），哈希校验通过');
+    }
+  }
+
   /* 目标端保留份数 */
   const offsiteSnaps = listSnaps(target);
   const drop = offsiteSnaps.length - KEEP;
@@ -137,22 +195,29 @@ function sync({ srcDir, target, all, quiet }) {
   manifest.updatedAt = new Date().toISOString();
   manifest.snapshots = Object.fromEntries(Object.entries(manifest.snapshots).filter(([k]) => offsiteSnaps.includes(k) || wanted.includes(k)));
   writeManifest(target, manifest);
-  return { copied, verified, failures, snaps: snaps.length };
+  return { copied, verified, failures, snaps: snaps.length, archives: archiveNames.length, archCopied };
 }
 
 function verifyAll({ target }) {
   const manifest = readManifest(target);
   const names = Object.keys(manifest.snapshots);
-  if (!names.length) {
-    log('目标端没有 manifest 记录（' + target + '），先跑一次同步。');
-    return { failures: ['没有可校验的记录'], verified: 0 };
-  }
   const failures = [];
   let verified = 0;
   for (const name of names.sort()) {
     const problems = verifySnap(path.join(target, name), manifest.snapshots[name].files);
     if (problems.length) failures.push(name + '：' + problems.join('；'));
     else { verified++; log('  ✓ ' + name + ' 完好'); }
+  }
+  /* 归档也一起校验：只验快照等于没验历史线索 */
+  const archNames = Object.keys(manifest.archives || {});
+  if (archNames.length) {
+    const problems = verifyArchives(target, manifest.archives);
+    if (problems.length) failures.push('archive：' + problems.join('；'));
+    else log('  ✓ 归档 ' + archNames.length + ' 份完好');
+  }
+  if (!names.length && !archNames.length) {
+    log('目标端没有 manifest 记录（' + target + '），先跑一次同步。');
+    return { failures: ['没有可校验的记录'], verified: 0 };
   }
   return { failures, verified };
 }
@@ -169,10 +234,20 @@ function selfTest() {
   fs.writeFileSync(path.join(snap, 'leads.jsonl'), leads);
   fs.writeFileSync(path.join(snap, 'settings.json'), JSON.stringify({ ai: {} }));
 
+  /* 归档一份，验证它也会被镜像并纳入校验 */
+  const archDir = path.join(dataDir, 'archive');
+  fs.mkdirSync(archDir, { recursive: true });
+  fs.writeFileSync(path.join(archDir, 'leads-2026-01-01T00-00-00.jsonl'),
+    JSON.stringify({ id: 'LD-arch-1', receivedAt: '2026-01-01T00:00:00.000Z' }) + '\n');
+
   log('SELF-TEST → ' + base);
   const r1 = sync({ srcDir: path.join(dataDir, 'backup'), target, all: true, quiet: true });
   if (r1.copied !== 1 || r1.failures.length) { log('❌ 同步阶段失败：' + JSON.stringify(r1)); return false; }
   log('  ✓ 同步 1 份快照并通过哈希校验');
+  if (!fs.existsSync(path.join(target, 'archive', 'leads-2026-01-01T00-00-00.jsonl'))) {
+    log('❌ 归档没有被镜像到异地'); return false;
+  }
+  log('  ✓ 归档文件已镜像到异地');
 
   const r2 = verifyAll({ target });
   if (r2.failures.length || r2.verified !== 1) { log('❌ 校验阶段失败：' + JSON.stringify(r2)); return false; }
@@ -183,6 +258,12 @@ function selfTest() {
   const r3 = verifyAll({ target });
   if (!r3.failures.length) { log('❌ 篡改后仍然通过校验 —— 校验逻辑无效'); return false; }
   log('  ✓ 篡改能被检出：' + r3.failures[0].slice(0, 40));
+
+  /* 归档被篡改同样要被抓到（归档是历史线索的唯一副本，最容易"看起来在、其实坏了"） */
+  fs.appendFileSync(path.join(target, 'archive', 'leads-2026-01-01T00-00-00.jsonl'), '{"id":"tampered"}\n');
+  const r4 = verifyAll({ target });
+  if (!r4.failures.some((f) => f.startsWith('archive'))) { log('❌ 归档篡改没有被检出'); return false; }
+  log('  ✓ 归档篡改能被检出');
 
   fs.rmSync(base, { recursive: true, force: true });
   return true;
@@ -219,5 +300,5 @@ if (result.failures.length) {
 }
 log(VERIFY_ONLY
   ? '✅ 已校验 ' + result.verified + ' 份异地副本，全部完好'
-  : '✅ 同步 ' + result.copied + ' 份，校验全部通过（源端共 ' + result.snaps + ' 份）');
+  : '✅ 同步 ' + result.copied + ' 份快照 + ' + (result.archCopied || 0) + ' 份新归档，校验全部通过（源端共 ' + result.snaps + ' 份快照 / ' + (result.archives || 0) + ' 份归档）');
 process.exit(0);
