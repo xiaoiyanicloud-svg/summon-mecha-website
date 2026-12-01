@@ -297,22 +297,36 @@ await (async function testFsync() {
     check('快照副本落盘走 fdatasync', afterSnap > beforeSnap, (afterSnap - beforeSnap) + ' 次');
 
     const N = 200;
-    const t = process.hrtime.bigint();
-    for (let i = 1; i <= N; i++) store.appendLead(lead(i));
-    const onMs = Number(process.hrtime.bigint() - t) / 1e6 / N;
+    /* 用中位数而不是均值：Windows Defender 偶尔会逮住某一次 open/fsync 扫几秒，
+       均值会被一两个离群点拉到几十毫秒，误报"写路径不可接受"。 */
+    const median = function (arr) { const s = arr.slice().sort(function (a, b) { return a - b; }); return s[Math.floor(s.length / 2)]; };
+    const onSamples = [];
+    for (let i = 1; i <= N; i++) {
+      const t0 = process.hrtime.bigint();
+      store.appendLead(lead(i));
+      onSamples.push(Number(process.hrtime.bigint() - t0) / 1e6);
+    }
+    const onMs = onSamples.reduce(function (a, b) { return a + b; }, 0) / N;
+    const onMed = median(onSamples);
 
     let callsOff = 0;
     fs.fdatasyncSync = function (fd) { callsOff++; return real.call(fs, fd); };
     const s2 = load({ DATA_DIR: dir('fsync-off'), LEADS_FSYNC: '0' }).store;
-    const t2 = process.hrtime.bigint();
-    for (let i = 1; i <= N; i++) s2.appendLead(lead(i));
-    const offMs = Number(process.hrtime.bigint() - t2) / 1e6 / N;
+    const offSamples = [];
+    for (let i = 1; i <= N; i++) {
+      const t2 = process.hrtime.bigint();
+      s2.appendLead(lead(i));
+      offSamples.push(Number(process.hrtime.bigint() - t2) / 1e6);
+    }
+    const offMs = offSamples.reduce(function (a, b) { return a + b; }, 0) / N;
+    const offMed = median(offSamples);
 
-    console.log('   每条线索写入成本：fsync on ' + onMs.toFixed(2) + 'ms / off ' + offMs.toFixed(2) + 'ms（N=' + N + '）');
+    console.log('   每条线索写入成本：fsync on 中位 ' + onMed.toFixed(2) + 'ms / 均值 ' + onMs.toFixed(2) +
+      'ms；off 中位 ' + offMed.toFixed(2) + 'ms（N=' + N + '）');
     check('LEADS_FSYNC=0 时确实不调 fdatasync（开关有效）', callsOff === 0, callsOff + ' 次');
     check('fsync 状态在健康字段可见（on/off）', store.fsyncMode() === 'on' && s2.fsyncMode() === 'off',
       store.fsyncMode() + '/' + s2.fsyncMode());
-    check('fsync 单条成本 < 20ms（否则公开写路径不可接受）', onMs < 20, onMs.toFixed(2) + 'ms');
+    check('fsync 单条成本中位 < 20ms（否则公开写路径不可接受）', onMed < 20, onMed.toFixed(2) + 'ms');
   } finally {
     fs.fdatasyncSync = real;
     fs.fdatasync = realAsync;
@@ -370,7 +384,7 @@ await (async function testSnapshotAsync() {
 /* ── 11. 轮换边界上的合并补丁不能丢 ──
    先轮换再追加，补丁会落进新的空热文件、目标却在归档里 —— 读时折不上，
    后台改状态会"返回 200 但状态没变"。补丁必须先落盘，再随文件一起轮换。 */
-(async function testMergeAtRotation() {
+await (async function testMergeAtRotation() {
   console.log('11) 轮换边界上的合并补丁');
   const d = dir('merge-rotate');
   const first = load({ DATA_DIR: d, LEADS_MAX_BYTES: String(64 * 1024 * 1024) }).store;
@@ -392,6 +406,38 @@ await (async function testSnapshotAsync() {
     return t.indexOf('"LD-1"') >= 0 && t.indexOf('"_op":"merge"') >= 0;
   });
   check('补丁与目标记录在同一个归档文件里', same.length === 1, 'archives=' + files.length + ' 命中=' + same.length);
+})();
+
+/* ── 12. 快照复制期间，公开写路径不能被文件锁挡住 ──
+   Windows 的 CopyFileW 打开源文件不允许并发写：复制窗口里来一条线索，
+   append 的 openSync 直接 EBUSY，公开表单 500。复制必须走普通共享读的流。 */
+await (async function testAppendDuringSnapshot() {
+  console.log('12) 快照复制期间追加线索');
+  const d = dir('snapshot-append');
+  const one = JSON.stringify(lead(0, 'snap@x.cn', { message: 'm'.repeat(160) }));
+  const lines = [];
+  let bytes = 0;
+  while (bytes < 24 * 1024 * 1024) { lines.push(one); bytes += one.length + 1; }
+  fs.writeFileSync(path.join(d, 'leads.jsonl'), lines.join('\n') + '\n');
+  const { store } = load({ DATA_DIR: d, LEADS_MAX_BYTES: String(512 * 1024 * 1024) });
+
+  const p = store.snapshotData();
+  await new Promise((r) => setImmediate(r));
+  let failures = 0;
+  let lastErr = '';
+  for (let i = 0; i < 30; i++) {
+    try { store.appendLead(lead(5000 + i, 'during' + i + '@x.cn')); }
+    catch (e) { failures++; lastErr = e.code || e.message; }
+    await new Promise((r) => setTimeout(r, 2));
+  }
+  const r = await p;
+
+  check('快照复制期间追加不报 EBUSY（公开表单不会 500）', failures === 0,
+    '失败 ' + failures + '/30' + (lastErr ? ' 最后=' + lastErr : ''));
+  check('快照仍然完成且含线索文件', r.files >= 1 && !r.skipped, JSON.stringify({ files: r.files, skipped: r.skipped }));
+  const snapLines = fs.readFileSync(path.join(r.dir, 'leads.jsonl'), 'utf8').trim().split('\n');
+  const allJson = snapLines.every(function (l) { try { JSON.parse(l); return true; } catch (e) { return false; } });
+  check('快照副本每行仍是合法 JSON（半行已截断）', allJson, snapLines.length + ' 行');
 })();
 
 const failed = results.filter((r) => !r.pass);

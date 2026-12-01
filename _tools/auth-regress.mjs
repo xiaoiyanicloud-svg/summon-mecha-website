@@ -110,6 +110,40 @@ async function testLegacyUpgrade() {
   } finally { await stop(ctx); }
 }
 
+/* ── 1b. 旧档 scrypt（只有 salt/hash，没有 N/r/p）→ 登录即升到 N=32768 ── */
+async function testScryptParamUpgrade() {
+  console.log('1b) 旧档 scrypt 参数升级');
+  const pw = 'OldScrypt-123';
+  const salt = crypto.randomBytes(16).toString('hex');
+  /* 旧实现固定 N=16384、且 admin.json 不存参数 */
+  const legacyHash = crypto.scryptSync(pw, salt, 32, { N: 16384, r: 8, p: 1 }).toString('hex');
+  const ctx = await start({
+    setup(d) {
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, 'admin.json'), JSON.stringify({ algo: 'scrypt', salt, hash: legacyHash }, null, 2));
+    },
+  });
+  try {
+    const bad = await login(ctx.base, 'wrong-pass');
+    check('旧档 scrypt：错误口令被拒', bad.status === 403, 'status=' + bad.status);
+
+    const t0 = Date.now();
+    const good = await login(ctx.base, pw);
+    const ms = Date.now() - t0;
+    check('旧档 scrypt：正确口令可登录（按旧 N 验，不按新 N）', good.status === 200, 'status=' + good.status + ' ' + ms + 'ms');
+
+    const after = readAdmin(ctx.data);
+    check('登录后就地升级到 N=32768', after.algo === 'scrypt' && after.N === 32768 && after.r === 8 && after.p === 1,
+      'N=' + after.N + ' r=' + after.r + ' p=' + after.p);
+    check('升级换新盐（不是复用旧哈希）', after.salt !== salt && after.hash !== legacyHash);
+
+    const again = await login(ctx.base, pw);
+    check('升级后同一口令仍可登录（新参数校验）', again.status === 200, 'status=' + again.status);
+    const h = await (await fetch(ctx.base + '/api/health')).json();
+    check('health.auth 暴露当前 scrypt N', h.auth && h.auth.algo === 'scrypt' && h.auth.n === 32768, JSON.stringify(h.auth));
+  } finally { await stop(ctx); }
+}
+
 /* ── 2. admin.json 损坏 → env 登录并自愈 ── */
 async function testCorruptHeal() {
   console.log('2) admin.json 损坏时用 env 口令自愈');
@@ -262,6 +296,7 @@ async function testResetTool() {
   });
   const j = JSON.parse(fs.readFileSync(path.join(data, 'admin.json'), 'utf8'));
   check('工具写出 scrypt 格式', j.algo === 'scrypt' && !!j.hash, 'algo=' + j.algo);
+  check('工具写入的参数与 auth 当前档一致（N=32768）', j.N === 32768 && j.r === 8 && j.p === 1, 'N=' + j.N + ' r=' + j.r + ' p=' + j.p);
 
   const ctx = await start({ setup(d) { fs.copyFileSync(path.join(data, 'admin.json'), path.join(d, 'admin.json')); } });
   try {
@@ -274,6 +309,7 @@ async function testResetTool() {
 
 try {
   await testLegacyUpgrade();
+  await testScryptParamUpgrade();
   await testCorruptHeal();
   await testXff();
   await testGlobalLogin();

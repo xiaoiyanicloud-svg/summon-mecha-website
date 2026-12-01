@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const fsp = fs.promises;
+const { pipeline } = require('stream/promises');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const LEADS_FILE = path.join(DATA_DIR, 'leads.jsonl');
@@ -580,7 +581,10 @@ async function snapshotData() {
       try {
         if (!fs.existsSync(src)) continue;
         const to = path.join(dst, f);
-        await fsp.copyFile(src, to);
+        /* 不能用 fsp.copyFile：Windows 的 CopyFileW 打开源文件时不允许并发写，
+           复制窗口里来一条线索，append 的 openSync 会直接 EBUSY —— 公开表单 500。
+           改成流拷贝（普通 CreateFile 共享读写），复制期间追加照常。 */
+        await pipeline(fs.createReadStream(src), fs.createWriteStream(to));
         /* 副本也要落盘：快照的全部意义是"机器没了它还在"，只在页缓存里的副本不算数。 */
         await fsyncPath(to);
         copied++;

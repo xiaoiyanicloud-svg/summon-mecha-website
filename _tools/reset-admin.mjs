@@ -43,14 +43,18 @@ if (pw.length < 8 && !force) {
   process.exit(2);
 }
 
+/* 参数必须与 server/auth.js 的 SCRYPT_OPTS 一致，并写进 admin.json。
+   只写 hash 不写 N，auth 会按旧档 N=16384 去验，登录直接 403（auth-regress 有断言兜底）。 */
+const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+
 /* 自检：先证明 scrypt 在这台机器上能用，再动真文件 */
-try { crypto.scryptSync('x', 'y', 32, { N: 16384, r: 8, p: 1 }); }
+try { crypto.scryptSync('x', 'y', 32, SCRYPT); }
 catch (e) { console.error('scrypt 不可用：' + e.message); process.exit(1); }
 
 const store = require(path.join(ROOT, 'server', 'store.js'));
 const salt = crypto.randomBytes(16).toString('hex');
 const hash = await new Promise((resolve, reject) => {
-  crypto.scrypt(pw, salt, 32, { N: 16384, r: 8, p: 1 }, (err, dk) => (err ? reject(err) : resolve(dk.toString('hex'))));
+  crypto.scrypt(pw, salt, 32, SCRYPT, (err, dk) => (err ? reject(err) : resolve(dk.toString('hex'))));
 });
 
 const file = path.join(DATA_DIR, 'admin.json');
@@ -60,7 +64,11 @@ if (fs.existsSync(file)) {
   fs.copyFileSync(file, backup);
 }
 
-store.writeJson('admin.json', { algo: 'scrypt', salt, hash, updatedAt: new Date().toISOString() });
+store.writeJson('admin.json', {
+  algo: 'scrypt', salt, hash,
+  N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p,
+  updatedAt: new Date().toISOString(),
+});
 console.log('✓ 已重置后台口令（scrypt）→ ' + file);
 if (backup) console.log('  旧文件已备份 → ' + path.basename(backup));
 console.log('  重启服务后生效：内存里的旧会话会随进程一起消失。');

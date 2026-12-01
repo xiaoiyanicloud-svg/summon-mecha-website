@@ -44,11 +44,28 @@ function sha(s) { return crypto.createHash('sha256').update(String(s), 'utf8').d
    ★ 必须用异步版本：scryptSync 单次 74ms 会**占住事件循环**，8 个并发登录 ≈ 600ms，
    期间整站（包括 /api/health）全部停摆。crypto.scrypt 走 libuv 线程池，不挡主循环。 */
 const SCRYPT_KEYLEN = 32;
-const SCRYPT_OPTS = { N: 16384, r: 8, p: 1 };
+/* 参数必须写进 admin.json：只存 hash 不存 N，换档之后旧哈希永远验不过。
+   实测（本机 i5-10400，8 并发走 libuv 4 线程）：
+     N=16384 → 单次 59ms / 8 并发 164ms / RSS +64MB
+     N=32768 → 单次 118ms / 8 并发 290ms / RSS +128MB
+     N=65536 → 单次 226ms / 8 并发 538ms / RSS +256MB
+   取 32768：内存硬成本翻倍，登录仍在百毫秒级；并发时最多 4 个哈希在算（线程池），
+   RSS 峰值约 134MB，对 1GB 容器可控。再往上（OWASP 的 2^17）单次 ~450ms、峰值 500MB+，
+   对一个后台登录口不划算。 */
+const SCRYPT_LEGACY = { N: 16384, r: 8, p: 1 };
+const SCRYPT_OPTS = { N: 32768, r: 8, p: 1 };
+const SCRYPT_MAXMEM = 64 * 1024 * 1024;
 
-function scryptHashAsync(password, salt) {
+function scryptOpts(params) {
+  const N = (params && params.N) || SCRYPT_LEGACY.N;
+  const r = (params && params.r) || SCRYPT_LEGACY.r;
+  const p = (params && params.p) || SCRYPT_LEGACY.p;
+  return { N: N, r: r, p: p, maxmem: SCRYPT_MAXMEM };
+}
+
+function scryptHashAsync(password, salt, params) {
   return new Promise(function (resolve, reject) {
-    crypto.scrypt(String(password), String(salt), SCRYPT_KEYLEN, SCRYPT_OPTS, function (err, dk) {
+    crypto.scrypt(String(password), String(salt), SCRYPT_KEYLEN, scryptOpts(params), function (err, dk) {
       if (err) reject(err); else resolve(dk.toString('hex'));
     });
   });
@@ -58,9 +75,10 @@ function scryptHashAsync(password, salt) {
    旧实现是直接 writeFileSync —— 掉电时可能留下半个 JSON，而那是唯一的口令文件。 */
 async function writeScrypt(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = await scryptHashAsync(password, salt);
+  const hash = await scryptHashAsync(password, salt, SCRYPT_OPTS);
   store.writeJson('admin.json', {
     algo: 'scrypt', salt: salt, hash: hash,
+    N: SCRYPT_OPTS.N, r: SCRYPT_OPTS.r, p: SCRYPT_OPTS.p,
     updatedAt: new Date().toISOString(),
   });
   pwCache = null;
@@ -110,7 +128,17 @@ function hashEqual(hexA, hexB) {
 async function checkPassword(input) {
   const c = customPw();
   if (c && c.algo === 'scrypt') {
-    return hashEqual(await scryptHashAsync(input, c.salt), c.hash);
+    /* 旧文件只有 {salt,hash}，没有 N/r/p —— 按 16384 验，验过就地升到当前档。
+       绝不能直接拿 SCRYPT_OPTS 去验旧哈希：参数一变，正确的口令也会被判错。 */
+    const params = { N: c.N || SCRYPT_LEGACY.N, r: c.r || SCRYPT_LEGACY.r, p: c.p || SCRYPT_LEGACY.p };
+    const ok = hashEqual(await scryptHashAsync(input, c.salt, params), c.hash);
+    if (ok && (params.N < SCRYPT_OPTS.N || params.r < SCRYPT_OPTS.r || params.p < SCRYPT_OPTS.p)) {
+      try {
+        await writeScrypt(input);
+        console.warn('[auth] scrypt 参数已从 N=' + params.N + ' 升级到 N=' + SCRYPT_OPTS.N);
+      } catch (e) { console.error('[auth] scrypt 参数升级失败（不影响本次登录）', e.message); }
+    }
+    return ok;
   }
   if (c) {
     /* 旧格式：sha256(密码 + 盐)。校验通过就地升级，用户无感。 */
@@ -142,7 +170,13 @@ async function setPassword(oldPw, newPw) {
 /* 给 /api/health 用：现在到底在用哪种口令、哪来的。legacy=sha256 没升级 */
 function status() {
   const c = customPw();
-  if (c) return { source: 'file', algo: c.algo === 'scrypt' ? 'scrypt' : 'sha256', updatedAt: c.updatedAt || null };
+  if (c) {
+    const algo = c.algo === 'scrypt' ? 'scrypt' : 'sha256';
+    return {
+      source: 'file', algo: algo, updatedAt: c.updatedAt || null,
+      n: algo === 'scrypt' ? (c.N || SCRYPT_LEGACY.N) : null,
+    };
+  }
   if (process.env.ADMIN_PASSWORD) return { source: 'env', algo: 'env', updatedAt: null };
   return { source: 'default', algo: 'default', updatedAt: null };
 }
