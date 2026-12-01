@@ -17,9 +17,14 @@ const store = require('./store');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PW_FILE = path.join(DATA_DIR, 'admin.json');
 let pwCache = null;
+let pwLoaded = false;      // 已尝试读过（没文件也算读过）——避免每个请求都 ENOENT 一次
+let pwCheckedAt = 0;       // 最多 5 秒回一次盘：外面用 reset 工具换了口令，不必重启也能生效
 let pwBroken = false;      // 文件存在但读不懂（被写坏/手工改错）——登录成功后用它自愈
 function customPw() {
-  if (pwCache) return pwCache;
+  const now = Date.now();
+  if (pwLoaded && now - pwCheckedAt < 5000) return pwCache;
+  pwCheckedAt = now;
+  pwLoaded = true;
   let raw;
   try { raw = fs.readFileSync(PW_FILE, 'utf8'); } catch (e) { pwBroken = false; return null; }
   try {
@@ -59,6 +64,7 @@ async function writeScrypt(password) {
     updatedAt: new Date().toISOString(),
   });
   pwCache = null;
+  pwLoaded = false;        // 下次重新读，别让内存里留着旧口令
   pwBroken = false;
 }
 

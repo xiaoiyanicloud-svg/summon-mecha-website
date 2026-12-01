@@ -114,6 +114,27 @@ function listArchives() {
 
 const archiveLineCache = new Map();   // name -> { sig, lines }
 
+/* /api/health 每次都要报"几份归档、多少字节"。readdir + 逐份 stat 在并发下是
+   实打实的系统调用开销（20 并发时能把 p95 顶高 30ms+），这里缓存 1 秒 ——
+   归档只会在轮换时变化，1 秒的滞后没有任何业务含义。 */
+let archiveSummaryCache = { at: 0, files: 0, bytes: 0 };
+
+function archiveSummary() {
+  const now = Date.now();
+  if (now - archiveSummaryCache.at < 1000) return archiveSummaryCache;
+  let files = 0, bytes = 0;
+  try {
+    fs.readdirSync(ARCHIVE_DIR).forEach(function (f) {
+      if (!/^leads-.*\.jsonl$/.test(f)) return;
+      try { bytes += fs.statSync(path.join(ARCHIVE_DIR, f)).size; files++; } catch (e) { /* 刚被删 */ }
+    });
+  } catch (e) { /* 还没有归档 */ }
+  archiveSummaryCache = { at: now, files: files, bytes: bytes };
+  return archiveSummaryCache;
+}
+
+function invalidateArchiveSummary() { archiveSummaryCache = { at: 0, files: 0, bytes: 0 }; }
+
 function archiveLineCount(a) {
   const sig = a.bytes + ':' + a.mtimeMs;
   const hit = archiveLineCache.get(a.name);
@@ -164,6 +185,7 @@ function rotateIfNeeded() {
     }
     fs.renameSync(LEADS_FILE, dst);
     invalidateLeads();
+    invalidateArchiveSummary();
     pruneArchives(ARCHIVE_DIR, ARCHIVE_KEEP);
     console.warn('[store] leads.jsonl 已达 ' + (size / 1048576).toFixed(1) + 'MB 上限，归档到 ' +
       path.relative(DATA_DIR, dst) + '（当前保留策略：' +
@@ -558,7 +580,7 @@ function maybeSnapshot() {
 
 module.exports = {
   appendLead, appendMerge, readLeads, readAllLeads, leadCount, totalLeadCount, archivedLeadCount,
-  listArchives, leadsBytes, findRecentByEmail, invalidateLeads, tornLineCount,
+  listArchives, archiveSummary, leadsBytes, findRecentByEmail, invalidateLeads, tornLineCount,
   updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
   snapshotData, maybeSnapshot, init, quarantineCount, fsyncMode, bootRepairInfo,
 };

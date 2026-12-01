@@ -390,11 +390,12 @@ function route(req, res) {
   if (pathname === '/api/health' && req.method === 'GET') {
     let leads = 0;
     try { leads = store.leadCount(); } catch (e) { /* noop */ }
-    /* 归档只报「几份、多少字节」（readdir + stat，几十微秒）；条数要读全文，
-       那是后台的事，不能挂在公开的探针上。 */
+    /* 归档只报「几份、多少字节」。走 1 秒缓存：每请求 readdir+stat 在 20 并发下
+       能把 p95 顶高几十毫秒，而归档只在轮换时变。 */
     let archFiles = 0, archBytes = 0;
     try {
-      store.listArchives().forEach(function (a) { archFiles++; archBytes += a.bytes; });
+      const s = store.archiveSummary();
+      archFiles = s.files; archBytes = s.bytes;
     } catch (e) { /* noop */ }
     return send(res, 200, {
       ok: true,
@@ -532,7 +533,9 @@ function route(req, res) {
   serveStatic(req, res, pathname);
 }
 
-/* B5: 数据备份 —— 启动时 + 每 24h，把 leads + 配置 + 口令哈希整体打成快照 */
+/* B5: 数据备份 —— 启动时 + 每 24h，把 leads + 配置 + 口令哈希整体打成快照。
+   注意：放在 listen 之后跑。快照现在逐份 fsync，23MB 数据要 ~600ms；
+   放在模块顶层会把"端口可用"推迟到复制完成 —— 备份不该挡住接流量。 */
 function backupData() {
   try {
     const r = store.snapshotData();
@@ -541,7 +544,6 @@ function backupData() {
     if (r.files === 0) console.warn('[backup] 一个文件都没复制成功，请检查 DATA_DIR 权限');
   } catch (e) { console.error('[backup]', e.message); }
 }
-backupData();
 setInterval(backupData, 24 * 3600 * 1000).unref();
 
 /* ── 最后一道防线 ──
@@ -594,4 +596,10 @@ server.listen(PORT, function () {
   console.log('线索文件         → ' + (store.leadsBytes() / 1048576).toFixed(2) + 'MB（上限 ' +
     (parseInt(process.env.LEADS_MAX_BYTES || '', 10) > 0 ? (parseInt(process.env.LEADS_MAX_BYTES, 10) / 1048576).toFixed(0) : '64') +
     'MB，超出自动归档到 server/data/archive/）');
+
+  /* 端口已经可用之后再打快照：fsync 的 600ms 不该算进"能不能接流量"。
+     再等 3 秒，避开首个请求的冷解析（首次请求本身要 400ms+）。
+     代价：进程启动后 3 秒内崩溃没有本次快照 —— 但首条线索落盘时还会补一份。
+     注意这是同步复制：64MB 时约 2 秒的事件循环停顿，属于已知残留（见 README 10.5）。 */
+  setTimeout(backupData, 3000);
 });
