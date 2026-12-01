@@ -9,6 +9,8 @@ WORKDIR /app
 # 用通配符会把它们烤进镜像，而静态服务不拦它们 → 变成可公开抓取的内部页面。
 # 新增页面时必须在这里补一行，否则 Docker 部署不会带上它（Vercel 是整目录部署，不受影响）。
 COPY index.html trust.html privacy.html terms.html sla.html ./
+COPY en ./en
+COPY ja ./ja
 COPY robots.txt sitemap.xml llms.txt ./
 COPY assets ./assets
 COPY server ./server

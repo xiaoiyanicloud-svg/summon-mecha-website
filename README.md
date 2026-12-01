@@ -394,6 +394,9 @@ node --env-file=.env server/index.js      # 带配置启动（复制 .env.exampl
 docker compose up -d                      # 或 docker build -t summonmecha . && docker run -p 8788:8788
 ```
 
+> 镜像用显式 COPY 白名单；新增页面或 `en/`、`ja/` 这类语言目录后跑
+> `npm run deploy:manifest`。CI 会拦截 COPY 遗漏，并在容器里逐个请求 15 个 sitemap URL。
+
 Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效果等同 `node server/index.js`：
 会自动切到项目目录、挑一个可用的 Node、开 8788 端口，关掉黑窗口即停止服务。
 
@@ -509,7 +512,8 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 3. 引用 `i18n.js` + （需要事实槽位时）`trust.js`，**两个都必须带 `?v=`** ——
    只写裸文件名会永久停在无版本状态（`bump.mjs` 只重写已存在的 `?v=`）。
 4. `node _tools/check-i18n.mjs` 校验三语一致与引用可解析。
-5. 补 `sitemap.xml`；Docker 部署还要在 `Dockerfile` 的 COPY 行里加上文件名。
+5. 补 `sitemap.xml`；Docker 部署还要在 `Dockerfile` 的 COPY 行里加上文件名，并跑
+   `node _tools/deploy-manifest.mjs`（CI 也会拦）。
 6. `node _tools/bump.mjs` 后提交。
 
 **关于 `data-page`**：`i18n.js` 的 `apply()` 用 `page.<name>.title/desc` 决定
@@ -574,6 +578,7 @@ node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
+node _tools/deploy-manifest.mjs # Dockerfile COPY 必须覆盖全部公开页（含 en/ ja/）
 ```
 
 > 两个脚本默认都**不碰** `server/data/`。以前 smoke 直接打 8788，跑 19 次就往生产线索库塞了 19 条"冒烟测试"。
