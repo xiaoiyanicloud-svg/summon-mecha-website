@@ -44,10 +44,13 @@ jobs:
       - name: 文案单一真相（静态页 vs 词典、重复 key、属性）
         run: node _tools/i18n-text.mjs --check
 
+      - name: 头部元信息（title / og / twitter / alt 的三语一致性）
+        run: node _tools/i18n-meta.mjs --check
+
       - name: 异地备份工具自测（复制 + 哈希校验 + 篡改检出）
         run: node _tools/offsite-backup.mjs --self-test
 
-      - name: 服务端加固回归（36 项，含崩溃向量与性能基线）
+      - name: 服务端加固回归（37 项，含崩溃向量与性能基线）
         run: node _tools/hardening.mjs
 
       - name: 业务冒烟（18 项，自包含临时实例）

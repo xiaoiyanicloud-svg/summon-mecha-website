@@ -196,6 +196,27 @@ for (const { file, lang } of PAGES) {
 const dead = [...allKeys].filter((k) => !isReferenced(k));
 if (dead.length) report.push('\n词典里定义但全站没引用：' + dead.length + ' 条（' + dead.slice(0, 10).join(', ') + '）');
 
+/* JS 里 t('key') 用到的 key 是否真的存在。
+   t() 对未知 key 原样返回 key 字符串，所以 `page.x.title` 这类拼写错误
+   不会报错，会把界面文案变成一行 "page.x.title"。 */
+{
+  const jsDir = path.join(ROOT, 'assets/js');
+  const missing = [];
+  for (const f of fs.readdirSync(jsDir).filter((x) => x.endsWith('.js'))) {
+    let src = fs.readFileSync(path.join(jsDir, f), 'utf8');
+    src = src.replace(/\/\*[\s\S]*?\*\//g, ' ');          /* 去掉块注释（含注释里的示例 key） */
+    src = src.replace(/(^|[^:])\/\/[^\n]*/g, '$1');       /* 去掉行注释，别误伤 https:// */
+    for (const m of src.matchAll(/\bt\(\s*['"]([a-zA-Z][\w.]*)['"]\s*[,)]/g)) {
+      if (!allKeys.has(m[1])) missing.push(f + ' → ' + m[1]);
+    }
+  }
+  if (missing.length) {
+    report.push('\nJS 引用了词典里不存在的 key：' + missing.length + ' 处');
+    missing.slice(0, 10).forEach((x) => report.push('  · ' + x));
+    issues.push(missing.length + ' 处 JS 文案 key 不存在');
+  }
+}
+
 if (CHECK) {
   /* CI 模式：失败时把明细打出来，成功时至少留一行证据（静默的绿灯等于没检查） */
   if (issues.length) {

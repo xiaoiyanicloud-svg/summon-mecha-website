@@ -655,11 +655,11 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → i18n-lock.mjs --check → i18n-text.mjs --check → hardening.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → hardening.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 五件套串行
+npm test          # 六件套串行
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。
@@ -729,6 +729,33 @@ node _tools/i18n-text.mjs --proposal <path>  # 页面比词典新时，导出提
 从该文件取原文 → 翻译三语 → 同时改词典与静态页。不做决定就保持现状，线上视觉零变化。
 
 死键（当前 29 条，如 `hero.scenes`、`scene.*`、`eco.*.en`）是历史遗留，报告里列出但不阻断 CI。
+
+### 10.6.3 头部元信息（title / og / twitter / alt）
+
+`check.mjs` 管内链与编码，`i18n-text.mjs` 管页面正文，但 `<title>`、`meta description`、
+`og:*`、`twitter:*`、`img[alt]` 长期无人管。它们的共同点是**复制粘贴成本最低、出错最隐蔽**：
+搜索引擎和社交卡片读的是它们，用户打开页面看到的却是另一套。`_tools/i18n-meta.mjs` 用 10 条规则把它们钉住：
+
+```bash
+node _tools/i18n-meta.mjs           # 报告
+node _tools/i18n-meta.mjs --check   # CI
+```
+
+首次跑出来 18 处问题，全部是"某一页的元信息没跟着语言走"：
+
+- **en / ja 首页的 `og:locale` 都是 `zh_CN`** —— 英文页被分享到 LinkedIn 时按中文区域处理；
+- **四个中文文档页（信任/隐私/条款/SLA）的 `twitter:description` 是英文句子**，卡片与页面两种语言；
+- **en 首页的 `og:image:alt` 是中文**（"全球机器人场景服务平台"），ja 页同样；
+- **en / ja 的 `og:title` / `twitter:title` 仍是中文品牌 + 英文 slogan**；
+- **ja 的 `meta description` 里混进中文词「迎接」**（应为「受付」），词典与静态页各一处；
+- en 首页 description 230 字符，超出搜索摘要常用长度；
+- 文档页普遍缺 `og:image:alt` / `twitter:image:alt`。
+
+规则本身也给出可复用的判定口径：`og:url` 必须等于 `rel=canonical`；`og:title` 必须含品牌；
+中文页的 `twitter:description` 必须真的是中文（CJK 占比 > 30%）；`img[alt]` 不能是文件名，
+空 `alt` 只允许装饰图（logo / aria-hidden / class 含 logo、deco、bg）；en/ja 页面的上述字段
+不得出现中文专用词（品牌名「召唤机甲」除外，那是有意保留的品牌写法）。
+
 
 
 ### 10.7 口令存储
