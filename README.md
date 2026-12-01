@@ -571,6 +571,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ```bash
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），42 项断言
 node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync，43 条断言
+node _tools/auth-regress.mjs     # 认证与限流：sha256 升级 / XFF 语义 / 双桶 / 恢复通道，26 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 ```
@@ -617,8 +618,11 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 | 残缺/撕裂行 | 计入 `tornLines` 并在 `/api/health` 暴露；启动时把尾部半截行按原始字节隔离到 `DATA_DIR/quarantine/`（base64，逐字节可还原），累计条数报 `quarantined` |
 | 写耐久 | 线索追加、合并补丁、口令/规则写入、整库重写、快照副本全部 `fdatasync` 后返回；`/api/health.fsync` 暴露状态，`LEADS_FSYNC=0` 可关（仅限一次性环境） |
 | 未捕获异常 | 记日志 + 计数并继续服务；60 秒内累计 5 次（`FATAL_LIMIT`）主动 `exit 1`，交给 Docker / systemd 重启 |
-| `/api/health` | 暴露 `leads` / `leadsBytes` / `archives` / `archivedBytes` / `tornLines` / `quarantined` / `fsync` / `fatals` / `trustProxy` / `memory` / `uptime` |
+| `/api/health` | 暴露 `leads` / `leadsBytes` / `archives` / `archivedBytes` / `tornLines` / `quarantined` / `fsync` / `fatals` / `trustProxy` / `trustProxyHops` / `auth` / `memory` / `uptime` |
 | 后台"今日新增"与列表"今天" | 统一用本地零点时间窗，UTC+8 的 00:00–08:00 不再出现两个数字打架 |
+| 口令存储 | scrypt(N=16384,r=8,p=1)，**异步**执行（不占事件循环，8 并发登录时 health 仍 ~20ms）；存量 sha256 登录成功即就地升级；文件写坏时用 env 口令登录并自愈 |
+| 后台登录限流 | 每 IP 8 次/15 分钟 + 全站 200 次/15 分钟；**回环地址豁免全局桶**，被锁可从本机 / SSH 隧道进 |
+| 联系表单限流 | 每 IP 5 次/小时 + 全站 600 次/小时；AI 匹配 30 次/分 + 全站 900 次/分 |
 
 ### 10.4 性能基线（2 万条线索 / 8.5MB 的 leads.jsonl，本机 loopback）
 
@@ -670,12 +674,13 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → offsite-backup.mjs --self-test → hardening.mjs → store-regress.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → offsite-backup.mjs --self-test → hardening.mjs → store-regress.mjs → auth-regress.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 八件套串行（含存储层回归）
+npm test          # 九件套串行（含存储层与认证回归）
 npm run test:store  # 只跑存储层回归（43 条断言，约 6 秒）
+npm run test:auth   # 只跑认证与限流回归（26 条断言，约 12 秒）
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。
@@ -861,6 +866,28 @@ CI 与 `npm test` 都包含这一步，**改词典 → 重新 bump → 重新生
 
 > 崩溃一致性没法在虚拟机里"证明"：`kill -9` 只验证进程级（本来就不会丢），断电才有意义。
 > 这里能做的是把窗口从"未知"压到"一次 fsync"，并让每一次隔离都留痕可查。
+
+### 10.9 认证、XFF 与双桶限流（威胁模型）
+
+| 问题 | 曾经 | 现在 |
+|------|------|------|
+| XFF 取哪一段 | 取**最左**段 = 攻击者自己填的字符串；换一个假 IP 就绕过限频 | 取**最右** `TRUST_PROXY_HOPS` 段（代理追加的真实对端）；段数不足视为伪造链，退回 socket 地址 |
+| 换 IP 猜后台口令 | 只按 IP 限频（8 次/15 分钟），住宅代理池等于无限次 | 每 IP 桶 + 全局桶（200 次/15 分钟）；全局打满时拒绝，回环地址豁免 |
+| 换 IP 刷联系表单 | 每 IP 5 次/小时，换 IP 即重置 | 每 IP 桶 + 全局 600 次/小时；AI 匹配与前端日志同理 |
+| scrypt 的代价 | `scryptSync` 单次 74ms **占住事件循环**，8 并发登录 ≈ 600ms 全站停摆 | 改 `crypto.scrypt`（libuv 线程池）；实测 8 并发登录总耗时 289ms，期间 health 最大 20ms |
+| 存量弱哈希 | 旧 sha256 只在"改密"时才变 scrypt，可能永远不升级 | 登录成功即就地升级（写盘走 tmp+fsync+rename）；`/api/health.auth.algo` 暴露 `sha256`/`env`/`default` |
+| 被锁在门外 | 只能删 admin.json 重启，回到默认口令 | `npm run admin:reset -- --password '...'`（先备份旧文件）；全局桶锁死时回环地址仍可登录 |
+
+**已知的可用性赌注（写进底稿，不藏）**
+
+- 全局桶是"防换 IP"的必要代价：任何人打满 200 次失败尝试，就能让外部管理员 15 分钟进不了后台。
+  缓解是回环豁免（本机/SSH 隧道可进）+ 阈值远高于正常使用（人工登录一天不会超过 10 次）。
+- 联系表单全局桶 600/h 同理：打满即 429，正常访客在攻击期间也提交不了。这是"限流"与"可用"的
+  固有冲突，不是实现缺陷；要同时要，只能上前置 WAF/验证码（本项目零依赖约束下不做）。
+- `TRUST_PROXY=1` 只有在**确实**有代理、且代理会覆盖/追加 XFF 时才是安全的。直接暴露公网还开它，
+  等于把 IP 判定权交给攻击者。CN 场景常见错误是 CDN 已追加 XFF，而 Nginx 又配了 `proxy_set_header
+  X-Forwarded-For $http_x_forwarded_for`（不追加）——此时最右段是 CDN 的对端，仍可用；若配成
+  `$remote_addr` 覆盖，则最右段变成 Nginx 自己的地址，需要把 HOPS 调整为 2。
 
 ## 11. 发布与回滚手册（A7）
 

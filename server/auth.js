@@ -5,46 +5,61 @@
 'use strict';
 
 const crypto = require('crypto');
-
-/* 口令：三级来源——data/admin.json（后台改密写入，sha256+盐）优先，
-   其次环境变量 ADMIN_PASSWORD，最后默认值（index.js 启动时打警告） */
 const fs = require('fs');
 const path = require('path');
+const store = require('./store');
+
+/* 口令：三级来源——data/admin.json（后台改密写入，scrypt+盐）优先，
+   其次环境变量 ADMIN_PASSWORD，最后默认值（index.js 启动时打警告） */
 /* 口令文件必须跟着 DATA_DIR 走。
    原来写死 __dirname/data/admin.json：Docker 里把 ./server/data 挂成卷时，
    后台改的密码会写进镜像里的临时目录，一重新部署就回到默认口令 —— 而且没有任何报错。 */
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PW_FILE = path.join(DATA_DIR, 'admin.json');
 let pwCache = null;
+let pwBroken = false;      // 文件存在但读不懂（被写坏/手工改错）——登录成功后用它自愈
 function customPw() {
   if (pwCache) return pwCache;
+  let raw;
+  try { raw = fs.readFileSync(PW_FILE, 'utf8'); } catch (e) { pwBroken = false; return null; }
   try {
-    const j = JSON.parse(fs.readFileSync(PW_FILE, 'utf8'));
+    const j = JSON.parse(raw);
     /* 兼容两种形态：新 {algo:'scrypt',salt,hash} 与旧 {salt,passwordHash} */
-    if (j && j.salt && (j.hash || j.passwordHash)) pwCache = j;
-  } catch (e) { /* 未改过密 */ }
-  return pwCache;
+    if (j && j.salt && (j.hash || j.passwordHash)) { pwCache = j; pwBroken = false; return pwCache; }
+    pwBroken = true;
+  } catch (e) { pwBroken = true; }
+  return null;
 }
 function sha(s) { return crypto.createHash('sha256').update(String(s), 'utf8').digest('hex'); }
 
 /* 口令哈希：scrypt（内存硬，抗 GPU 暴力破解）。
    旧格式是 sha256(密码+盐) —— 一次 SHA256 在 GPU 上每秒能算几十亿次，8 位口令几分钟就爆破。
-   老数据仍能登录，校验通过时自动升级成 scrypt，不需要用户改密、也不需要手工迁移。 */
+   老数据仍能登录，校验通过时自动升级成 scrypt，不需要用户改密、也不需要手工迁移。
+
+   ★ 必须用异步版本：scryptSync 单次 74ms 会**占住事件循环**，8 个并发登录 ≈ 600ms，
+   期间整站（包括 /api/health）全部停摆。crypto.scrypt 走 libuv 线程池，不挡主循环。 */
 const SCRYPT_KEYLEN = 32;
 const SCRYPT_OPTS = { N: 16384, r: 8, p: 1 };
 
-function scryptHash(password, salt) {
-  return crypto.scryptSync(String(password), String(salt), SCRYPT_KEYLEN, SCRYPT_OPTS).toString('hex');
+function scryptHashAsync(password, salt) {
+  return new Promise(function (resolve, reject) {
+    crypto.scrypt(String(password), String(salt), SCRYPT_KEYLEN, SCRYPT_OPTS, function (err, dk) {
+      if (err) reject(err); else resolve(dk.toString('hex'));
+    });
+  });
 }
 
-function writeScrypt(password) {
+/* 写 admin.json 走 store.writeJson：tmp → fsync → rename。
+   旧实现是直接 writeFileSync —— 掉电时可能留下半个 JSON，而那是唯一的口令文件。 */
+async function writeScrypt(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  fs.mkdirSync(path.dirname(PW_FILE), { recursive: true });
-  fs.writeFileSync(PW_FILE, JSON.stringify({
-    algo: 'scrypt', salt: salt, hash: scryptHash(password, salt),
+  const hash = await scryptHashAsync(password, salt);
+  store.writeJson('admin.json', {
+    algo: 'scrypt', salt: salt, hash: hash,
     updatedAt: new Date().toISOString(),
-  }, null, 2));
+  });
   pwCache = null;
+  pwBroken = false;
 }
 
 /* 内存会话表：token → 过期时间。默认 12 小时。 */
@@ -86,28 +101,44 @@ function hashEqual(hexA, hexB) {
   return crypto.timingSafeEqual(a, b);
 }
 
-function checkPassword(input) {
+async function checkPassword(input) {
   const c = customPw();
   if (c && c.algo === 'scrypt') {
-    return hashEqual(scryptHash(input, c.salt), c.hash);
+    return hashEqual(await scryptHashAsync(input, c.salt), c.hash);
   }
   if (c) {
     /* 旧格式：sha256(密码 + 盐)。校验通过就地升级，用户无感。 */
     const ok = safeEqual(sha(String(input) + c.salt), c.passwordHash);
     if (ok) {
-      try { writeScrypt(input); } catch (e) { console.error('[auth] 口令升级失败（不影响本次登录）', e.message); }
+      try { await writeScrypt(input); console.warn('[auth] 旧 sha256 口令已升级为 scrypt'); }
+      catch (e) { console.error('[auth] 口令升级失败（不影响本次登录）', e.message); }
     }
     return ok;
   }
-  return safeEqual(String(input), process.env.ADMIN_PASSWORD || 'summon2026');
+  const ok = safeEqual(String(input), process.env.ADMIN_PASSWORD || 'summon2026');
+  /* 文件在但读不懂（半截 JSON / 手工改错）：用 env 口令登进来之后就地重写，
+     否则每次登录都只能靠 env，且没人知道口令文件已经坏了。 */
+  if (ok && pwBroken) {
+    try { await writeScrypt(input); console.warn('[auth] admin.json 损坏，已按本次口令重写为 scrypt'); }
+    catch (e) { console.error('[auth] 修复口令文件失败', e.message); }
+  }
+  return ok;
 }
 
 /* 后台改密：校验旧口令 → 写 admin.json（scrypt）→ 清缓存 + 全会话失效（强制重新登录） */
-function setPassword(oldPw, newPw) {
-  if (!checkPassword(String(oldPw || ''))) return false;
-  writeScrypt(String(newPw));
+async function setPassword(oldPw, newPw) {
+  if (!(await checkPassword(String(oldPw || '')))) return false;
+  await writeScrypt(String(newPw));
   sessions.clear();
   return true;
+}
+
+/* 给 /api/health 用：现在到底在用哪种口令、哪来的。legacy=sha256 没升级 */
+function status() {
+  const c = customPw();
+  if (c) return { source: 'file', algo: c.algo === 'scrypt' ? 'scrypt' : 'sha256', updatedAt: c.updatedAt || null };
+  if (process.env.ADMIN_PASSWORD) return { source: 'env', algo: 'env', updatedAt: null };
+  return { source: 'default', algo: 'default', updatedAt: null };
 }
 
 function revokeAll() { sessions.clear(); }
@@ -137,4 +168,4 @@ function parseCookies(req) {
 
 function tokenOf(req) { return parseCookies(req).sm_admin || ''; }
 
-module.exports = { mintToken, verifyToken, revoke, revokeAll, checkPassword, setPassword, tokenOf };
+module.exports = { mintToken, verifyToken, revoke, revokeAll, checkPassword, setPassword, status, tokenOf };

@@ -12,10 +12,12 @@ const content = require('./content');
 const recommend = require('./recommend');
 const ui = require('./admin-ui');
 const { clientIp } = require('./net');
+const limits = require('./limits');
 const DATA_DIR_LOG = require('./store').DATA_DIR;
 
 const LOGIN_RATE_MAX = parseInt(process.env.ADMIN_LOGIN_RATE_MAX || '8', 10);
-const loginBuckets = new Map();
+const LOGIN_GLOBAL_MAX = parseInt(process.env.ADMIN_LOGIN_GLOBAL_MAX || '200', 10);
+const LOGIN_WINDOW = 15 * 60 * 1000;
 
 /* 操作审计：登录已有记录；关键写操作统一走这里，追记到 admin-log.jsonl */
 function logAct(ip, action, detail) {
@@ -43,22 +45,14 @@ function html(res, page) {
   res.end(page);
 }
 
-function limited(ip) {
-  const now = Date.now();
-  const arr = (loginBuckets.get(ip) || []).filter(function (t) { return now - t < 15 * 60 * 1000; });
-  loginBuckets.set(ip, arr);
-  /* 淘汰最旧的一批而不是 clear()：clear 会让"刷够 5000 个不同 IP"变成一次限频归零 */
-  if (loginBuckets.size > 5000) {
-    const it = loginBuckets.keys();
-    for (let i = 0; i < 1000; i++) {
-      const k = it.next();
-      if (k.done) break;
-      loginBuckets.delete(k.value);
-    }
-  }
-  if (arr.length >= LOGIN_RATE_MAX) return true;
-  arr.push(now);
-  return false;
+/* 登录双桶：每 IP 8 次 / 15 分钟 + 全局 200 次 / 15 分钟。
+   全局桶是给"换 IP 猜口令"设的（住宅代理池、IPv6 /64 随便换）。
+   它是可用性赌注：谁都能打满它把管理员关在门外 —— 所以**回环地址豁免全局桶**，
+   被锁时从服务器本机 / SSH 隧道仍能登录。 */
+function loginGate(ip) {
+  return limits.pair('login', ip, LOGIN_RATE_MAX, LOGIN_WINDOW, LOGIN_GLOBAL_MAX, {
+    exemptGlobal: limits.isLoopback(ip),
+  });
 }
 
 /* 汇总数据 */
@@ -149,7 +143,13 @@ module.exports = async function handleAdmin(req, res, pathname) {
 
   /* ── 登录（无需会话）── */
   if (pathname === '/api/admin/login' && req.method === 'POST') {
-    if (limited(ip)) return send(res, 429, { error: '尝试过多，请 15 分钟后再试' });
+    const gate = loginGate(ip);
+    if (gate) {
+      logAct(ip, 'login_blocked', gate);
+      return send(res, 429, { error: gate === 'global'
+        ? '全站登录尝试过多，请稍后再试（本机 / SSH 隧道不受此限）'
+        : '尝试过多，请 15 分钟后再试' });
+    }
     let body = {};
     try {
       body = await new Promise(function (resolve, reject) {
@@ -159,7 +159,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
         req.on('error', reject);
       });
     } catch (e) { return send(res, 400, { error: 'bad request' }); }
-    const okPw = auth.checkPassword(String(body.password || ''));
+    const okPw = await auth.checkPassword(String(body.password || ''));
     try {
       require('fs').mkdirSync(DATA_DIR_LOG, { recursive: true });
       store.appendFileCapped(require('path').join(DATA_DIR_LOG, 'admin-log.jsonl'),
@@ -382,7 +382,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const body = await readBody(req, res); if (body === null) return;
     const np = String(body.newPassword || '');
     if (np.length < 8) return send(res, 400, { error: '新口令至少 8 位' });
-    if (!auth.setPassword(body.oldPassword, np)) return send(res, 403, { error: '旧口令不对' });
+    if (!(await auth.setPassword(body.oldPassword, np))) return send(res, 403, { error: '旧口令不对' });
     logAct(ip, 'password.change');
     return send(res, 200, { ok: true }, { 'Set-Cookie': 'sm_admin=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0' });
   }

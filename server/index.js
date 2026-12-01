@@ -16,7 +16,9 @@ const handleRecommend = require('./recommend');
 const handleAdmin = require('./admin');
 const store = require('./store');
 const dochead = require('./dochead');
-const { clientIp, TRUST_PROXY } = require('./net');
+const auth = require('./auth');
+const limits = require('./limits');
+const { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS } = require('./net');
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
 const ROOT = path.resolve(__dirname, '..');
@@ -107,26 +109,16 @@ function readJson(req, limit) {
   });
 }
 
-/* 内存限频：每 key 在 windowMs 内最多 max 次（重启即清零，够用） */
-const buckets = new Map();
-function rateLimit(key, max, windowMs) {
-  const now = Date.now();
-  const arr = (buckets.get(key) || []).filter(function (t) { return now - t < windowMs; });
-  if (arr.length >= max) { buckets.set(key, arr); return false; }
-  arr.push(now);
-  buckets.set(key, arr);
-  /* 防 Map 膨胀：按插入顺序淘汰最旧的一批。
-     原实现是 buckets.clear() —— 攻击者只要刷够 1 万个不同 key 就能让全站限频瞬间归零。 */
-  if (buckets.size > 10000) {
-    const it = buckets.keys();
-    for (let i = 0; i < 2000; i++) {
-      const k = it.next();
-      if (k.done) break;
-      buckets.delete(k.value);
-    }
-  }
+/* 限频：单桶用 limits.hit，双桶（每 IP + 全局）用 limits.pair。
+   全局桶防的是"换 IP 就等于没限频"；它对正常流量来说应当永远打不满
+   （阈值设在峰值数倍），一旦打满就是攻击或配置错误，应该 429 并在日志里看见。 */
+const ipOf = (req) => clientIp(req);
+const gate = (res, scope, req, perIpMax, windowMs, globalMax) => {
+  const why = limits.pair(scope, ipOf(req), perIpMax, windowMs, globalMax);
+  if (!why) return false;
+  send(res, 429, { error: why === 'global' ? 'too many requests (global)' : 'too many requests' });
   return true;
-}
+};
 
 /* ── 静态文件（gzip + ETag 协商缓存）── */
 const GZIP_TYPES = /^text\/|application\/json|application\/xml|image\/svg/;
@@ -421,6 +413,9 @@ function route(req, res) {
       fsync: (function () { try { return store.fsyncMode(); } catch (e) { return 'unknown'; } })(),
       fatals: fatalCount,
       trustProxy: TRUST_PROXY,
+      trustProxyHops: TRUST_PROXY ? TRUST_PROXY_HOPS : 0,
+      /* 口令现状：algo=scrypt 才正常；legacy sha256 / env / default 都应该被看见 */
+      auth: (function () { try { return auth.status(); } catch (e) { return { algo: 'unknown' }; } })(),
       memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
       ts: new Date().toISOString(),
     });
@@ -466,10 +461,9 @@ function route(req, res) {
   }
 
   if (pathname === '/api/contact' && req.method === 'POST') {
-    if (!rateLimit('c:' + clientIp(req),
-        parseInt(process.env.CONTACT_RATE_MAX || '5', 10), 3600000)) {
-      return send(res, 429, { error: 'too many requests' });
-    }
+    if (gate(res, 'c', req,
+        parseInt(process.env.CONTACT_RATE_MAX || '5', 10), 3600000,
+        parseInt(process.env.CONTACT_GLOBAL_MAX || '600', 10))) return;
     return readJson(req, 16 * 1024)
       .then(function (body) { return handleContact(body, req); })
       .then(function (r) { send(res, r.status, r.body); })
@@ -482,9 +476,7 @@ function route(req, res) {
 
   /* D3: 前端错误上报（填补"后端挂了无感知"的反向盲区：前端 JS 故障可观测） */
   if (pathname === '/api/log' && req.method === 'POST') {
-    if (!rateLimit('log:' + clientIp(req), 20, 60000)) {
-      return send(res, 429, { error: 'too many' });
-    }
+    if (gate(res, 'log', req, 20, 60000, parseInt(process.env.LOG_GLOBAL_MAX || '300', 10))) return;
     return readJson(req, 8 * 1024)
       .then(function (body) {
         const msgs = Array.isArray(body.msgs) ? body.msgs.slice(0, 10) : [];
@@ -507,10 +499,9 @@ function route(req, res) {
   }
 
   if (pathname === '/api/recommend' && req.method === 'POST') {
-    if (!rateLimit('r:' + clientIp(req),
-        parseInt(process.env.RECOMMEND_RATE_MAX || '30', 10), 60000)) {
-      return send(res, 429, { error: 'too many requests' });
-    }
+    if (gate(res, 'r', req,
+        parseInt(process.env.RECOMMEND_RATE_MAX || '30', 10), 60000,
+        parseInt(process.env.RECOMMEND_GLOBAL_MAX || '900', 10))) return;
     return readJson(req, 4 * 1024)
       .then(function (body) { return handleRecommend(body); })
       .then(function (r) { send(res, 200, r); })

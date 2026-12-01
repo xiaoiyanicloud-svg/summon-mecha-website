@@ -59,5 +59,8 @@ jobs:
       - name: 存储层回归（合并补丁 / 撕裂行 / 归档可见性 / 保留守卫 / 写放大）
         run: node _tools/store-regress.mjs
 
+      - name: 认证与限流回归（sha256 升级 / XFF 语义 / 双桶限流 / 口令恢复）
+        run: node _tools/auth-regress.mjs
+
       - name: 业务冒烟（18 项，自包含临时实例）
         run: node _tools/smoke.mjs

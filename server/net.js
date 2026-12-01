@@ -8,12 +8,42 @@
    只有确实跑在反向代理 / CDN 后面（Vercel、Cloudflare、Nginx）时才认它，
    否则限流与审计里的 IP 完全可控——攻击者每次换一个假 IP 就能绕过限频。
    部署在代理后面时设 TRUST_PROXY=1。
-   兼容 Vercel 的 x-real-ip 与 Cloudflare 的 cf-connecting-ip。 */
+
+   ★ 取哪一段：取**最右**的 hops 段，不是最左。
+   客户端发来的 XFF 形如 "1.1.1.1, 2.2.2.2"，Nginx 用 $proxy_add_x_forwarded_for
+   把自己的对端（真实客户端 IP）**追加在末尾**：结果是 "1.1.1.1, 真实IP"。
+   旧实现取第一段 = 取攻击者自己填的字符串，换一个字符串就换一个"IP"，
+   限频、审计、封禁全部失效（审计里实测 10 次伪造 XFF 全部 403、不触发 429）。
+   多级代理（CDN → Nginx）用 TRUST_PROXY_HOPS 声明跳数。 */
 const TRUST_PROXY = /^(1|true|yes|on)$/i.test(String(process.env.TRUST_PROXY || ''));
+const TRUST_PROXY_HOPS = (function () {
+  const n = parseInt(process.env.TRUST_PROXY_HOPS || '1', 10);
+  return Number.isFinite(n) && n >= 1 && n <= 10 ? n : 1;
+})();
 
 function first(value) {
   if (typeof value !== 'string' || !value) return '';
   return value.split(',')[0].trim();
+}
+
+/* 去掉端口与 IPv6 方括号，保留可读地址；不像地址的一律返回空（宁可用 socket 地址） */
+function normalize(ip) {
+  let s = String(ip || '').trim();
+  if (!s) return '';
+  s = s.replace(/^\[|\]$/g, '');
+  /* 1.2.3.4:5678 → 1.2.3.4（IPv6 的冒号不动：里面会有多段） */
+  if (/^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(s)) s = s.replace(/:\d+$/, '');
+  if (!/^[0-9a-fA-F:.]{3,45}$/.test(s)) return '';
+  return s;
+}
+
+/* 从 XFF 里取"我们的代理追加的那一段"：从右往左数 hops 段 */
+function pickForwarded(value, hops) {
+  const parts = String(value || '').split(',').map(function (s) { return normalize(s); }).filter(Boolean);
+  if (!parts.length) return '';
+  /* 段数比声明的跳数还少，说明这条链不可信（可能是伪造的短链）→ 不认 */
+  if (parts.length < hops) return '';
+  return parts[parts.length - hops];
 }
 
 /* TRUST_PROXY 没开，但请求里确实带着代理头 —— 说明前面很可能有 Nginx / Cloudflare。
@@ -22,14 +52,17 @@ function first(value) {
 let warnedUntrustedProxy = false;
 
 function clientIp(req) {
+  const h = req.headers;
   if (TRUST_PROXY) {
-    const h = req.headers;
-    const proxied = first(h['cf-connecting-ip'])
-      || first(h['x-real-ip'])
-      || first(h['x-forwarded-for']);
-    if (proxied) return proxied;
+    const xff = pickForwarded(h['x-forwarded-for'], TRUST_PROXY_HOPS);
+    if (xff) return xff;
+    /* 没有 XFF 时才退到单值头。CF-Connecting-IP 由 Cloudflare 覆盖写入；
+       X-Real-IP 由 Nginx 覆盖写入 — 但它们都可能被上游原样透传，所以排在 XFF 之后。 */
+    const cf = normalize(first(h['cf-connecting-ip']));
+    if (cf) return cf;
+    const real = normalize(first(h['x-real-ip']));
+    if (real) return real;
   } else if (!warnedUntrustedProxy) {
-    const h = req.headers;
     if (h['x-forwarded-for'] || h['x-real-ip'] || h['cf-connecting-ip']) {
       warnedUntrustedProxy = true;
       console.warn('⚠ 收到代理头（X-Forwarded-For / X-Real-IP / CF-Connecting-IP）但未设置 TRUST_PROXY=1：\n' +
@@ -37,7 +70,7 @@ function clientIp(req) {
         '   跑在反向代理后面就必须设 TRUST_PROXY=1；直接暴露公网则保持不设（否则 IP 可被伪造）。');
     }
   }
-  return req.socket.remoteAddress || 'unknown';
+  return normalize(req.socket.remoteAddress) || 'unknown';
 }
 
-module.exports = { clientIp, TRUST_PROXY };
+module.exports = { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS };
