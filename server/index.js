@@ -223,6 +223,32 @@ function htmlVariant(file, st, geoLang, docPage, docLang) {
   return v;
 }
 
+/* 解析单段 Range。返回 {start,end} / null（忽略，按 200 全量）/ 'unsatisfiable'。
+   RFC 9110 的两种形态必须分开：
+     bytes=100-199  显式区间
+     bytes=-500     **最后 500 字节**（以前被当成 0-500，返回的是文件开头）
+     bytes=100-     从 100 到末尾（本站单次封顶 1MB，避免一次拉走整段视频）
+   多段（逗号）不支持：忽略 Range 发 200，是 RFC 允许的行为，不要假装 206。 */
+function parseRange(header, size) {
+  if (typeof header !== 'string' || size <= 0 || header.indexOf(',') >= 0) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m) return null;
+  const a = m[1], b = m[2];
+  if (a === '' && b === '') return null;
+  if (a === '') {
+    const n = parseInt(b, 10);
+    if (!Number.isFinite(n)) return null;
+    if (n === 0) return 'unsatisfiable';      // bytes=-0 没有字节可给
+    return { start: Math.max(0, size - n), end: size - 1 };
+  }
+  const start = parseInt(a, 10);
+  if (!Number.isFinite(start) || start >= size) return 'unsatisfiable';
+  if (b === '') return { start: start, end: Math.min(start + 1024 * 1024 - 1, size - 1) };
+  const end = Math.min(parseInt(b, 10), size - 1);
+  if (!Number.isFinite(end) || start > end) return 'unsatisfiable';
+  return { start: start, end: end };
+}
+
 /* 静态文件真正出流：HTML 注入语言、资源 gzip/ETag、视频 Range。
    与 serveStatic 拆开是为了让上层能用 try/catch 兜住同步错误。 */
 function sendFile(req, res, p, file, st) {
@@ -306,22 +332,17 @@ function sendFile(req, res, p, file, st) {
 
   /* Range/206：视频拖动进度条、移动端按需拉流。
      只对非压缩资源生效（gzip 分支在后面），单次默认最多 1MB。 */
-  const range = req.headers.range;
-  if (range && /^bytes=\d*-\d*$/.test(range)) {
-    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-    let start = 0, end = st.size - 1;
-    if (m[1] !== '') start = parseInt(m[1], 10);
-    if (m[2] !== '') end = Math.min(parseInt(m[2], 10), st.size - 1);
-    else if (m[1] !== '') end = Math.min(start + 1024 * 1024 - 1, st.size - 1);
-    if (isNaN(start) || isNaN(end) || start > end || start >= st.size) {
-      res.writeHead(416, Object.assign({ 'Content-Range': 'bytes */' + st.size }, SECURITY_HEADERS));
-      return res.end();
-    }
+  const range = parseRange(req.headers.range, st.size);
+  if (range === 'unsatisfiable') {
+    res.writeHead(416, Object.assign({ 'Content-Range': 'bytes */' + st.size }, SECURITY_HEADERS));
+    return res.end();
+  }
+  if (range) {
     res.writeHead(206, Object.assign({}, headers, {
-      'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size,
-      'Content-Length': String(end - start + 1),
+      'Content-Range': 'bytes ' + range.start + '-' + range.end + '/' + st.size,
+      'Content-Length': String(range.end - range.start + 1),
     }));
-    return streamOut(fs.createReadStream(file, { start: start, end: end }), res);
+    return streamOut(fs.createReadStream(file, { start: range.start, end: range.end }), res);
   }
 
   if (req.method === 'HEAD') {

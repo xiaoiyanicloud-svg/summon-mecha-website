@@ -217,7 +217,27 @@ module.exports = async function handleAdmin(req, res, pathname) {
   }
 
   if (pathname === '/api/admin/leads' && req.method === 'GET') {
-    let leads = store.readLeads().reverse();       // 最新在前
+    /* 归档要能被看见：只列热文件会让 64MB 之后的线索"像消失了一样"，
+       搜索、筛「待跟进」、翻页都只覆盖最近一段。
+       但 12×64MB 归档全解析进内存会 OOM，所以设一条明确的降级线：
+       归档 ≤32MB 合并列出（每条带 archived 标记）；超过就只列热文件，
+       并在响应里显式说明 omit 原因 —— 宁可降级，也不假装完整。
+       阈值可用 ADMIN_ARCHIVE_INLINE_MAX 调整（测试用小值验证降级分支）。 */
+    const envMax = parseInt(process.env.ADMIN_ARCHIVE_INLINE_MAX || '', 10);
+    const ARCHIVE_INLINE_MAX = Number.isFinite(envMax) && envMax > 0 ? envMax : 32 * 1024 * 1024;
+    const archInfo = (function () { try { return store.archiveSummary(); } catch (e) { return { files: 0, bytes: 0 }; } })();
+    const includeArchived = archInfo.bytes <= ARCHIVE_INLINE_MAX;
+    let leads;
+    if (includeArchived) {
+      const hotIds = new Set(store.readLeads().map(function (l) { return l.id; }));
+      leads = store.readAllLeads().map(function (l) {
+        /* 归档记录包一层，不污染缓存里的原对象 */
+        return hotIds.has(l.id) ? l : Object.assign({}, l, { archived: true });
+      });
+    } else {
+      leads = store.readLeads();
+    }
+    leads.reverse();                               // 最新在前
     const url = new URL(req.url, 'http://x');
     const q = (url.searchParams.get('q') || '').toLowerCase();
     const filter = url.searchParams.get('filter') || 'all';
@@ -241,7 +261,13 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
     const pages = Math.max(1, Math.ceil(total / perPage));
     const pageItems = leads.slice((page - 1) * perPage, page * perPage);
-    return send(res, 200, { leads: pageItems, total: total, page: page, pages: pages, archived: (function () { try { return store.archivedLeadCount(); } catch (e) { return 0; } })() });
+    return send(res, 200, {
+      leads: pageItems, total: total, page: page, pages: pages,
+      archived: (function () { try { return store.archivedLeadCount(); } catch (e) { return 0; } })(),
+      archivedIncluded: includeArchived,
+      archivedBytes: archInfo.bytes,
+      archivedFiles: archInfo.files,
+    });
   }
 
   /* D4: 全量导出（数据迁移 / 备份） */
@@ -305,7 +331,16 @@ module.exports = async function handleAdmin(req, res, pathname) {
     if (['new', 'contacted', 'won', 'closed'].indexOf(body.status) >= 0) patch.status = body.status;
     if (typeof body.note === 'string') patch.note = body.note.slice(0, 1000);
     let hit = store.readLeads().find(function (l) { return l.id === body.id; });
-    if (!hit) return send(res, 404, { error: 'not found' });
+    if (!hit) {
+      /* 归档记录只读：它们是被整体 rename 走的历史文件，就地改会让归档与快照的语义
+         变模糊（改的是历史，不是当前台账）。要改就先导出、迁移回热文件。 */
+      const inArchive = (function () {
+        try { return store.readAllLeads().some(function (l) { return l.id === body.id; }); } catch (e) { return false; }
+      })();
+      return inArchive
+        ? send(res, 409, { error: '该线索已归档，只读；如需修改请先从导出/归档恢复', archived: true })
+        : send(res, 404, { error: 'not found' });
+    }
     const patch2 = Object.assign({}, patch);
     if (patch.status && patch.status !== hit.status) {
       patch2.history = (hit.history || []).concat([{ at: new Date().toISOString(), from: hit.status || 'new', to: patch.status }]);
@@ -317,8 +352,12 @@ module.exports = async function handleAdmin(req, res, pathname) {
 
   if (pathname === '/api/admin/leads/delete' && req.method === 'POST') {
     const body = await readBody(req, res); if (body === null) return;
-    return store.deleteLead(body.id)
-      ? send(res, 200, { ok: true })
+    if (store.deleteLead(body.id)) return send(res, 200, { ok: true });
+    const inArchive = (function () {
+      try { return store.readAllLeads().some(function (l) { return l.id === body.id; }); } catch (e) { return false; }
+    })();
+    return inArchive
+      ? send(res, 409, { error: '该线索已归档，不能在后台删除；归档文件请走保留策略/异地备份流程', archived: true })
       : send(res, 404, { error: 'not found' });
   }
 

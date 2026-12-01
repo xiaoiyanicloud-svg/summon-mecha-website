@@ -40,6 +40,18 @@ const SEED = 10000;
   fs.writeFileSync(path.join(DATA_DIR, 'leads.jsonl'), lines.join('\n') + '\n');
 }
 
+/* 归档样本：后台列表/搜索必须能看见历史记录（修复前只读热文件，搜索永远命不中） */
+{
+  const arch = path.join(DATA_DIR, 'archive');
+  fs.mkdirSync(arch, { recursive: true });
+  const mk = (i, day) => JSON.stringify({
+    id: 'LD-arch-' + i, receivedAt: '2026-01-0' + day + 'T00:00:00.000Z',
+    name: 'ARCHIVED-甲-' + i, email: 'arch' + i + '@example.com', company: 'c',
+    message: 'old', kind: 'client', lang: 'zh', status: 'new', spam: false,
+  });
+  fs.writeFileSync(path.join(arch, 'leads-2026-01-01T00-00-00.jsonl'), mk(1, 1) + '\n' + mk(2, 1) + '\n');
+}
+
 const results = [];
 function check(name, ok, detail) {
   results.push({ name, ok });
@@ -168,6 +180,30 @@ if (!(await waitUp())) {
 
   const bad = await fetch(BASE + '/assets/video/hero.mp4', { headers: { Range: 'bytes=999999999-' } });
   check('越界 Range 返回 416', bad.status === 416, 'HTTP ' + bad.status);
+
+  /* 后缀 Range：bytes=-N 是"最后 N 字节"，不是"前 N 字节"（修复前的语义错误） */
+  const hero = fs.readFileSync(path.join(ROOT, 'assets/video/hero.mp4'));
+  const size = hero.length;
+  const suf = await fetch(BASE + '/assets/video/hero.mp4', { headers: { Range: 'bytes=-500' } });
+  const sufBuf = Buffer.from(await suf.arrayBuffer());
+  check('后缀 Range bytes=-500 返回最后 500 字节',
+    suf.status === 206 && sufBuf.length === 500 &&
+    suf.headers.get('content-range') === 'bytes ' + (size - 500) + '-' + (size - 1) + '/' + size &&
+    sufBuf.equals(hero.subarray(size - 500)),
+    'HTTP ' + suf.status + ' range=' + suf.headers.get('content-range') + ' len=' + sufBuf.length);
+
+  const zero = await fetch(BASE + '/assets/video/hero.mp4', { headers: { Range: 'bytes=-0' } });
+  check('bytes=-0 返回 416（没有字节可给）', zero.status === 416, 'HTTP ' + zero.status);
+
+  const rev = await fetch(BASE + '/assets/video/hero.mp4', { headers: { Range: 'bytes=100-50' } });
+  check('首尾倒置 Range 返回 416', rev.status === 416, 'HTTP ' + rev.status);
+
+  const one = await fetch(BASE + '/assets/video/hero.mp4', { headers: { Range: 'bytes=0-0' } });
+  const oneBuf = Buffer.from(await one.arrayBuffer());
+  check('bytes=0-0 只返回 1 字节', one.status === 206 && oneBuf.length === 1, 'len=' + oneBuf.length);
+
+  const multi = await fetch(BASE + '/assets/video/hero.mp4', { headers: { Range: 'bytes=0-1,3-4' } });
+  check('多段 Range 明确退回 200（不假装 206）', multi.status === 200, 'HTTP ' + multi.status);
 }
 
 /* 6. 敏感文件一律不可读 */
@@ -303,6 +339,33 @@ if (!(await waitUp())) {
   const okShape = typeof sum.today === 'number' && typeof list.total === 'number';
   check('看板 today == 列表 range=today', okShape && sum.today === list.total,
     'login=' + login.status + ' summary=' + sumRes.status + ' today=' + sum.today + ' list=' + list.total);
+
+  /* 归档可见性：列表/搜索必须覆盖 archive/，且归档记录只读 */
+  const archQ = await (await fetch(BASE + '/api/admin/leads?q=' + encodeURIComponent('ARCHIVED-甲'), { headers: { cookie } })).json();
+  check('后台按姓名能搜到归档记录', archQ.total === 2 && archQ.leads.every(function (l) { return l.archived === true; }),
+    'total=' + archQ.total + ' 首位=' + JSON.stringify((archQ.leads[0] || {}).archived));
+  check('列表显式声明归档已并入', archQ.archivedIncluded === true && archQ.archivedBytes > 0,
+    'included=' + archQ.archivedIncluded + ' bytes=' + archQ.archivedBytes);
+
+  /* 导出也必须覆盖归档，否则"归档后被看见"这条只兑现了一半 */
+  const csv = await (await fetch(BASE + '/api/admin/leads/export', { headers: { cookie } })).text();
+  check('CSV 导出包含归档记录', csv.indexOf('ARCHIVED-甲-1') >= 0 && csv.indexOf('ARCHIVED-甲-2') >= 0,
+    'csv=' + csv.length + 'B 命中=' + (csv.indexOf('ARCHIVED-甲') >= 0));
+  const dump = await (await fetch(BASE + '/api/admin/export', { headers: { cookie } })).json();
+  check('JSON 导出 leadsMeta 分清 hot/archived', dump.leadsMeta && dump.leadsMeta.archived === 2 && dump.leadsMeta.total === dump.leads.length,
+    'total=' + (dump.leadsMeta || {}).total + ' hot=' + (dump.leadsMeta || {}).hot + ' archived=' + (dump.leadsMeta || {}).archived);
+
+  const upd = await fetch(BASE + '/api/admin/leads/update', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie },
+    body: JSON.stringify({ id: 'LD-arch-1', status: 'won' }),
+  });
+  check('归档记录改状态返回 409（只读）', upd.status === 409, 'HTTP ' + upd.status);
+
+  const del = await fetch(BASE + '/api/admin/leads/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie },
+    body: JSON.stringify({ id: 'LD-arch-2' }),
+  });
+  check('归档记录删除返回 409（只读）', del.status === 409, 'HTTP ' + del.status);
 }
 
 /* 14. 超过体积上限自动归档（独立实例 + 极小上限，避免造假数据） */
@@ -312,7 +375,7 @@ if (!(await waitUp())) {
   const port2 = PORT + 1;
   const c2 = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port2), DATA_DIR: dir2, LEADS_MAX_BYTES: '4096', ADMIN_PASSWORD: 'x' },
+    env: { ...process.env, PORT: String(port2), DATA_DIR: dir2, LEADS_MAX_BYTES: '4096', ADMIN_PASSWORD: 'x', ADMIN_ARCHIVE_INLINE_MAX: '1' },
     stdio: 'ignore',
   });
   const base2 = 'http://127.0.0.1:' + port2;
@@ -328,6 +391,17 @@ if (!(await waitUp())) {
       && fs.readdirSync(path.join(dir2, 'archive')).some((f) => /^leads-.+\.jsonl$/.test(f));
     check('超过 LEADS_MAX_BYTES 触发归档', r.status === 202 && archived && h.leads === 1,
       'HTTP ' + r.status + ' 归档=' + archived + ' 归档后条数=' + h.leads);
+
+    /* 归档超过合并阈值：列表必须降级，且明确告诉调用方"还有多少没列" */
+    const lg = await fetch(base2 + '/api/admin/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'x' }),
+    });
+    const ck = (lg.headers.get('set-cookie') || '').split(';')[0];
+    const l2 = await (await fetch(base2 + '/api/admin/leads', { headers: { cookie: ck } })).json();
+    check('归档超阈值时列表降级并显式告知',
+      l2.archivedIncluded === false && l2.archived > 0 && l2.archivedBytes > 0 && l2.leads.every(function (x) { return !x.archived; }),
+      'included=' + l2.archivedIncluded + ' archived=' + l2.archived + ' bytes=' + l2.archivedBytes);
   } else {
     check('超过 LEADS_MAX_BYTES 触发归档', false, '第二实例未启动');
   }

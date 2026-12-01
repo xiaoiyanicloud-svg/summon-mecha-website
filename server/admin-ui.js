@@ -229,20 +229,30 @@ function loadLeads(){
       +['时间','姓名','邮箱','公司','需求','类型','语言','状态','操作'].map(function(h){return '<th style="padding:10px;border-bottom:1px solid #e3e8f0;white-space:nowrap">'+h+'</th>';}).join('')+'</tr>'
       +r.leads.map(function(l){
         var spamBadge=l.spam?' <span style="color:#d64545;font-size:11px">垃圾</span>':'';
+        var archBadge=l.archived?' <span style="color:#8a6d3b;font-size:11px">归档</span>':'';
+        var statusCell=l.archived
+          ?'<span style="color:#667085">'+(STATUS[l.status]||l.status||'—')+'</span>'
+          :'<select onchange="window.__st(\\''+esc(l.id)+'\\',this.value)" style="max-width:110px">'
+            +Object.keys(STATUS).map(function(k){return '<option value="'+k+'"'+(l.status===k?' selected':'')+'>'+STATUS[k]+'</option>';}).join('')
+            +'</select>';
+        var actionCell=l.archived
+          ?'<span style="color:#98a2b3;font-size:12px">只读</span>'
+          :'<button class="btn btn--danger" onclick="window.__del(\\''+esc(l.id)+'\\')">删除</button>';
         return '<tr id="row-'+l.id+'">'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc((l.receivedAt||'').slice(0,16).replace('T',' '))+'</td>'
-        +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc(l.name)+spamBadge+'</td>'
+        +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc(l.name)+spamBadge+archBadge+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6">'+esc(l.email)+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6">'+esc(l.company||'—')+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;max-width:260px">'+esc(l.message||'—')+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+(l.kind==='partner'?'合作':'客户')+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6">'+esc(l.lang||'')+'</td>'
-        +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap"><select onchange="window.__st(\\''+esc(l.id)+'\\',this.value)">'
-        +Object.keys(STATUS).map(function(k){return '<option value="'+k+'"'+(l.status===k?' selected':'')+'>'+STATUS[k]+'</option>';}).join('')
-        +'</select></td>'
-        +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap"><button class="btn btn--danger" onclick="window.__del(\\''+esc(l.id)+'\\')">删除</button></td>'
+        +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+statusCell+'</td>'
+        +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+actionCell+'</td>'
         +'</tr>';}).join('')
       +'</table>'
+      +((r.archivedIncluded===false&&r.archived>0)
+        ?'<p style="color:#8a6d3b;font-size:12px;margin-top:10px">另有 '+r.archived+' 条历史线索在归档文件中（'+(r.archivedBytes/1048576).toFixed(1)+'MB，超过列表合并阈值 32MB），本次未列出；请用「导出 CSV」或归档恢复流程查看。</p>'
+        :'')
       +(leadPages>1?'<div style="display:flex;gap:8px;justify-content:center;margin-top:12px;align-items:center">'
         +'<button class="btn btn--ghost" '+(leadPage<=1?'disabled':'')+' onclick="window.__pg('+(leadPage-1)+')">‹ 上一页</button>'
         +'<span style="color:#667085;font-size:13px">第 '+leadPage+' / '+leadPages+' 页 · 共 '+r.total+' 条</span>'
