@@ -571,7 +571,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ```bash
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），58 项断言
 node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发，54 条断言
-node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / 双桶 / 恢复通道 / CF 头，36 条断言
+node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 ```
@@ -696,7 +696,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 ```bash
 npm test          # 十件套串行（含 URL 闭环、存储层与认证回归）
 npm run test:store  # 只跑存储层回归（54 条断言，约 10 秒）
-npm run test:auth   # 只跑认证与限流回归（36 条断言，约 18 秒）
+npm run test:auth   # 只跑认证与限流回归（40 条断言，约 20 秒）
 npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）
 ```
 
@@ -932,6 +932,7 @@ N=65536 为 226ms / 538ms / 256MB。取 32768，再高对后台登录口不划�
 | XFF 取哪一段 | 取**最左**段 = 攻击者自己填的字符串；换一个假 IP 就绕过限频 | 取**最右** `TRUST_PROXY_HOPS` 段（代理追加的真实对端）；段数不足视为伪造链，退回 socket 地址 |
 | 换 IP 猜后台口令 | 只按 IP 限频（8 次/15 分钟），住宅代理池等于无限次 | 每 IP 桶 + 全局桶（200 次/15 分钟）；全局打满时拒绝，回环地址豁免 |
 | 换 IP 刷联系表单 | 每 IP 5 次/小时，换 IP 即重置 | 每 IP 桶 + 全局 600 次/小时；AI 匹配与前端日志同理 |
+| IPv6 换地址 | 按单个地址计桶，一个 /64 里随便换就等于无限次 | 限频键把 IPv6 截到 **/64**（同段共享一个桶）；IPv4-mapped 按 IPv4 计；不同 /64 仍是独立桶 |
 | scrypt 的代价 | `scryptSync` 单次 74ms **占住事件循环**，8 并发登录 ≈ 600ms 全站停摆 | 改 `crypto.scrypt`（libuv 线程池）；N=32768 下实测 8 并发登录总耗时 290ms，期间 health 最大 17ms |
 | 调 scrypt 参数 | `admin.json` 只存 salt/hash，换档后旧哈希按新参数验，**正确口令也会 403** | `N/r/p` 随 hash 存盘；旧档按旧 N 验、成功即重算升级；`/api/health.auth.n` 暴露当前档 |
 | 存量弱哈希 | 旧 sha256 只在"改密"时才变 scrypt，可能永远不升级 | 登录成功即就地升级（写盘走 tmp+fsync+rename）；`/api/health.auth.algo` 暴露 `sha256`/`env`/`default` |

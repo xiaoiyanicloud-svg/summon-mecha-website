@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /* auth-regress.mjs — 认证与限流的回归（HTTP 层，临时实例，不碰真实数据）
    ─────────────────────────────────────────────────────────────
-   覆盖四件事：
+   覆盖：
    1. 存量 sha256 口令：登录成功就地升级为 scrypt；失败不写盘
-   2. admin.json 被写坏：env 口令能登进来，并就地自愈
-   3. XFF 取值语义：只认"我们代理追加的最右段"，伪造最左段不再换 IP
-   4. 双桶限流：每 IP 桶 + 全局桶；全局打满时回环地址仍可登录（恢复通道）
-   5. 联系表单双桶：换 IP 刷表单会在全局桶被截断
-   6. scrypt 异步：并发登录期间事件循环不被占死（health 仍快）
-   7. reset-admin.mjs：离线重置后新口令可登录、旧口令失效
+   2. 旧档 scrypt（无参数、N=16384）：按旧参数验，成功后升到 N=32768
+   3. admin.json 被写坏：env 口令能登进来，并就地自愈
+   4. XFF 取值语义：只认"我们代理追加的最右段"，伪造最左段不再换 IP
+   5. IPv6 /64 聚合：同段换地址不产生新桶
+   6. 双桶限流：每 IP 桶 + 全局桶；全局打满时回环地址仍可登录（恢复通道）
+   7. 联系表单双桶：换 IP 刷表单会在全局桶被截断
+   8. scrypt 异步：并发登录期间事件循环不被占死（health 仍快）
+   9. reset-admin.mjs：离线重置后新口令可登录、旧口令失效
 
    用法：node _tools/auth-regress.mjs
    退出码非 0 = 有断言失败（CI 门禁）。
@@ -188,6 +190,30 @@ async function testXff() {
   } finally { await stop(ctx); }
 }
 
+/* ── 3b. IPv6 /64 聚合：一个 /64 里换地址不能换出新桶 ── */
+async function testIpv6Prefix() {
+  console.log('3b) IPv6 /64 聚合');
+  const ctx = await start({
+    env: { TRUST_PROXY: '1', ADMIN_LOGIN_RATE_MAX: '3', ADMIN_LOGIN_GLOBAL_MAX: '1000' },
+  });
+  try {
+    const codes = [];
+    for (let i = 0; i < 3; i++) {
+      codes.push((await login(ctx.base, 'wrong', { 'X-Forwarded-For': '2001:db8:aa:bb::' + (i + 1) })).status);
+    }
+    check('同 /64 前 3 次都进到校验（403）', codes.every((s) => s === 403), codes.join(','));
+
+    const fourth = await login(ctx.base, 'wrong', { 'X-Forwarded-For': '2001:db8:aa:bb::9' });
+    check('同 /64 换地址第 4 次被桶拦截（429）', fourth.status === 429, 'status=' + fourth.status);
+
+    const other = await login(ctx.base, 'wrong', { 'X-Forwarded-For': '2001:db8:aa:cc::1' });
+    check('不同 /64 仍是独立新桶（403）', other.status === 403, 'status=' + other.status);
+
+    const mapped = await login(ctx.base, 'wrong', { 'X-Forwarded-For': '::ffff:9.9.9.9' });
+    check('IPv4-mapped 地址按 IPv4 计桶（403）', mapped.status === 403, 'status=' + mapped.status);
+  } finally { await stop(ctx); }
+}
+
 /* ── 4. 全局桶 + 回环恢复通道 ── */
 async function testGlobalLogin() {
   console.log('4) 登录全局桶与回环恢复');
@@ -312,6 +338,7 @@ try {
   await testScryptParamUpgrade();
   await testCorruptHeal();
   await testXff();
+  await testIpv6Prefix();
   await testGlobalLogin();
   await testContactBuckets();
   await testNonBlocking();
