@@ -19,11 +19,14 @@ const dochead = require('./dochead');
 const auth = require('./auth');
 const limits = require('./limits');
 const { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS, TRUST_PROXY_HEADER } = require('./net');
+const { isPublicStatic } = require('./public');
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
 const ROOT = path.resolve(__dirname, '..');
 
-/* 部署辅助目录一律不许经 HTTP 读出 */
+/* 部署辅助目录一律不许经 HTTP 读出。
+   P1-4 起静态服务改为 allowlist：下面这些 denylist 只做纵深防御，真正的准入在
+   isPublicStatic()；新增根文件不会再因为“忘了加黑名单”而自动公开。 */
 const BLOCKED = ['/server/', '/_tools/', '/_scaffold-backup/', '/.shots/', '/.git/'];
 /* _shot.html / _dbg.html 是截图与调试用的临时产物（.gitignore 里），
    既不是点文件也不在上面的前缀表里，不显式拦就会被公开抓取。
@@ -138,6 +141,15 @@ function serveStatic(req, res, pathname) {
   if (p === '/favicon.ico') p = '/assets/img/logo-mark.png';
 
   const lower = p.toLowerCase();
+  /* 先 allowlist，再 denylist：不在公开清单里的路径连 fs.stat 都不做。
+     `.md` / `.jsonl` / 点文件后面仍保留，是给 assets 内部未来误放文件做纵深防御。
+     导航请求仍要拿到带样式的 HTML 404，而不是一段 JSON（否则用户看到裸文本）。 */
+  if (!isPublicStatic(lower)) {
+    if ((req.headers.accept || '').indexOf('text/html') >= 0) {
+      return send(res, 404, HTML_404, { 'Content-Type': 'text/html; charset=utf-8' });
+    }
+    return send(res, 404, { error: 'not found' });
+  }
   if (BLOCKED.some(function (b) { return lower.startsWith(b); }) ||
       BLOCKED_FILES.some(function (f) { return lower === f; }) ||
       /* 文档一律不对外：README.md 里写着 ADMIN_PASSWORD 的默认值，

@@ -62,7 +62,10 @@ jobs:
       - name: 异地备份工具自测（复制 + 哈希校验 + 篡改检出）
         run: node _tools/offsite-backup.mjs --self-test
 
-      - name: 服务端加固回归（61 项，含崩溃向量、Range 与性能基线）
+      - name: 静态服务 allowlist 与公开页面一致（根目录不许多放行）
+        run: node _tools/static-allowlist.mjs
+
+      - name: 服务端加固回归（79 项，含崩溃向量、Range 与性能基线）
         run: node _tools/hardening.mjs
 
       - name: 存储层回归（合并补丁 / 撕裂行 / 归档可见性 / 保留守卫 / 写放大）

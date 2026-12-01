@@ -206,12 +206,29 @@ if (!(await waitUp())) {
   check('多段 Range 明确退回 200（不假装 206）', multi.status === 200, 'HTTP ' + multi.status);
 }
 
-/* 6. 敏感文件一律不可读 */
+/* 6. 敏感文件一律不可读；同时验证 allowlist 没有误伤公开文件 */
 {
-  for (const p of ['/README.md', '/server/index.js', '/server/data/leads.jsonl', '/docker-compose.yml', '/.env.example', '/_tools/check.mjs']) {
+  const denied = [
+    '/README.md', '/server/index.js', '/server/data/leads.jsonl', '/docker-compose.yml',
+    '/.env.example', '/_tools/check.mjs', '/package.json', '/.github/workflows/ci.yml',
+    '/启动本地预览.cmd', '/Dockerfile', '/BENCH-2026-12-01.md', '/assets/video/README.md',
+  ];
+  for (const p of denied) {
     const r = await fetch(BASE + p);
     check('拦截 ' + p, r.status === 404, 'HTTP ' + r.status);
   }
+  const publicPaths = [
+    '/', '/en/', '/ja/', '/trust.html', '/assets/css/site.css',
+    '/assets/img/logo-mark.png', '/robots.txt', '/sitemap.xml', '/llms.txt', '/favicon.ico',
+  ];
+  for (const p of publicPaths) {
+    const r = await fetch(BASE + p);
+    check('公开可达 ' + p, r.status === 200, 'HTTP ' + r.status);
+  }
+  const traversal = await rawRequest('/assets/%2e%2e/server/index.js');
+  check('拦截编码路径穿越（..）', statusOf(traversal) === 404, 'HTTP ' + statusOf(traversal));
+  const backslash = await rawRequest('/assets/%5c..%5cserver%5cindex.js');
+  check('拦截反斜杠路径穿越（\\）', statusOf(backslash) === 404, 'HTTP ' + statusOf(backslash));
 }
 
 /* 7. 301 带安全头 */

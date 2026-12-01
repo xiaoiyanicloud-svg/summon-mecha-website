@@ -454,7 +454,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 - 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy / HSTS / upgrade-insecure-requests）；**API 响应同样携带安全头**（2026-09-21）。
 - **Range/206 断点续传**（2026-09-21）：视频/大文件支持字节区间请求，拖动进度条与移动端按需拉流正常，单次默认最多 1MB。
   CSP 的 `style-src 'unsafe-inline'` 是必需的——图片槽位把 `background-image` 写在 style 属性上。
-- `_tools/` `_scaffold-backup/` `.shots/` `server/` 自身及点文件一律 404，路径穿越被拒。
+- 静态服务是 **allowlist**：15 个公开 HTML、`robots.txt` / `sitemap.xml` / `llms.txt`，以及 `assets/` 下白名单扩展名（css/js/图片/视频/字体）；`package.json`、`.github/`、`Dockerfile`、启动脚本、README 等根文件一律 404，路径穿越与反斜杠被拒。
 - 只收集姓名 / 邮箱 / 公司 / 需求四项；IP 只落哈希。对外接第三方（Webhook / LLM）
   都会把你填的内容发出去——上线前请过一遍隐私政策口径。
 - 限频是进程内存实现（重启清零），上公网建议前面再套一层 CDN/网关限流。
@@ -580,12 +580,13 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ### 10.2 服务端加固回归（改 server/ 必跑）
 
 ```bash
-node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），61 项断言
+node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），79 项断言
 node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，66 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 node _tools/deploy-manifest.mjs # Dockerfile COPY 必须覆盖全部公开页（含 en/ ja/）
+node _tools/static-allowlist.mjs # 静态服务 allowlist 与磁盘公开页双向一致；根目录非公开文件不得放行
 node _tools/package-static.mjs --check # 静态发布包只许公开文件，不得混入 server/ 与 *.md
 node _tools/restore-test.mjs --self-test # 恢复校验：2 条记录 + merge + delete 必须折叠通过
 node _tools/restore-regress.mjs  # 恢复链路：导出→导入、大 body、归档迁移、快照完成标记，9 项
@@ -602,6 +603,7 @@ node _tools/restore-regress.mjs  # 恢复链路：导出→导入、大 body、�
 | 不存在的 HTML 页面 | 404 页被 `default-src 'none'` 拦掉样式，变成裸文本 | 正常带样式的 404 |
 | 压缩失败 | 带着 `Content-Encoding: gzip` 头发明文，浏览器白屏 | 退回明文且不带头 |
 | 文件在 stat 后被删 | 读流 `error` 无人监听，进程退出 | `res.destroy()`，只断这一个连接 |
+| 根目录新增 `package.json` / CI 配置 | 旧 denylist 忘了加就自动公开 | allowlist 未列即 404，且不进入 `fs.stat` |
 
 **服务端约定**
 
@@ -720,11 +722,11 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → static-allowlist.mjs → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 十件套串行（含 URL 闭环、存储层与认证回归）
+npm test          # 串行全量（含 URL 闭环、静态 allowlist、存储层与认证回归）
 npm run test:store  # 只跑存储层回归（66 条断言，约 13 秒）
 npm run test:auth   # 只跑认证与限流回归（40 条断言，约 20 秒）
 npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）
