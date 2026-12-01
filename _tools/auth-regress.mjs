@@ -229,9 +229,32 @@ async function testNonBlocking() {
   } finally { await stop(ctx); }
 }
 
+/* ── 8. Cloudflare 模式：只认 CF-Connecting-IP，XFF 里的伪造段无效 ── */
+async function testCfHeader() {
+  console.log('7) TRUST_PROXY_HEADER=cf（Cloudflare 场景）');
+  const ctx = await start({
+    env: {
+      TRUST_PROXY: '1', TRUST_PROXY_HEADER: 'cf', ADMIN_PASSWORD: 'CfPass-12345',
+      ADMIN_LOGIN_RATE_MAX: '3', ADMIN_LOGIN_GLOBAL_MAX: '1000',
+    },
+  });
+  try {
+    const codes = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await login(ctx.base, 'wrong', { 'CF-Connecting-IP': '9.9.9.9', 'X-Forwarded-For': '1.1.1.' + i + ', 2.2.2.2' });
+      codes.push(r.status);
+    }
+    check('CF 头固定时，XFF 怎么变都算同一个 IP', codes.every((s) => s === 403), codes.join(','));
+    const fourth = await login(ctx.base, 'wrong', { 'CF-Connecting-IP': '9.9.9.9', 'X-Forwarded-For': '8.8.8.8' });
+    check('第 4 次被每 IP 桶拦截（429）', fourth.status === 429, 'status=' + fourth.status);
+    const fresh = await login(ctx.base, 'wrong', { 'CF-Connecting-IP': '9.9.9.10', 'X-Forwarded-For': '1.1.1.1' });
+    check('换 CF 头 = 换 IP（进到口令校验 403）', fresh.status === 403, 'status=' + fresh.status);
+  } finally { await stop(ctx); }
+}
+
 /* ── 7. reset-admin 离线重置 ── */
 async function testResetTool() {
-  console.log('7) reset-admin.mjs 离线重置');
+  console.log('8) reset-admin.mjs 离线重置');
   const { execFileSync } = await import('node:child_process');
   const data = fs.mkdtempSync(path.join(BASE, 'reset-'));
   execFileSync(process.execPath, [path.join(ROOT, '_tools', 'reset-admin.mjs'), '--password', 'ResetPass-123'], {
@@ -256,6 +279,7 @@ try {
   await testGlobalLogin();
   await testContactBuckets();
   await testNonBlocking();
+  await testCfHeader();
   await testResetTool();
 } catch (e) {
   console.error('❌ 用例执行失败：' + e.message);

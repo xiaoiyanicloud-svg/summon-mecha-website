@@ -18,7 +18,7 @@ const store = require('./store');
 const dochead = require('./dochead');
 const auth = require('./auth');
 const limits = require('./limits');
-const { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS } = require('./net');
+const { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS, TRUST_PROXY_HEADER } = require('./net');
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
 const ROOT = path.resolve(__dirname, '..');
@@ -414,6 +414,7 @@ function route(req, res) {
       fatals: fatalCount,
       trustProxy: TRUST_PROXY,
       trustProxyHops: TRUST_PROXY ? TRUST_PROXY_HOPS : 0,
+      trustProxyHeader: TRUST_PROXY ? TRUST_PROXY_HEADER : 'none',
       /* 口令现状：algo=scrypt 才正常；legacy sha256 / env / default 都应该被看见 */
       auth: (function () { try { return auth.status(); } catch (e) { return { algo: 'unknown' }; } })(),
       memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',

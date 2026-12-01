@@ -20,6 +20,14 @@ const TRUST_PROXY_HOPS = (function () {
   const n = parseInt(process.env.TRUST_PROXY_HOPS || '1', 10);
   return Number.isFinite(n) && n >= 1 && n <= 10 ? n : 1;
 })();
+/* 用哪个头取客户端 IP。默认 xff（Nginx/Caddy 直连场景）。
+   Cloudflare 场景必须显式设 cf：CF 会给 XFF 追加自己的边缘地址，
+   只配 HOPS=1 会把"所有访客"识别成同一台 CF 边缘节点（限频立刻全站生效）。
+   不自动猜头：任何"看到哪个用哪个"的写法，都等于允许攻击者用另一个头覆盖判定。 */
+const TRUST_PROXY_HEADER = (function () {
+  const v = String(process.env.TRUST_PROXY_HEADER || 'xff').toLowerCase();
+  return ['xff', 'cf', 'real'].indexOf(v) >= 0 ? v : 'xff';
+})();
 
 function first(value) {
   if (typeof value !== 'string' || !value) return '';
@@ -54,14 +62,16 @@ let warnedUntrustedProxy = false;
 function clientIp(req) {
   const h = req.headers;
   if (TRUST_PROXY) {
-    const xff = pickForwarded(h['x-forwarded-for'], TRUST_PROXY_HOPS);
-    if (xff) return xff;
-    /* 没有 XFF 时才退到单值头。CF-Connecting-IP 由 Cloudflare 覆盖写入；
-       X-Real-IP 由 Nginx 覆盖写入 — 但它们都可能被上游原样透传，所以排在 XFF 之后。 */
-    const cf = normalize(first(h['cf-connecting-ip']));
-    if (cf) return cf;
-    const real = normalize(first(h['x-real-ip']));
-    if (real) return real;
+    if (TRUST_PROXY_HEADER === 'cf') {
+      const cf = normalize(first(h['cf-connecting-ip']));
+      if (cf) return cf;
+    } else if (TRUST_PROXY_HEADER === 'real') {
+      const real = normalize(first(h['x-real-ip']));
+      if (real) return real;
+    } else {
+      const xff = pickForwarded(h['x-forwarded-for'], TRUST_PROXY_HOPS);
+      if (xff) return xff;
+    }
   } else if (!warnedUntrustedProxy) {
     if (h['x-forwarded-for'] || h['x-real-ip'] || h['cf-connecting-ip']) {
       warnedUntrustedProxy = true;
@@ -73,4 +83,4 @@ function clientIp(req) {
   return normalize(req.socket.remoteAddress) || 'unknown';
 }
 
-module.exports = { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS };
+module.exports = { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS, TRUST_PROXY_HEADER };

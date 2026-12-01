@@ -571,7 +571,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ```bash
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），42 项断言
 node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync，43 条断言
-node _tools/auth-regress.mjs     # 认证与限流：sha256 升级 / XFF 语义 / 双桶 / 恢复通道，26 条断言
+node _tools/auth-regress.mjs     # 认证与限流：sha256 升级 / XFF 语义 / 双桶 / 恢复通道 / CF 头，29 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 ```
@@ -618,7 +618,7 @@ node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（�
 | 残缺/撕裂行 | 计入 `tornLines` 并在 `/api/health` 暴露；启动时把尾部半截行按原始字节隔离到 `DATA_DIR/quarantine/`（base64，逐字节可还原），累计条数报 `quarantined` |
 | 写耐久 | 线索追加、合并补丁、口令/规则写入、整库重写、快照副本全部 `fdatasync` 后返回；`/api/health.fsync` 暴露状态，`LEADS_FSYNC=0` 可关（仅限一次性环境） |
 | 未捕获异常 | 记日志 + 计数并继续服务；60 秒内累计 5 次（`FATAL_LIMIT`）主动 `exit 1`，交给 Docker / systemd 重启 |
-| `/api/health` | 暴露 `leads` / `leadsBytes` / `archives` / `archivedBytes` / `tornLines` / `quarantined` / `fsync` / `fatals` / `trustProxy` / `trustProxyHops` / `auth` / `memory` / `uptime` |
+| `/api/health` | 暴露 `leads` / `leadsBytes` / `archives` / `archivedBytes` / `tornLines` / `quarantined` / `fsync` / `fatals` / `trustProxy` / `trustProxyHops` / `trustProxyHeader` / `auth` / `memory` / `uptime` |
 | 后台"今日新增"与列表"今天" | 统一用本地零点时间窗，UTC+8 的 00:00–08:00 不再出现两个数字打架 |
 | 口令存储 | scrypt(N=16384,r=8,p=1)，**异步**执行（不占事件循环，8 并发登录时 health 仍 ~20ms）；存量 sha256 登录成功即就地升级；文件写坏时用 env 口令登录并自愈 |
 | 后台登录限流 | 每 IP 8 次/15 分钟 + 全站 200 次/15 分钟；**回环地址豁免全局桶**，被锁可从本机 / SSH 隧道进 |
@@ -680,7 +680,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 ```bash
 npm test          # 九件套串行（含存储层与认证回归）
 npm run test:store  # 只跑存储层回归（43 条断言，约 6 秒）
-npm run test:auth   # 只跑认证与限流回归（26 条断言，约 12 秒）
+npm run test:auth   # 只跑认证与限流回归（29 条断言，约 14 秒）
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。
@@ -884,10 +884,17 @@ CI 与 `npm test` 都包含这一步，**改词典 → 重新 bump → 重新生
   缓解是回环豁免（本机/SSH 隧道可进）+ 阈值远高于正常使用（人工登录一天不会超过 10 次）。
 - 联系表单全局桶 600/h 同理：打满即 429，正常访客在攻击期间也提交不了。这是"限流"与"可用"的
   固有冲突，不是实现缺陷；要同时要，只能上前置 WAF/验证码（本项目零依赖约束下不做）。
-- `TRUST_PROXY=1` 只有在**确实**有代理、且代理会覆盖/追加 XFF 时才是安全的。直接暴露公网还开它，
-  等于把 IP 判定权交给攻击者。CN 场景常见错误是 CDN 已追加 XFF，而 Nginx 又配了 `proxy_set_header
-  X-Forwarded-For $http_x_forwarded_for`（不追加）——此时最右段是 CDN 的对端，仍可用；若配成
-  `$remote_addr` 覆盖，则最右段变成 Nginx 自己的地址，需要把 HOPS 调整为 2。
+- `TRUST_PROXY=1` 只有在**确实**有代理、且代理会覆盖/追加对应头时才是安全的。直接暴露公网还开它，
+  等于把 IP 判定权交给攻击者。三种部署对应的配法：
+
+  | 部署 | 配置 | 取到的值 |
+  |------|------|----------|
+  | Nginx / Caddy 直连 | `TRUST_PROXY=1`（默认 xff，HOPS=1） | XFF 最右段 = `$remote_addr` 追加的真实对端 |
+  | Cloudflare → 源站 | `TRUST_PROXY=1` + `TRUST_PROXY_HEADER=cf` | `CF-Connecting-IP`（CF 覆盖写入，客户端改不了） |
+  | CDN → Nginx（CDN 覆盖 XFF，Nginx 追加） | `TRUST_PROXY=1` + `TRUST_PROXY_HOPS=2` | XFF 从右数第 2 段 = 真实客户端 |
+  | Nginx 用 `proxy_set_header X-Forwarded-For $remote_addr` **覆盖** | 需要改 Nginx 为 `$proxy_add_x_forwarded_for` | 否则最右段是 Nginx 自己的地址，全员同一个 IP |
+
+  不自动猜头：任何"看到哪个头就用哪个"的写法，都等于允许攻击者用另一个头覆盖判定。
 
 ## 11. 发布与回滚手册（A7）
 
