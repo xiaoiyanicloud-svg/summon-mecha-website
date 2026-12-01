@@ -84,6 +84,10 @@ function build(page, lang) {
   const url = SITE + '/' + lang + '/' + page + '.html';
   let out = src;
 
+  /* 0. meta keywords 是中文关键词（"机器人租赁""人形机器人"），挂在英文/日文页上只会稀释主题。
+     主流引擎早已忽略 keywords，编一套翻译过的关键词并不比没有更有用，直接摘掉。 */
+  out = out.replace(/[ \t]*<meta\s+name="keywords"[^>]*>\r?\n?/i, '');
+
   /* 1. <html>：锁语言，否则中文地区访客打开 /en/ 页会被地域判定切成中文 */
   out = out.replace(/<html\b[^>]*>/i, '<html lang="' + HTML_LANG[lang] + '" data-lang="' + lang +
     '" data-lang-fixed="' + lang + '" data-page="' + page + '">');
