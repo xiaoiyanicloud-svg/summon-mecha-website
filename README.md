@@ -569,7 +569,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ### 10.2 服务端加固回归（改 server/ 必跑）
 
 ```bash
-node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），33 项断言
+node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），42 项断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 ```
@@ -781,8 +781,11 @@ node _tools/i18n-meta.mjs --check   # CI
 3. **缓存键含语言**：`htmlCache` 的变体键从 `geoLang` 变为 `geoLang + docLang`，ETag 同步，
    不会出现"英文请求拿到中文缓存"。
 
-实测（`smoke.mjs` 4 条新用例）：`/privacy.html` 仍是中文；`?lang=en` 返回英文标题 + `og:locale=en_US` +
+实测（`smoke.mjs` 5 条新用例）：`/privacy.html` 仍是中文；`?lang=en` 返回英文标题 + `og:locale=en_US` +
 `og:url=…?lang=en`；`?lang=ja` 返回日文。头部换了，正文 HTML 还是同一份（长度 > 5000，只换 head）。
+
+`hardening.mjs` 另外守住缓存层：同一 `Accept-Language` 下，中文与 `?lang=en` 的 **ETag 必须不同**；
+拿中文 ETag 去请求英文变体**不得命中 304**（否则浏览器会继续显示中文标题），同语言 ETag 才正常 304。
 
 
 

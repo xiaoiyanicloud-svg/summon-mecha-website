@@ -38,7 +38,6 @@ const CHECK = process.argv.includes('--check');
 const requireCjs = createRequire(import.meta.url);
 let DOC_DICT = null;
 try { DOC_DICT = requireCjs(path.join(ROOT, 'server/dochead.js')).loadDict(); } catch (e) { DOC_DICT = null; }
-
 /* 文档页用 ?lang= 切语言，静态头信息只有中文一份，所以按 zh 校验 */
 const PAGES = [
   { file: 'index.html', lang: 'zh' },
@@ -82,6 +81,12 @@ function chineseLeak(label, text, allowBrand) {
   for (const w of CN_ONLY) {
     if (scan.includes(w)) errors.push(label + ' 混入中文词「' + w + '」：' + text.slice(0, 50));
   }
+}
+
+/* 词典解析失败按硬错误处理：服务端 dochead 会静默退化成中文页头，
+   浏览器端 apply() 也会退回到兜底文案 —— 这种"功能悄悄消失"必须由 CI 拦住。 */
+if (!DOC_DICT) {
+  errors.push('server/dochead.js 无法从 assets/js/i18n.js 解析 DICT：文档页 ?lang= 变体会静默退化成中文页头');
 }
 
 for (const { file, lang, doc } of PAGES) {

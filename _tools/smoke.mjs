@@ -3,7 +3,7 @@
    用法：
      node _tools/smoke.mjs                  # 推荐：自己拉起临时实例（随机端口 + 临时数据目录），不污染真实线索
      node _tools/smoke.mjs http://host:port # 打指定实例（会往它的 leads 里写一条 source=smoke 的测试线索）
-   检查 18 项：页面可达 ×5、API ×4、安全头、子站脚本、后台鉴权、跨源拦截。全部通过 exit 0。 */
+   检查 23 项：页面可达 ×5、文档页头部语言变体 ×5、API ×4、安全头、子站脚本、后台鉴权、跨源拦截。全部通过 exit 0。 */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

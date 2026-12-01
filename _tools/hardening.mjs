@@ -196,6 +196,31 @@ if (!(await waitUp())) {
   }
 }
 
+/* 8b. 文档页头部语言变体：ETag 必须按语言区分，304 不能跨语言串 */
+{
+  /* 三次请求的 Accept-Language 必须完全一致：ETag 里还含 data-geo（地域变体），
+     头不同则 ETag 本来就该不同，那样测的就不是"语言串用"了 */
+  const H = { 'Accept-Language': 'zh-CN,zh;q=0.9' };
+  const zh = await fetch(BASE + '/privacy.html', { headers: H });
+  const zhText = await zh.text();
+  const en = await fetch(BASE + '/privacy.html?lang=en', { headers: H });
+  const enText = await en.text();
+  const zhEtag = zh.headers.get('etag');
+  const enEtag = en.headers.get('etag');
+
+  check('文档页中文变体仍是中文', /<title>隐私与数据保护/.test(zhText), 'HTTP ' + zh.status);
+  check('文档页 ?lang=en 忽略 Accept-Language 返回英文', /<title>Privacy &amp; Data Protection/.test(enText), 'HTTP ' + en.status);
+  check('文档页中英变体 ETag 不同', !!zhEtag && !!enEtag && zhEtag !== enEtag, zhEtag + ' vs ' + enEtag);
+
+  /* 拿着中文的 ETag 去要英文：必须 200 重新下发，不能 304（否则浏览器继续显示中文头） */
+  const cross = await fetch(BASE + '/privacy.html?lang=en', { headers: Object.assign({ 'If-None-Match': zhEtag }, H) });
+  check('跨语言 If-None-Match 不得命中 304', cross.status === 200, 'HTTP ' + cross.status);
+
+  /* 同语言 ETag 必须正常命中 304 */
+  const same = await fetch(BASE + '/privacy.html?lang=en', { headers: Object.assign({ 'If-None-Match': enEtag }, H) });
+  check('同语言 If-None-Match 命中 304', same.status === 304, 'HTTP ' + same.status);
+}
+
 /* 9. 性能：1 万条线索下 /api/health 必须仍是 O(1)（曾 95ms/次，实测上限 20ms） */
 {
   const t = [];
