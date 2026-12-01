@@ -570,7 +570,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 
 ```bash
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），42 项断言
-node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync，43 条断言
+node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环，49 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 升级 / XFF 语义 / 双桶 / 恢复通道 / CF 头，29 条断言
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
@@ -641,6 +641,13 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
   `solutions.json`、`admin.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
   有归档时额外写 `archive-manifest.json` 记下当时存在的归档文件与大小（归档正文不逐份复制，
   否则 12 × 64MB × 28 份会把盘吃光）。
+- **快照是异步的**（`fs.promises` 复制 + `fdatasync`，都走线程池）。v1 用 `copyFileSync`：
+  23MB / 5 份实测 600ms，这段时间整个进程不能处理请求；64MB / 1 份在本机约 250–300ms，
+  机械盘或 NAS 会到秒级。现在主循环只在开始/结束各碰一次，复制期间正常接流量
+  （实测 64MB、37 万条：快照窗口内 `/api/health` p99 22ms、最大 27ms）。
+  两条约束写进代码：同一时刻只允许一份快照（重叠调用返回 `skipped:'busy'`）；
+  复制窗口里落进来的半行由 `trimPartialTail` 截到最后一个换行，**只截副本、不动源文件**
+  （源文件的半行仍由启动期 `repairTornTail` 隔离，两件事不能混）。
 - 恢复演练：`node _tools/restore-test.mjs`。它逐行解析快照、校验 id 不重复、字段齐全、时间可解析，
   发现坏行直接退出码 1 —— **"有备份"不等于"能恢复"，这一步必须真跑。**
 - 同盘快照只防误删和逻辑损坏，**不防磁盘/整机故障**。异地备份用 `_tools/offsite-backup.mjs`：
@@ -674,13 +681,14 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → offsite-backup.mjs --self-test → hardening.mjs → store-regress.mjs → auth-regress.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → hardening.mjs → store-regress.mjs → auth-regress.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 九件套串行（含存储层与认证回归）
-npm run test:store  # 只跑存储层回归（43 条断言，约 6 秒）
+npm test          # 十件套串行（含 URL 闭环、存储层与认证回归）
+npm run test:store  # 只跑存储层回归（49 条断言，约 8 秒）
 npm run test:auth   # 只跑认证与限流回归（29 条断言，约 14 秒）
+npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）
 ```
 
 没有 CI 的护栏等于没有护栏——脚本写得再好，依赖"人记得跑"就一定会漏。

@@ -167,13 +167,13 @@ function lead(i, email, extra) {
 })();
 
 /* ── 6. 快照带归档清单 ── */
-(function testSnapshotManifest() {
+await (async function testSnapshotManifest() {
   console.log('6) 快照归档清单');
   const d = dir('snapshot');
   fs.mkdirSync(path.join(d, 'archive'), { recursive: true });
   fs.writeFileSync(path.join(d, 'archive', 'leads-2026-01-01T00-00-00.jsonl'), JSON.stringify(lead(1)) + '\n');
   const { store } = load({ DATA_DIR: d });
-  const r = store.snapshotData();
+  const r = await store.snapshotData();
   const manifest = path.join(r.dir, 'archive-manifest.json');
   check('快照目录里有 archive-manifest.json', fs.existsSync(manifest));
   if (fs.existsSync(manifest)) {
@@ -264,11 +264,13 @@ await contactDone;
 /* ── 9. 写耐久：fsync 真的被调用、成本可测、能一键关掉且看得见 ──
    注意这条只证明"系统调用发生了"，证明不了"盘真的落了"——消费级 SSD/RAID 卡
    可能先回 ACK 再落盘，那层谎言只能靠断电实验或企业盘的 PLP 规格书，不在本脚本能力内。 */
-(function testFsync() {
+await (async function testFsync() {
   console.log('9) 写耐久（fsync）');
   const real = fs.fdatasyncSync;
+  const realAsync = fs.fdatasync;
   let calls = 0;
   fs.fdatasyncSync = function (fd) { calls++; return real.call(fs, fd); };
+  fs.fdatasync = function (fd, cb) { calls++; return realAsync.call(fs, fd, cb); };
   try {
     const d = dir('fsync-on');
     const { store } = load({ DATA_DIR: d });
@@ -285,7 +287,7 @@ await contactDone;
     const s3 = load({ DATA_DIR: dir('fsync-snap') }).store;
     s3.writeJson('settings.json', { a: 1 });
     const beforeSnap = calls;
-    s3.snapshotData();
+    await s3.snapshotData();
     const afterSnap = calls;
 
     check('appendLead 落盘走 fdatasync', afterLead >= 1, afterLead + ' 次');
@@ -313,7 +315,56 @@ await contactDone;
     check('fsync 单条成本 < 20ms（否则公开写路径不可接受）', onMs < 20, onMs.toFixed(2) + 'ms');
   } finally {
     fs.fdatasyncSync = real;
+    fs.fdatasync = realAsync;
   }
+})();
+
+/* ── 10. 快照不得让事件循环停顿 ──
+   v1 的 copyFileSync + fsync 在 23MB 时约 600ms、64MB 上限时约 2 秒，
+   这 2 秒里所有请求排队。v2 改成 fs.promises（线程池）。这里不看墙钟总耗时
+   （那取决于盘），只看**事件循环的最大间隔**：同步实现必然把 10ms 定时器拖到几百毫秒。
+   放在 fsync 成本测试之后：8MB × 2 份的脏页会抬高后续 fdatasync 的延迟，污染前一项。 */
+await (async function testSnapshotAsync() {
+  console.log('10) 快照不挡事件循环 / 半行截断');
+  const d = dir('snapshot-async');
+  const one = JSON.stringify(lead(0, 'big@x.cn', { message: 'm'.repeat(160) }));
+  const target = 64 * 1024 * 1024;
+  const lines = [];
+  let bytes = 0;
+  while (bytes < target) { lines.push(one); bytes += one.length + 1; }
+  fs.writeFileSync(path.join(d, 'leads.jsonl'), lines.join('\n') + '\n');
+  const { store } = load({ DATA_DIR: d, LEADS_MAX_BYTES: String(512 * 1024 * 1024) });
+
+  let maxGap = 0;
+  let prev = Date.now();
+  const ticker = setInterval(function () {
+    const now = Date.now();
+    maxGap = Math.max(maxGap, now - prev);
+    prev = now;
+  }, 10);
+  prev = Date.now();
+  const r = await store.snapshotData();
+  clearInterval(ticker);
+
+  check('快照在 64MB 数据上完成', r.files >= 1 && !r.skipped, JSON.stringify({ files: r.files, skipped: r.skipped }));
+  check('快照期间事件循环最大停顿 < 120ms', maxGap < 120, 'maxGap=' + maxGap + 'ms（本机同步实现 64MB 约 260ms）');
+  const snapFile = path.join(r.dir, 'leads.jsonl');
+  const snapBytes = fs.statSync(snapFile).size;
+  check('快照副本完整（≥ 源文件 99%）', snapBytes >= fs.statSync(path.join(d, 'leads.jsonl')).size * 0.99,
+    snapBytes + ' / ' + fs.statSync(path.join(d, 'leads.jsonl')).size);
+
+  /* 复制窗口里落进来的半行：快照必须截到行边界，且不能回写源文件 */
+  const t = dir('snapshot-torn');
+  fs.writeFileSync(path.join(t, 'leads.jsonl'), JSON.stringify(lead(0)) + '\n' + '{"id":"LD-cut","nam');
+  const s2 = load({ DATA_DIR: t }).store;
+  const r2 = await s2.snapshotData();
+  const copy = fs.readFileSync(path.join(r2.dir, 'leads.jsonl'), 'utf8');
+  check('快照副本以换行结尾（半行已截断）', copy.endsWith('\n'), JSON.stringify(copy.slice(-20)));
+  check('快照副本每行都是合法 JSON', copy.trim().split('\n').every(function (l) {
+    try { JSON.parse(l); return true; } catch (e) { return false; }
+  }), copy.trim().split('\n').length + ' 行');
+  check('半行截断只发生在副本上（源文件留给启动修复）',
+    fs.readFileSync(path.join(t, 'leads.jsonl'), 'utf8').endsWith('nam'));
 })();
 
 const failed = results.filter((r) => !r.pass);

@@ -534,17 +534,17 @@ function route(req, res) {
 }
 
 /* B5: 数据备份 —— 启动时 + 每 24h，把 leads + 配置 + 口令哈希整体打成快照。
-   注意：放在 listen 之后跑。快照现在逐份 fsync，23MB 数据要 ~600ms；
-   放在模块顶层会把"端口可用"推迟到复制完成 —— 备份不该挡住接流量。 */
-function backupData() {
+   快照本身是异步的（fs.promises 复制 + fsync 走线程池），主循环不再为它停顿；
+   放在 listen 之后、且再等 3 秒，是为了避开首个请求的冷解析。 */
+async function backupData() {
   try {
-    const r = store.snapshotData();
+    const r = await store.snapshotData();
     if (r.skipped) return;
     console.log('[backup] 快照 ' + r.files + ' 个文件 → ' + path.relative(store.DATA_DIR, r.dir));
     if (r.files === 0) console.warn('[backup] 一个文件都没复制成功，请检查 DATA_DIR 权限');
   } catch (e) { console.error('[backup]', e.message); }
 }
-setInterval(backupData, 24 * 3600 * 1000).unref();
+setInterval(function () { backupData(); }, 24 * 3600 * 1000).unref();
 
 /* ── 最后一道防线 ──
    这是个无状态静态服务：单个请求的异常没有理由拖死整站，所以先记日志、继续服务。
@@ -597,9 +597,7 @@ server.listen(PORT, function () {
     (parseInt(process.env.LEADS_MAX_BYTES || '', 10) > 0 ? (parseInt(process.env.LEADS_MAX_BYTES, 10) / 1048576).toFixed(0) : '64') +
     'MB，超出自动归档到 server/data/archive/）');
 
-  /* 端口已经可用之后再打快照：fsync 的 600ms 不该算进"能不能接流量"。
-     再等 3 秒，避开首个请求的冷解析（首次请求本身要 400ms+）。
-     代价：进程启动后 3 秒内崩溃没有本次快照 —— 但首条线索落盘时还会补一份。
-     注意这是同步复制：64MB 时约 2 秒的事件循环停顿，属于已知残留（见 README 10.5）。 */
+  /* 端口已经可用之后再打快照，并再等 3 秒避开首个请求的冷解析。
+     快照本身异步（线程池），不会再出现"复制 2 秒整站停摆"。 */
   setTimeout(backupData, 3000);
 });
