@@ -3,6 +3,18 @@
 # Windows 批处理必须是 CRLF，否则部分 cmd 版本解析异常
 *.cmd text eol=crlf
 
+# 站点文本一律 LF：_tools/gen-doc-lang.mjs 会逐字节比对生成结果，
+# 让 git 在 Windows 上把 LF 换成 CRLF 会让 --check 凭空报"过期"。
+*.html text eol=lf
+*.css  text eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.xml  text eol=lf
+*.yml  text eol=lf
+*.txt  text eol=lf
+
 # 二进制资源不要做行尾/编码转换
 *.png binary
 *.jpg binary

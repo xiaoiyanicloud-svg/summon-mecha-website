@@ -186,7 +186,10 @@ for (const lang of LANGS) {
     const file = path.join(ROOT, lang, page + '.html');
     const next = build(page, lang);
     const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-    if (prev === next) { if (!CHECK) console.log('  同  ' + lang + '/' + page + '.html'); continue; }
+    /* Windows 上 core.autocrlf=true 时，git 检出会把 LF 变成 CRLF；
+       仓库里存的是 LF，比对前先归一，否则换台机器 --check 就误报"过期"。 */
+    const same = prev.replace(/\r\n/g, '\n') === next;
+    if (same) { if (!CHECK) console.log('  同  ' + lang + '/' + page + '.html'); continue; }
     if (CHECK) { console.log('  差  ' + lang + '/' + page + '.html（生成结果与磁盘不一致）'); fail++; continue; }
     fs.writeFileSync(file, next, 'utf8');
     console.log('  写  ' + lang + '/' + page + '.html  ' + next.length + ' 字节');
