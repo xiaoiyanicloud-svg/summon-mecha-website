@@ -37,13 +37,43 @@ function createImportTx(opts) {
   }
 
   function readJournal() {
+    if (!fs.existsSync(journalFile)) return null;
     try {
-      if (!fs.existsSync(journalFile)) return null;
       return JSON.parse(fs.readFileSync(journalFile, 'utf8'));
     } catch (e) {
-      try { fs.renameSync(journalFile, journalFile + '.bad'); } catch (e2) { /* 忽略 */ }
-      return null;
+      const bad = journalFile + '.bad';
+      try { fs.renameSync(journalFile, bad); } catch (e2) { /* 保留原文件 */ }
+      const err = new Error('导入 journal 无法解析（已改名为 ' + path.basename(bad) + '）：' + e.message);
+      err.code = 'IMPORT_JOURNAL_BAD';
+      throw err;
     }
+  }
+
+  function assertNoJournal() {
+    if (!fs.existsSync(journalFile)) return;
+    const err = new Error('导入 journal 未能清除，拒绝继续：' + journalFile);
+    err.code = 'IMPORT_JOURNAL_STUCK';
+    throw err;
+  }
+
+  /* 只清理没有 journal 引用的 .import-* 目录。
+     - 有 journal 时目录可能是恢复材料，不能动；
+     - 出现 .bad 说明 journal 曾损坏，保留目录供人工判断；
+     - 单实例锁保证启动/提交时没有另一个进程正在 stage。 */
+  function cleanupOrphans() {
+    if (fs.existsSync(journalFile) || fs.existsSync(journalFile + '.bad')) return 0;
+    let names = [];
+    try { names = fs.readdirSync(dataDir); } catch (e) { return 0; }
+    let removed = 0;
+    for (const name of names) {
+      if (!name.startsWith('.import-')) continue;
+      try {
+        fs.rmSync(path.join(dataDir, name), { recursive: true, force: true });
+        removed += 1;
+      } catch (e) { /* 权限/占用，下次再试 */ }
+    }
+    if (removed) { try { fsyncDir(dataDir); } catch (e) { /* 平台不支持 */ } }
+    return removed;
   }
 
   function writeJournal(j) {
@@ -67,13 +97,18 @@ function createImportTx(opts) {
     if (!configs || !configs.length) return null;
     const dir = path.join(dataDir, '.import-' + process.pid + '-' + Date.now());
     fs.mkdirSync(dir, { recursive: true });
-    const entries = configs.map(function (c) {
-      const target = path.join(dataDir, c.name);
-      const stageFile = path.join(dir, c.name);
-      writeFileDurable(stageFile, JSON.stringify(c.value, null, 2));
-      return { name: c.name, stage: stageFile, target: target };
-    });
-    return { dir: dir, entries: entries };
+    try {
+      const entries = configs.map(function (c) {
+        const target = path.join(dataDir, c.name);
+        const stageFile = path.join(dir, c.name);
+        writeFileDurable(stageFile, JSON.stringify(c.value, null, 2));
+        return { name: c.name, stage: stageFile, target: target };
+      });
+      return { dir: dir, entries: entries };
+    } catch (e) {
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e2) { /* 下次启动清理 */ }
+      throw e;
+    }
   }
 
   function applyConfigs(j) {
@@ -128,6 +163,8 @@ function createImportTx(opts) {
     try {
       /* 上次没补完的事务先补完；失败就不接新导入，避免叠在坏状态上。 */
       recoverLocked();
+      assertNoJournal();
+      cleanupOrphans();
       const staged = stage(payload.configs || []);
       const j = {
         at: new Date().toISOString(),
@@ -185,7 +222,12 @@ function createImportTx(opts) {
       throw e;
     }
     running = true;
-    try { return recoverLocked(); }
+    try {
+      const result = recoverLocked();
+      assertNoJournal();
+      cleanupOrphans();
+      return result;
+    }
     finally { running = false; }
   }
 

@@ -7,7 +7,9 @@
      - 进程在 configs 阶段崩溃 → recover 补完；
      - 进程在 leads 阶段崩溃（热文件已是新内容）→ recover 补配置；
      - leads 未提交 → recover 放弃配置暂存，保留旧配置；
-     - leads 已写盘但替换函数报错 → 以热文件哈希判定已提交，继续补配置。
+     - leads 已写盘但替换函数报错 → 以热文件哈希判定已提交，继续补配置；
+     - stage 中途失败 → 自清理暂存；无 journal 的 .import-* → 启动清理；
+     - journal 损坏 → 拒绝恢复，保留 .bad 与暂存目录。
    ═══════════════════════════════════════════════════════════ */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -158,6 +160,46 @@ try {
     JSON.parse(read(path.join(d6, 'settings.json'))).next === true &&
     read(path.join(d6, 'leads.jsonl')).indexOf('LD-6') >= 0 &&
     !journalExists(d6) && stageDirs(d6).length === 0, err6 ? err6.message : JSON.stringify(r6));
+
+  /* 7. stage 写第二个配置时失败：不能留下半套暂存目录或 journal */
+  const d7 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-import-tx-stage-fail-'));
+  dirs.push(d7);
+  durable.writeFileDurable(path.join(d7, 'settings.json'), JSON.stringify({ old: true }));
+  const flakyStage = {
+    writeFileDurable(file, data) {
+      if (file.indexOf('.import-') >= 0 && file.endsWith('rules.json')) throw new Error('stage disk full');
+      return durable.writeFileDurable(file, data);
+    },
+    fsyncDir: durable.fsyncDir,
+  };
+  const tx7 = makeTx(d7, flakyStage);
+  let err7 = null;
+  try { tx7.commit({ configs: [{ name: 'settings.json', value: { next: true } }, { name: 'rules.json', value: [] }], leadLines: null }); }
+  catch (e) { err7 = e; }
+  check('stage 失败自清理暂存', !!err7 && err7.message === 'stage disk full' &&
+    JSON.parse(read(path.join(d7, 'settings.json'))).old === true &&
+    !journalExists(d7) && stageDirs(d7).length === 0, err7 ? err7.message : '未抛错');
+
+  /* 8. 没有 journal 的 .import-* 是上次 stage 后崩溃的垃圾：recover 启动时清掉 */
+  const d8 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-import-tx-orphan-'));
+  dirs.push(d8);
+  fs.mkdirSync(path.join(d8, '.import-leftover'), { recursive: true });
+  durable.writeFileDurable(path.join(d8, '.import-leftover', 'settings.json'), JSON.stringify({ orphan: true }));
+  const tx8 = makeTx(d8, durable);
+  const r8 = tx8.recover();
+  check('无 journal 的暂存目录启动清理', r8 === false && !journalExists(d8) && stageDirs(d8).length === 0, 'recover=' + r8);
+
+  /* 9. journal 损坏：必须抛错而不是静默当没有；暂存目录保留供人工判断 */
+  const d9 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-import-tx-bad-journal-'));
+  dirs.push(d9);
+  fs.mkdirSync(path.join(d9, '.import-corrupt'), { recursive: true });
+  durable.writeFileDurable(path.join(d9, 'import-journal.json'), '{not json');
+  const tx9 = makeTx(d9, durable);
+  let err9 = null;
+  try { tx9.recover(); } catch (e) { err9 = e; }
+  check('损坏 journal 拒绝恢复', !!err9 && err9.code === 'IMPORT_JOURNAL_BAD' &&
+    fs.existsSync(path.join(d9, 'import-journal.json.bad')) &&
+    stageDirs(d9).length === 1, err9 ? err9.code : '未抛错');
 } finally {
   for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* noop */ } }
 }
@@ -167,4 +209,4 @@ if (failed.length) {
   console.error('✗ 导入事务回归失败：' + failed.length + ' 项');
   process.exit(1);
 }
-console.log('✅ 导入事务回归通过（' + results.length + ' 项）：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错');
+console.log('✅ 导入事务回归通过（' + results.length + ' 项）：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错 / stage 失败清理 / 孤儿暂存清理 / 损坏 journal 拒绝');

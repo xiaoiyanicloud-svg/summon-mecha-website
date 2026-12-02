@@ -397,7 +397,12 @@ function repairTornTail() {
 /* 启动时调用一次（index.js 在 listen 之前）。可重复调用，幂等。 */
 function init() {
   try { finishPendingRestore(); } catch (e) { console.error('[store] 恢复 journal 失败：' + e.message); }
-  try { recoverImport(); } catch (e) { console.error('[store] 导入 journal 恢复失败：' + e.message); }
+  try {
+    recoverImport();
+  } catch (e) {
+    console.error('[store] 导入 journal 恢复失败，拒绝带混合配置启动：' + e.message);
+    throw e;
+  }
   try { bootRepair = repairTornTail(); } catch (e) { console.error('[store] 启动修复失败：' + e.message); }
   quarantineLines = readQuarantineStats().lines;
   invalidateLeads();
