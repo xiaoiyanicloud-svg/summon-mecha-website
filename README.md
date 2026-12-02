@@ -656,7 +656,7 @@ node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
-node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，21 项
+node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，24 项
 node _tools/instance-gate.mjs    # 单实例锁：同 DATA_DIR 第二实例拒绝启动，退出/强杀残留锁可回收
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
@@ -665,7 +665,7 @@ node _tools/config-gate.mjs      # 服务端 env 只能从 config.js 读；.env.
 node _tools/static-allowlist.mjs # 静态服务 allowlist 与磁盘公开页双向一致；根目录非公开文件不得放行
 node _tools/package-static.mjs --check # 静态发布包只许公开文件，不得混入 server/ 与 *.md
 node _tools/repo-hygiene.mjs --strict # 仓库卫生门禁：备份目录不进 HEAD，且不得有未引用 assets
-node _tools/restore-test.mjs --self-test # 恢复校验：2 条记录 + merge + delete 必须折叠通过
+node _tools/restore-test.mjs --self-test # 恢复校验：2 条记录 + merge + delete 必须折叠通过，坏商品条目必须拒绝
 node _tools/restore-regress.mjs  # 恢复链路：导出→导入、大 body、归档迁移、快照完成标记，9 项
 ```
 

@@ -25,6 +25,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'server', 'data');
 const require = createRequire(import.meta.url);
 const store = require('../server/store');
+const products = require('../server/products');
 
 function snapshotComplete(dir) {
   const marker = path.join(dir, 'snapshot.json');
@@ -146,7 +147,9 @@ function verifyArrayOrNull(file) {
 function verifyProducts(file) {
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return j && Array.isArray(j.products) ? null : '必须是 { products: [...] }';
+    const bad = products.validateProducts(j);
+    if (bad) return bad;
+    return j === null ? '必须是 { products: [...] }' : null;
   } catch (e) { return '不是合法 JSON：' + e.message.slice(0, 60); }
 }
 
@@ -165,16 +168,18 @@ function selfTest() {
   fs.writeFileSync(path.join(snap, 'rules.json'), JSON.stringify([]));
   fs.writeFileSync(path.join(snap, 'solutions.json'), JSON.stringify([]));
   fs.writeFileSync(path.join(snap, 'products.json'), JSON.stringify({ products: [] }));
+  fs.writeFileSync(path.join(snap, 'products-bad.json'), JSON.stringify({ products: [null] }));
   fs.writeFileSync(path.join(snap, 'snapshot.json'), JSON.stringify({ schema: 1, complete: true, files: ['leads.jsonl'] }));
 
   const r = verifyLeads(path.join(snap, 'leads.jsonl'));
-  const ok = snapshotComplete(snap) && r.problems.length === 0 && r.records === 1 && r.merges === 1 && r.deletes === 1;
+  const badProducts = verifyProducts(path.join(snap, 'products-bad.json'));
+  const ok = snapshotComplete(snap) && r.problems.length === 0 && r.records === 1 && r.merges === 1 && r.deletes === 1 && badProducts !== null;
   fs.rmSync(base, { recursive: true, force: true });
   if (!ok) {
-    console.log('❌ 自测失败：' + JSON.stringify({ records: r.records, merges: r.merges, deletes: r.deletes, problems: r.problems }));
+    console.log('❌ 自测失败：' + JSON.stringify({ records: r.records, merges: r.merges, deletes: r.deletes, problems: r.problems, badProducts: badProducts }));
     return false;
   }
-  console.log('✅ 恢复自测通过：2 条记录 + merge + delete 折叠为 1 条，不再把补丁/墓碑判成坏行');
+  console.log('✅ 恢复自测通过：2 条记录 + merge + delete 折叠为 1 条，不再把补丁/墓碑判成坏行；坏商品条目被拒');
   return true;
 }
 

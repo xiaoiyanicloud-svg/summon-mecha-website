@@ -12,8 +12,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const products = require('../server/products');
 const PORT = 8970 + Math.floor(Math.random() * 20);
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-admin-routes-'));
@@ -91,6 +94,19 @@ try {
     check('rules 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
     it = await req('/api/admin/rules', { headers: { cookie } });
     check('rules 清空后 GET 为 null', it.r.status === 200 && it.body.rules === null, 'rules=' + JSON.stringify(it.body.rules));
+
+    let safeProducts = '';
+    let safeProductsErr = null;
+    try {
+      safeProducts = products.buildContext([null, { name: '正常商品', scenarios: ['x'] }], 'x');
+    } catch (e) { safeProductsErr = e; }
+    check('商品库坏条目被过滤而不是抛错', !safeProductsErr && safeProducts.indexOf('正常商品') >= 0,
+      safeProductsErr ? safeProductsErr.name + ': ' + safeProductsErr.message : JSON.stringify(safeProducts));
+
+    it = await json('/api/admin/import', 'POST', { products: { products: [null] } }, cookie);
+    check('import products 坏条目被拒 400', it.r.status === 400 && /products/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    check('坏 products 未落盘', !fs.existsSync(path.join(DATA_DIR, 'products.json')));
 
     it = await json('/api/admin/import', 'POST', { settings: [] }, cookie);
     check('import settings 非对象被拒 400', it.r.status === 400, 'HTTP ' + it.r.status);

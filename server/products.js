@@ -41,17 +41,35 @@ function all() {
   return (d && d.products) || [];
 }
 
+/* 导入/恢复共用的结构校验：只要求外层是 { products: [...] }，且数组元素是对象。
+   具体字段允许各来源不同，但 null / 标量 / 数组会在 buildContext 里解引用时炸掉。 */
+function validateProducts(payload) {
+  if (payload === null) return null;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Array.isArray(payload.products)) {
+    return '必须是 { products: [...] } 或 null';
+  }
+  for (let i = 0; i < payload.products.length; i++) {
+    const p = payload.products[i];
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return '第 ' + (i + 1) + ' 个商品不是对象';
+  }
+  return null;
+}
+
 /* 纯函数（可单测）：从商品列表构造 LLM 知识上下文。
    匹配：需求文本命中 scenarios/keywords 的商品优先；未命中且库小（≤6）时全量给出。
    输出紧凑文本块，空库/无匹配返回 ''（上层据此跳过注入）。 */
 function buildContext(list, need) {
   if (!Array.isArray(list) || !list.length) return '';
+  /* 坏条目（null / 标量 / 数组）不能进入匹配和取字段；
+     手工放置的 products.json 或旧同步源可能带这种条目。 */
+  const items = list.filter(function (p) { return p && typeof p === 'object' && !Array.isArray(p); });
+  if (!items.length) return '';
   const s = String(need || '').toLowerCase();
-  const hit = list.filter(function (p) {
+  const hit = items.filter(function (p) {
     const keys = [].concat(p.scenarios || [], p.keywords || []);
     return keys.some(function (k) { return s.indexOf(String(k).toLowerCase()) >= 0; });
   });
-  const chosen = hit.length ? hit.slice(0, 4) : (list.length <= 6 ? list.slice(0, 6) : []);
+  const chosen = hit.length ? hit.slice(0, 4) : (items.length <= 6 ? items.slice(0, 6) : []);
   if (!chosen.length) return '';
   const lines = chosen.map(function (p) {
     function seg(v) { return v && (typeof v === 'string' ? v : (v.zh || v.en || '')) || ''; }
@@ -67,4 +85,4 @@ function buildContext(list, need) {
 
 function contextFor(need) { return buildContext(all(), need); }
 
-module.exports = { load, version, all, contextFor, buildContext, FILE };
+module.exports = { load, version, all, contextFor, buildContext, validateProducts, FILE };

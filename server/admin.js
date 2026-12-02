@@ -12,6 +12,7 @@ const auth = require('./auth');
 const store = require('./store');
 const content = require('./content');
 const recommend = require('./recommend');
+const products = require('./products');
 const ui = require('./admin-ui');
 const { clientIp } = require('./net');
 const limits = require('./limits');
@@ -367,11 +368,9 @@ module.exports = async function handleAdmin(req, res, pathname) {
       try { leadLines = store.leadLinesFromItems(body.leads); }
       catch (e) { return send(res, 400, { error: 'leads: ' + e.message }); }
     }
-    if (body.products !== undefined && body.products !== null) {
-      const p = body.products;
-      if (!p || typeof p !== 'object' || Array.isArray(p) || !Array.isArray(p.products)) {
-        return send(res, 400, { error: 'products 必须是 { products: [...] } 或 null' });
-      }
+    if (body.products !== undefined) {
+      const err = products.validateProducts(body.products);
+      if (err) return send(res, 400, { error: 'products: ' + err });
     }
     /* 快照异步复制期间导入会让孩子"半旧半新"。导入是低频人工操作，
        先让调用方等快照结束，别生成一份不可信的备份。 */
