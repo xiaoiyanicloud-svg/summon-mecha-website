@@ -430,6 +430,15 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 
 `_tools/store-module-gate.mjs` 会阻止这些实现被复制回 `store.js`，并把 `store.js` 行数上限锁在 540；`syntax-check.mjs` 会递归检查 `server/**/*.js`。同进程多实例（测试）通过工厂接收各自的 `DATA_DIR` / `LEADS_FSYNC`，不共享缓存。
 
+`index.js` 只保留路由与启动；请求层和静态托管已拆到：
+
+| 文件 | 职责 |
+|------|------|
+| `server/http.js` | 公共 JSON/HTML 响应、304、JSON body 读取（含 Content-Length 预检） |
+| `server/static.js` | allowlist 静态服务、HTML 变体缓存、gzip/ETag、Range/206 |
+
+`_tools/http-gate.mjs` 锁住 `index.js` ≤ 340 行，并断言 `send()` 的 JSON/HTML CSP 分流、body 超限和 `bytes=-N` Range 语义不被改回旧实现。
+
 ### API
 
 | 端点 | 方法 | 说明 |

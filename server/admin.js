@@ -15,6 +15,7 @@ const { clientIp } = require('./net');
 const limits = require('./limits');
 const config = require('./config');
 const security = require('./security');
+const httpBody = require('./http');
 const DATA_DIR_LOG = require('./store').DATA_DIR;
 
 const LOGIN_RATE_MAX = config.ADMIN_LOGIN_RATE_MAX;
@@ -486,22 +487,11 @@ module.exports = async function handleAdmin(req, res, pathname) {
 
 function readBody(req, res, maxBytes) {
   const limit = maxBytes || 256 * 1024;
-  return new Promise(function (resolve) {
-    let size = 0; const chunks = [];
-    const declared = Number(req.headers['content-length'] || 0);
-    if (declared > limit) {
-      send(res, 413, { error: 'too large', limit: limit });
-      resolve(null); req.destroy(); return;
-    }
-    req.on('data', function (c) {
-      size += c.length;
-      if (size > limit) { send(res, 413, { error: 'too large', limit: limit }); resolve(null); req.destroy(); return; }
-      chunks.push(c);
-    });
-    req.on('end', function () {
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
-      catch (e) { send(res, 400, { error: 'bad json' }); resolve(null); }
-    });
-    req.on('error', function () { resolve(null); });
+  return httpBody.readJsonBody(req, limit, {
+    onLimit: function () { send(res, 413, { error: 'too large', limit: limit }); },
+  }).then(function (r) {
+    if (r.ok) return r.value;
+    if (r.error === 'BAD_JSON') send(res, 400, { error: 'bad json' });
+    return null;
   });
 }
