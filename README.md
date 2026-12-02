@@ -584,8 +584,8 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
    `description`、`canonical`、`og:url`、hreflang 簇 —— **绝不照抄首页那套**，
    它们全指向 `/`，照抄会让新页自我声明为首页副本，被 Google 直接丢弃。
 2. 在 `assets/js/i18n.js` 三个语言块各加一份 `page.xxx.title` / `page.xxx.desc` 与正文键。
-3. 引用 `i18n.js` + （需要事实槽位时）`trust.js`，**两个都必须带 `?v=`** ——
-   只写裸文件名会永久停在无版本状态（`bump.mjs` 只重写已存在的 `?v=`）。
+3. 引用 `i18n.js` + （需要事实槽位时）`trust.js`，两个都必须带 `?v=`；
+   忘了写也会被 `node _tools/bump.mjs` 自动补成当前内容哈希，但新页仍应带版本出厂。
 4. `node _tools/i18n-lock.mjs --check`、`node _tools/i18n-text.mjs --check`、`node _tools/i18n-meta.mjs --check` 校验三语结构/文案/头部一致与引用可解析。
 5. 补 `sitemap.xml`；Docker 部署还要在 `Dockerfile` 的 COPY 行里加上文件名，并跑
    `node _tools/deploy-manifest.mjs` 与 `node _tools/package-static.mjs --check`（CI 也会拦）。
@@ -643,7 +643,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ```
 
 检查内容：文本文件严格 UTF-8、内链与静态资源是否存在、head 必备项（charset / viewport / title / lang / DOCTYPE）、
-`<img>` 的 alt、重复 id、同页资源版本号一致、三语首页结构指纹、非标准 CSS 属性（如 `html{zoom}`）。
+`<img>` 的 alt、重复 id、每个 CSS/JS 引用版本号等于内容哈希、三语首页结构指纹、非标准 CSS 属性（如 `html{zoom}`）。
 
 ### 10.2 服务端加固回归（改 server/ 必跑）
 
@@ -1017,9 +1017,8 @@ N=65536 为 226ms / 538ms / 256MB。取 32768，再高对后台登录口不划�
 - 断点统一为 1440 / 1024 / 720 / 520 / 400，新增断点前先看 `responsive.css` 顶部已有分布。
 - `en/` `ja/` 是首页的静态副本：改 `index.html` 结构必须同步改这两份，改完跑 `node _tools/i18n-lock.mjs` 看还差什么。
 - 不要把手写的运行时状态类（`is-active`、`is-current`、`is-auto`、`in`）写进静态 HTML —— 它们由 JS 计算，烤死会让首屏状态错误、甚至禁掉交互。
-- 静态资源引用带 `?v=`，同一页面内版本号必须一致；改完 JS/CSS 跑 `node _tools/bump.mjs`（已递归 `en/` `ja/`）。
+- 静态资源引用带 `?v=`，每个 CSS/JS 的版本号必须等于目标文件内容哈希；改完 JS/CSS 跑 `node _tools/bump.mjs`（递归 `en/` `ja/`，会自动补缺失版本）。
 - 文件编码 UTF-8（无 BOM）、换行 LF、缩进 2 空格，见 `.editorconfig`。
-- 静态资源引用带 `?v=`，同一页面内版本号必须一致；改完 JS/CSS 记得统一升版本号。
 
 ### 10.8 写耐久与崩溃一致性（改 append / rename 前必读）
 
@@ -1070,7 +1069,7 @@ N=65536 为 226ms / 538ms / 256MB。取 32768，再高对后台登录口不划�
 
 ### 发布前
 1. `npm test` —— 语法 + 全站自检 + 加固回归 + 业务冒烟，一次跑完（CI 里是同样的三步）。
-2. `node _tools/bump.mjs` —— 改过 CSS/JS 时升级全站缓存版本号（防浏览器缓存）。
+2. `node _tools/bump.mjs` —— 改过 CSS/JS 时按内容哈希重写全站版本号（防浏览器缓存，自动补缺失）。
 3. `node server/index.js` 起本地服务过一遍：首屏、方案轮播、FAQ、弹窗提交、后台。
 4. `node _tools/restore-test.mjs` —— 发布前确认备份可恢复（每月至少一次，大改前后各一次）。
 

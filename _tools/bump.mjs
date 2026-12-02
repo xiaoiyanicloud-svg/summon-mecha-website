@@ -1,17 +1,18 @@
 #!/usr/bin/env node
-/* bump.mjs — 一键升级全站 HTML 里的 CSS/JS 版本参数（防浏览器缓存）
-   用法：node _tools/bump.mjs  → 版本号设为当前时间戳（YYYYMMDDHHMM）
+/* bump.mjs — 按文件内容哈希重写全站 HTML 的 CSS/JS 版本参数
+   用法：node _tools/bump.mjs
+   版本号 = 目标文件 SHA256 前 12 位；文件内容不变，版本号就不变。
+   新增页面即使忘写 ?v=，这里也会补上；只改 CSS/JS 后必须重跑。
 
-   遍历根目录下所有 .html，跳过 _ 前缀的生成物（_shot.html / _dbg.html，
-   它们是截图工具产物且被 .gitignore，改了没意义）。
-
-   ⚠ 新增页面必须「带 ?v= 出厂」：下面的正则只重写已经存在的 ?v=，
-     没写版本号的引用不会被补上，会永久停在无版本状态。 */
+   遍历根目录下所有 .html，跳过 _ 前缀的生成物（_shot.html / _dbg.html）、
+   dist/、.shots/、_tools/ 等非源目录。 */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { rewriteRefs } from './asset-version.mjs';
 
-const v = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 12);
-const SKIP = new Set(['.git', 'node_modules', '.shots', '_tools', 'data', 'backup', 'archive']);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SKIP = new Set(['.git', 'node_modules', '.shots', '_tools', 'data', 'backup', 'archive', 'dist', '_scaffold-backup']);
 
 /* 必须递归：en/ 与 ja/ 是子目录里的独立 HTML，只扫根目录会让它们的 ?v= 永远停在
    旧值 —— 改了 CSS 之后中英日看到的就不是同一套样式，这正是"两个子站跑偏"的来源之一。 */
@@ -27,22 +28,23 @@ function walk(dir, out = []) {
   return out;
 }
 
-const files = walk('.');
+const files = walk(ROOT);
 if (!files.length) {
   console.error('✗ 没有找到 .html，检查工作目录是否是仓库根');
   process.exit(1);
 }
 
 let total = 0;
-for (const f of files) {
-  const h = fs.readFileSync(f, 'utf8');
-  let n = 0;
-  const out = h.replace(/([.](?:css|js))[?]v=[a-zA-Z0-9]*/g, (m, ext) => {
-    n++;
-    return ext + '?v=' + v;
-  });
-  if (n) fs.writeFileSync(f, out);
-  console.log('  ' + f.padEnd(24) + n + ' refs');
-  total += n;
+try {
+  for (const f of files) {
+    const h = fs.readFileSync(f, 'utf8');
+    const r = rewriteRefs(h, f, ROOT);
+    if (r.count) fs.writeFileSync(f, r.html);
+    console.log('  ' + path.relative(ROOT, f).replace(/\\/g, '/').padEnd(24) + r.count + ' refs');
+    total += r.count;
+  }
+} catch (e) {
+  console.error('✗ ' + e.message);
+  process.exit(1);
 }
-console.log('bumped ' + total + ' refs in ' + files.length + ' files -> ?v=' + v);
+console.log('bumped ' + total + ' refs in ' + files.length + ' files（SHA256/12）');

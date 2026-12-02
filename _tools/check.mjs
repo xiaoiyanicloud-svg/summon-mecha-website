@@ -10,13 +10,14 @@
    2. 内链与静态资源是否真实存在（杜绝 /en/trust.html 这类 404）
    3. 每个页面必须有 charset / viewport / title / lang
    4. <img> 必须有 alt；同一页面 id 不得重复
-   5. 同一页面内所有 ?v= 版本号必须一致（避免缓存错配）
+   5. 每个本地 CSS/JS 引用的 ?v= 必须等于目标文件的内容哈希（改文件不换版本会红）
    6. 三语首页结构指纹一致（en/ja 是 index.html 的副本，禁止单边改结构）
    7. 禁止非标准属性 html{zoom}
    ═══════════════════════════════════════════════════════════ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { staleRefs } from './asset-version.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP_DIR = /(^|[/\\])(node_modules|\.git|\.shots|_scaffold-backup|dist)([/\\]|$)/;
@@ -88,9 +89,12 @@ for (const f of htmls) {
   ids.forEach((i) => (seen.has(i) ? dup.add(i) : seen.add(i)));
   if (dup.size) fail(`${name} id 重复：${[...dup].join(', ')}`);
 
-  /* 版本号一致 */
-  const vers = [...s.matchAll(/\?v=(\d+)/g)].map((m) => m[1]);
-  if (new Set(vers).size > 1) fail(`${name} 资源版本号不统一：${[...new Set(vers)].join(' / ')}`);
+  /* 版本号 = 目标文件内容哈希 */
+  const stale = staleRefs(s, f, ROOT);
+  if (stale.length) {
+    fail(`${name} 资源版本号不是内容哈希：` +
+      stale.slice(0, 3).map((x) => `${x.url}=${x.actual}（应为 ${x.want}）`).join('；'));
+  }
 
   /* 结构指纹（只取标签+class 骨架）—— 仅保留给下面的"是否一致"粗判，
      精细比对（含状态类审计）交给 _tools/i18n-lock.mjs，避免两套口径打架 */
