@@ -36,7 +36,7 @@
 | `auth-regress.mjs` | 口令哈希、Cookie、登录桶回归 |
 | `admin-gate.mjs` | 后台口令生产边界 + UI 资源鉴权 |
 | `admin-browser.mjs` | 真实 Chrome：CSP nonce、登录、SPA、inline onclick |
-| `admin-routes.mjs` | 后台 17 条路由回归 |
+| `admin-routes.mjs` | 后台 21 项路由回归（含导入规则校验） |
 | `instance-gate.mjs` | 单实例锁与残留锁回收 |
 | `smoke.mjs` | 线上/容器冒烟（24 项） |
 

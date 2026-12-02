@@ -92,6 +92,24 @@ try {
     it = await req('/api/admin/rules', { headers: { cookie } });
     check('rules 清空后 GET 为 null', it.r.status === 200 && it.body.rules === null, 'rules=' + JSON.stringify(it.body.rules));
 
+    it = await json('/api/admin/import', 'POST', { settings: [] }, cookie);
+    check('import settings 非对象被拒 400', it.r.status === 400, 'HTTP ' + it.r.status);
+
+    it = await json('/api/admin/import', 'POST', {
+      settings: { leaked: true },
+      rules: [{ test: '(', result: {} }],
+      leads: [{ id: 'LD-admin-bad', email: 'bad@example.com', name: 'bad' }],
+    }, cookie);
+    check('import 非法 rules 被拒 400 且不写入 settings', it.r.status === 400 &&
+      /rules/.test(String(it.body && it.body.error)) &&
+      it.body && !it.body.counts, 'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    it = await req('/api/admin/settings', { headers: { cookie } });
+    check('import 被拒后 settings 未被部分写入', it.r.status === 200 && it.body.settings.leaked === undefined,
+      JSON.stringify(it.body && it.body.settings));
+    it = await req('/api/admin/rules', { headers: { cookie } });
+    check('import 被拒后 rules 仍为空', it.r.status === 200 && it.body.rules === null,
+      'rules=' + JSON.stringify(it.body && it.body.rules));
+
     it = await json('/api/admin/import', 'POST', {
       settings: { imported: true },
       leads: [{ id: 'LD-admin-route', email: 'route@example.com', name: 'route' }],

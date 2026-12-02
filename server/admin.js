@@ -351,12 +351,16 @@ module.exports = async function handleAdmin(req, res, pathname) {
   if (pathname === '/api/admin/import' && req.method === 'POST') {
     const body = await readBody(req, res, IMPORT_MAX_BYTES); if (body === null) return;
     const content = require('./content');
+    if (body.settings !== undefined && (body.settings === null || typeof body.settings !== 'object' || Array.isArray(body.settings))) {
+      return send(res, 400, { error: 'settings 必须是对象' });
+    }
     if (body.solutions !== undefined) {
       const err = content.validateSolutions(body.solutions);
       if (err) return send(res, 400, { error: 'solutions: ' + err });
     }
-    if (body.rules !== undefined && body.rules !== null && !Array.isArray(body.rules)) {
-      return send(res, 400, { error: 'rules 必须是数组或 null' });
+    if (body.rules !== undefined && body.rules !== null) {
+      const err = validateRules(body.rules);
+      if (err) return send(res, 400, { error: 'rules: ' + err });
     }
     let leadLines = null;
     if (body.leads !== undefined) {
