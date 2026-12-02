@@ -35,8 +35,6 @@ const snapshot = snapshotModule.createSnapshot({
   fsyncEnabled: FSYNC,
   listArchives,
   leadCount,
-  writeFileDurable,
-  fsyncDir,
 });
 const { snapshotData, maybeSnapshot, isSnapshotRunning, hasSnapshot } = snapshot;
 

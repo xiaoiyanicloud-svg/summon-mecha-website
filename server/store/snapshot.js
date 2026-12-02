@@ -16,8 +16,6 @@ function createSnapshot(options) {
   const FSYNC = !!options.fsyncEnabled;
   const listArchives = options.listArchives;
   const leadCount = options.leadCount;
-  const writeFileDurable = options.writeFileDurable;
-  const fsyncDir = options.fsyncDir;
 
   /* 只备份 leads.jsonl 是不够的：口令哈希、规则、方案卡、扩展配置都在同一目录，
      恢复时缺一份就等于回到半旧状态。这里把 DATA_DIR 下的关键文件整体拷进
@@ -78,6 +76,44 @@ function createSnapshot(options) {
     }
   }
 
+  /* 快照目录的 fsync 不能走 durable.js 的同步版本：64MB 复制完之后
+     这里再 fdatasyncSync/fsyncSync，事件循环会被单独卡 100–300ms。
+     用 FileHandle 的异步版本，把同样两件事放到线程池。 */
+  async function fsyncDirAsync(dir) {
+    if (!FSYNC || process.platform === 'win32') return;
+    let fh = null;
+    try {
+      fh = await fsp.open(dir, 'r');
+      await fh.sync();
+    } catch (e) { /* 平台/权限不支持，与旧实现一致：不阻塞快照 */ }
+    finally { if (fh) { try { await fh.close(); } catch (e) { /* noop */ } } }
+  }
+
+  /* tmp → fdatasync → rename → 目录 fsync 的异步版本。
+     只用于快照里的 manifest/snapshot.json；正文复制仍然走 pipeline + fsyncPath。 */
+  async function writeFileDurableAsync(file, data) {
+    const tmp = file + '.tmp';
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
+    const fh = await fsp.open(tmp, 'w');
+    try {
+      let off = 0;
+      while (off < buf.length) {
+        const r = await fh.write(buf, off, buf.length - off);
+        if (!r || !r.bytesWritten) throw new Error('short write');
+        off += r.bytesWritten;
+      }
+      if (FSYNC) await fh.datasync();
+    } finally {
+      await fh.close();
+    }
+    await fsp.rename(tmp, file);
+    await fsyncDirAsync(path.dirname(file));
+  }
+
+  async function exists(p) {
+    try { await fsp.access(p); return true; } catch (e) { return false; }
+  }
+
   /* ── 快照（异步） ──
      v1 是 fs.copyFileSync + fsyncFile，23MB × 5 份要 ~600ms，64MB 上限时约 2 秒。
      这 2 秒发生在**服务进程的事件循环里**：24 小时一次、以及进程内首条线索时一次，
@@ -96,7 +132,7 @@ function createSnapshot(options) {
       await fsp.mkdir(dir, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
       const base = path.join(dir, 'snap-' + stamp);
-      if (fs.existsSync(base)) return { dir: base, files: 0, skipped: true };
+      if (await exists(base)) return { dir: base, files: 0, skipped: true };
 
       partial = base + '.' + process.pid + '.' + SNAPSHOT_TOKEN + '.partial';
       /* 上次崩溃留下的半份：直接丢掉，绝不能让它被当成完整快照同步出去。
@@ -110,7 +146,7 @@ function createSnapshot(options) {
       for (const f of files) {
         const src = path.join(dataDir, f);
         try {
-          if (!fs.existsSync(src)) continue;
+          if (!(await exists(src))) continue;
           const to = path.join(partial, f);
           /* 不能用 fsp.copyFile：Windows 的 CopyFileW 打开源文件时不允许并发写，
              复制窗口里来一条线索，append 的 openSync 会直接 EBUSY —— 公开表单 500。
@@ -134,7 +170,7 @@ function createSnapshot(options) {
       try {
         const archives = listArchives();
         if (archives.length) {
-          writeFileDurable(path.join(partial, 'archive-manifest.json'), JSON.stringify({
+          await writeFileDurableAsync(path.join(partial, 'archive-manifest.json'), JSON.stringify({
             at: new Date().toISOString(),
             archives: archives,
             note: '归档正文不随快照复制；异地副本见 OFFSITE_DIR/archive/',
@@ -151,18 +187,20 @@ function createSnapshot(options) {
       }
 
       /* 完成标记最后写；没有它的 snap-*.partial 永远不会被改成正式名字。 */
-      writeFileDurable(path.join(partial, 'snapshot.json'), JSON.stringify({
+      let leadsBytes = 0;
+      try { leadsBytes = (await fsp.stat(path.join(partial, 'leads.jsonl'))).size; } catch (e) { /* 没线索文件则记 0 */ }
+      await writeFileDurableAsync(path.join(partial, 'snapshot.json'), JSON.stringify({
         schema: 1,
         complete: true,
         at: new Date().toISOString(),
         files: copiedNames.concat(['snapshot.json']),
-        leadsBytes: (function () { try { return fs.statSync(path.join(partial, 'leads.jsonl')).size; } catch (e) { return 0; } })(),
+        leadsBytes: leadsBytes,
       }, null, 2));
       copied++;
 
       /* 同一分区 rename 是原子的：offsite 只会看到完整目录，不会复制到一半。
          若同分钟已有另一个进程先完成，直接让位，不覆盖也不报错。 */
-      if (fs.existsSync(base)) {
+      if (await exists(base)) {
         try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
         partial = '';
         return { dir: base, files: 0, skipped: true };
@@ -170,7 +208,7 @@ function createSnapshot(options) {
       try {
         await fsp.rename(partial, base);
       } catch (e) {
-        if (fs.existsSync(base)) {
+        if (await exists(base)) {
           try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e2) { /* 忽略 */ }
           partial = '';
           return { dir: base, files: 0, skipped: true };
@@ -178,7 +216,7 @@ function createSnapshot(options) {
         throw e;
       }
       partial = '';
-      fsyncDir(dir);
+      await fsyncDirAsync(dir);
 
       try {
         const snaps = (await fsp.readdir(dir)).filter(function (f) {
