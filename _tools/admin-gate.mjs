@@ -112,6 +112,19 @@ try {
     body: JSON.stringify({ password: 'summon2026' }),
   });
   check('development 默认口令可登录（仍是 200）', r.status === 200, 'status=' + r.status);
+  const base = 'http://127.0.0.1:' + env.PORT;
+  const cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  const pre = await fetch(base + '/admin/app.js');
+  check('未登录 /admin/app.js 被拒', pre.status === 401, 'status=' + pre.status);
+  const css = await fetch(base + '/admin/app.css');
+  check('未登录 /admin/app.css 仍可取',
+    css.status === 200 && /text\/css/.test(css.headers.get('content-type') || ''),
+    'status=' + css.status + ' type=' + css.headers.get('content-type'));
+  const authed = await fetch(base + '/admin/app.js', { headers: { cookie } });
+  const js = await authed.text();
+  check('登录后 /admin/app.js 可取',
+    authed.status === 200 && /javascript/.test(authed.headers.get('content-type') || '') && js.length > 1000,
+    'status=' + authed.status + ' bytes=' + js.length);
 } finally { cleanup(dir5, ctx5 && ctx5.child); }
 
 if (fail.length) {

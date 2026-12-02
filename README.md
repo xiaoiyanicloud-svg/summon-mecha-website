@@ -459,7 +459,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则 |
 | 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
 
-数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。新增后台能力时在 `server/admin.js` 加路由，页面骨架改 `server/admin-ui.js`，样式/客户端行为改 `server/admin-ui/app.css` / `app.js`；这三个 UI 资源由 `/admin/app.css`、`/admin/login.js`、`/admin/app.js` 以 `no-store` + `noindex` 提供。
+数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。新增后台能力时在 `server/admin.js` 加路由，页面骨架改 `server/admin-ui.js`，样式/客户端行为改 `server/admin-ui/app.css` / `app.js`；这三个 UI 资源由 `/admin/app.css`、`/admin/login.js`、`/admin/app.js` 以 `no-store` + `noindex` 提供，其中 `app.js` 只允许已登录会话读取。
 
 **方案卡的两个字段容易漏**（`solutions.json` / `solutions-default.json`）：
 

@@ -42,6 +42,8 @@ for (const assetPath of ['/admin/app.css', '/admin/login.js', '/admin/app.js']) 
   check('admin.js 提供 ' + assetPath, adminSrc.includes(assetPath));
 }
 check('UI 资源走 PUBLIC_HEADERS', /security\.PUBLIC_HEADERS/.test(adminSrc));
+check('app.js 资源标记为需要会话', /'\/admin\/app\.js':\s*\{[^}]*auth:\s*true/.test(adminSrc));
+check('admin.js 复用共享 http.send', /httpBody\.send\(/.test(adminSrc));
 check('index.js 将 /admin/ 前缀交给后台', /pathname\.startsWith\('\/admin\/'\)/.test(indexSrc));
 
 if (failed) {

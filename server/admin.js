@@ -38,33 +38,34 @@ function logAct(ip, action, detail) {
 }
 
 function send(res, status, body, headers) {
-  const h = Object.assign({ 'Content-Type': 'application/json; charset=utf-8' },
-    security.JSON_HEADERS, { 'X-Robots-Tag': 'noindex, nofollow, noarchive' }, headers || {});
-  res.writeHead(status, h);
-  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+  return httpBody.send(res, status, body, Object.assign({}, security.JSON_HEADERS, {
+    'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  }, headers || {}));
 }
 
 function html(res, page, nonce) {
-  res.writeHead(200, Object.assign({
+  return httpBody.send(res, 200, page, Object.assign({
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Robots-Tag': 'noindex, nofollow, noarchive',
   }, security.adminHeaders(nonce)));
-  res.end(page);
 }
 
-/* 后台 UI 静态资源：CSS/登录脚本必须在未登录时也能取到，app.js 也只有界面代码，
-   不含数据。用内存缓存，避免每个请求读盘；响应仍带 no-store / noindex。 */
+/* 后台 UI 静态资源：CSS/登录脚本必须在未登录时也能取到；app.js 是控制台代码，
+   只允许已登录会话取，避免未登录访客直接拿走整份后台端点/界面逻辑。 */
 const UI_ASSETS = {
   '/admin/app.css': { file: 'app.css', type: 'text/css; charset=utf-8' },
   '/admin/login.js': { file: 'login.js', type: 'text/javascript; charset=utf-8' },
-  '/admin/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8' },
+  '/admin/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8', auth: true },
 };
 const uiAssetCache = new Map();
 
-function serveUiAsset(res, pathname) {
+function serveUiAsset(req, res, pathname) {
   const spec = UI_ASSETS[pathname];
   if (!spec) return false;
+  /* 需要会话的资源不在这里直接 401：返回 false 后走下面的统一鉴权，
+     这样同源校验、错误响应格式和 API 完全一致。 */
+  if (spec.auth && (!sameOrigin(req) || !auth.verifyToken(auth.tokenOf(req)))) return false;
   let body = uiAssetCache.get(spec.file);
   if (!body) {
     try { body = fs.readFileSync(path.join(__dirname, 'admin-ui', spec.file)); }
@@ -178,7 +179,7 @@ function sameOrigin(req) {
 }
 
 module.exports = async function handleAdmin(req, res, pathname) {
-  if (serveUiAsset(res, pathname)) return;
+  if (serveUiAsset(req, res, pathname)) return;
   const ip = clientIp(req);
 
   /* ── 登录（无需会话）── */
