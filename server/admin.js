@@ -1,11 +1,13 @@
 /* ═══════════════════════════════════════════════════════════
    SUMMON MECHA — server/admin.js
    管理后台路由：登录 + 线索管理 + 规则/扩展配置
-   页面 UI 见 admin-ui.js（单文件 SPA，无外部依赖）
+   页面骨架见 admin-ui.js，CSS/客户端脚本见 admin-ui/
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const auth = require('./auth');
 const store = require('./store');
 const content = require('./content');
@@ -49,6 +51,37 @@ function html(res, page, nonce) {
     'X-Robots-Tag': 'noindex, nofollow, noarchive',
   }, security.adminHeaders(nonce)));
   res.end(page);
+}
+
+/* 后台 UI 静态资源：CSS/登录脚本必须在未登录时也能取到，app.js 也只有界面代码，
+   不含数据。用内存缓存，避免每个请求读盘；响应仍带 no-store / noindex。 */
+const UI_ASSETS = {
+  '/admin/app.css': { file: 'app.css', type: 'text/css; charset=utf-8' },
+  '/admin/login.js': { file: 'login.js', type: 'text/javascript; charset=utf-8' },
+  '/admin/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8' },
+};
+const uiAssetCache = new Map();
+
+function serveUiAsset(res, pathname) {
+  const spec = UI_ASSETS[pathname];
+  if (!spec) return false;
+  let body = uiAssetCache.get(spec.file);
+  if (!body) {
+    try { body = fs.readFileSync(path.join(__dirname, 'admin-ui', spec.file)); }
+    catch (e) {
+      console.error('[admin-ui]', spec.file, e.code || e.message);
+      send(res, 500, { error: 'ui asset missing' });
+      return true;
+    }
+    uiAssetCache.set(spec.file, body);
+  }
+  res.writeHead(200, Object.assign({}, security.PUBLIC_HEADERS, {
+    'Content-Type': spec.type,
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  }));
+  res.end(body);
+  return true;
 }
 
 /* 登录双桶：每 IP 8 次 / 15 分钟 + 全局 200 次 / 15 分钟。
@@ -145,6 +178,7 @@ function sameOrigin(req) {
 }
 
 module.exports = async function handleAdmin(req, res, pathname) {
+  if (serveUiAsset(res, pathname)) return;
   const ip = clientIp(req);
 
   /* ── 登录（无需会话）── */

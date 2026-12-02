@@ -112,7 +112,7 @@ function route(req, res) {
   }
 
   /* 管理后台（登录 + 会话内 API + 页面） */
-  if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin/login'
+  if (pathname === '/admin' || pathname.startsWith('/admin/')
       || pathname.startsWith('/api/admin/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     /* handleAdmin 是 async：不做 catch 的话内部异常会变成 unhandledRejection */

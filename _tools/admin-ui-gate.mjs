@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+/* admin-ui-gate.mjs — 后台 UI 拆分后的结构门禁
+   ─────────────────────────────────────────────────────────────
+   1. admin-ui.js 只做 HTML 骨架，不再内联 CSS/600 行脚本；
+   2. CSS/登录脚本/控制台脚本必须是独立文件；
+   3. admin.js 必须提供 /admin/app.css、/admin/login.js、/admin/app.js；
+   4. index.js 的 /admin/ 前缀必须进后台路由，否则资源会被静态 404。
+   行为仍由 admin-browser.mjs（真实 Chrome）和 admin-gate.mjs 兜底。
+*/
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const uiSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui.js'), 'utf8');
+const adminSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin.js'), 'utf8');
+const indexSrc = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
+const assets = ['app.css', 'app.js', 'login.js'];
+
+let failed = 0;
+function check(name, ok, detail) {
+  console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail ? '  — ' + detail : ''));
+  if (!ok) failed++;
+}
+
+check('admin-ui.js 不再内联 BASE_CSS', !/BASE_CSS/.test(uiSrc));
+check('admin-ui.js 不再内联 ADMIN_JS', !/ADMIN_JS/.test(uiSrc));
+check('admin-ui.js 不再输出 <style>', !/<style[\s>]/i.test(uiSrc));
+check('admin-ui.js 行数不超过 120', uiSrc.split(/\r?\n/).length <= 120, uiSrc.split(/\r?\n/).length + ' 行');
+check('登录页引用 /admin/login.js', /\/admin\/login\.js/.test(uiSrc));
+check('控制台引用 /admin/app.js', /\/admin\/app\.js/.test(uiSrc));
+check('页面引用 /admin/app.css', /\/admin\/app\.css/.test(uiSrc));
+
+for (const file of assets) {
+  const full = path.join(ROOT, 'server', 'admin-ui', file);
+  let st = null;
+  try { st = fs.statSync(full); } catch (e) { /* 下面报 */ }
+  check('存在 server/admin-ui/' + file, !!st && st.isFile() && st.size > 20, st ? st.size + 'B' : 'missing');
+}
+
+for (const assetPath of ['/admin/app.css', '/admin/login.js', '/admin/app.js']) {
+  check('admin.js 提供 ' + assetPath, adminSrc.includes(assetPath));
+}
+check('UI 资源走 PUBLIC_HEADERS', /security\.PUBLIC_HEADERS/.test(adminSrc));
+check('index.js 将 /admin/ 前缀交给后台', /pathname\.startsWith\('\/admin\/'\)/.test(indexSrc));
+
+if (failed) {
+  console.error('✗ 后台 UI 结构门禁失败：' + failed + ' 项');
+  process.exit(1);
+}
+console.log('✅ 后台 UI 结构门禁通过：HTML 骨架 ' + uiSrc.split(/\r?\n/).length +
+  ' 行，CSS/客户端脚本 ' + assets.length + ' 个文件独立提供');

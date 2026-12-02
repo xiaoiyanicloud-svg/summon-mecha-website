@@ -1,0 +1,36 @@
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#f5f7fa;color:#1c1f26;min-height:100vh}
+a{color:#1B5FD9}
+.btn{display:inline-block;border:0;border-radius:8px;padding:9px 18px;font-size:14px;cursor:pointer;background:#2F80FF;color:#fff}
+.btn:hover{background:#1B5FD9}
+.btn--ghost{background:#fff;color:#1c1f26;border:1px solid #d8dee8}
+.btn--ghost:hover{background:#f0f3f8}
+.btn--danger{background:#fff;color:#d64545;border:1px solid #eecaca}
+.btn--danger:hover{background:#fdf2f2}
+input,textarea,select{font:inherit;border:1px solid #d8dee8;border-radius:8px;padding:8px 10px;background:#fff;width:100%}
+textarea{resize:vertical}
+/* ── 侧边栏骨架 ── */
+.shell{display:flex;min-height:100vh}
+.side{width:212px;flex:none;background:#fff;border-right:1px solid #e3e8f0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.side__brand{padding:18px 18px 14px;border-bottom:1px solid #eef1f6}
+.side__brand b{font-size:15px;display:block}
+.side__brand span{font-size:11px;color:#94a3b8;letter-spacing:.08em}
+.side nav{padding:12px 10px;flex:1;overflow:auto}
+.navitem{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:10px 12px;margin-bottom:2px;font-size:14px;color:#475467;cursor:pointer}
+.navitem:hover{background:#f0f3f8;color:#1c1f26}
+.navitem.on{background:#eef4ff;color:#1B5FD9;font-weight:600}
+.side__foot{padding:12px 14px;border-top:1px solid #eef1f6;font-size:11px;color:#94a3b8}
+.side__foot .btn{width:100%;margin-bottom:8px}
+.main{flex:1;padding:26px 30px;min-width:0}
+.main h1{font-size:20px;margin-bottom:18px}
+.card{background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:18px;margin-bottom:16px}
+.card h3{font-size:14px;margin-bottom:10px}
+.hint{color:#667085;font-size:12px}
+@media (max-width:860px){
+  .shell{flex-direction:column}
+  .side{width:100%;height:auto;position:static;flex-direction:column}
+  .side nav{display:flex;overflow-x:auto;padding:8px}
+  .navitem{white-space:nowrap;width:auto}
+  .main{padding:16px 12px}
+}
+
