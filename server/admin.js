@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
 const store = require('./store');
+const jsonUtil = require('./json-util');
 const content = require('./content');
 const recommend = require('./recommend');
 const RULE_LIMITS = require('./rule-limits');
@@ -30,8 +31,9 @@ const LOGIN_WINDOW = 15 * 60 * 1000;
    LEADS_MAX_BYTES 默认 64MB 的文件转成 JSON 数组还会再涨；旧 256KB 只能导回 1%。
    默认 128MB；非法值由 config.js 启动失败，不再静默回落。 */
 const IMPORT_MAX_BYTES = config.ADMIN_IMPORT_MAX_BYTES;
-/* 规则文件自身上限 256KB，但 PUT body 还包含 {"rules":[...]} 包装。
-   旧 256KB body 上限会让接近上限的合法文件先吃 413；留 64KB 包装余量。 */
+/* 规则文件自身上限 256KB（pretty 落盘字节），但 PUT body 还包含
+   {"rules":[...]} 包装与调用方可能带的排版空白；留 64KB body 余量。
+   注意：validateRules() 量的是 json-util.jsonText() 的 pretty 字节，不是 compact。 */
 const RULE_BODY_MAX_BYTES = RULE_LIMITS.MAX_RULES_BYTES + 64 * 1024;
 
 /* 操作审计：登录已有记录；关键写操作统一走这里，追记到 admin-log.jsonl */
@@ -159,7 +161,7 @@ function validateRules(rules) {
   if (!Array.isArray(rules)) return '必须是一个数组';
   if (rules.length > RULE_LIMITS.MAX_RULES) return '规则条数超过 ' + RULE_LIMITS.MAX_RULES;
   let serialized;
-  try { serialized = JSON.stringify(rules); } catch (e) { return '规则无法序列化'; }
+  try { serialized = jsonUtil.jsonText(rules); } catch (e) { return '规则无法序列化'; }
   if (Buffer.byteLength(serialized, 'utf8') > RULE_LIMITS.MAX_RULES_BYTES) {
     return '规则文件超过 ' + Math.round(RULE_LIMITS.MAX_RULES_BYTES / 1024) + 'KB';
   }

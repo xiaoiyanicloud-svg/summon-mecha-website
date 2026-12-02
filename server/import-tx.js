@@ -16,11 +16,15 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const jsonUtil = require('./json-util');
 
 function createImportTx(opts) {
   const dataDir = opts.dataDir;
   const writeFileDurable = opts.writeFileDurable;
   const fsyncDir = opts.fsyncDir;
+  /* 与 store.writeJson 共用同一个 pretty 序列化器：导入 stage 的字节数
+     必须和最终落盘一致，不能一个 pretty、一个 compact。 */
+  const serializeJson = jsonUtil.jsonText;
   const replaceAllLeadLines = opts.replaceAllLeadLines;
   const finishPendingRestore = opts.finishPendingRestore;
   const leadsFile = opts.leadsFile || path.join(dataDir, 'leads.jsonl');
@@ -101,7 +105,7 @@ function createImportTx(opts) {
       const entries = configs.map(function (c) {
         const target = path.join(dataDir, c.name);
         const stageFile = path.join(dir, c.name);
-        writeFileDurable(stageFile, JSON.stringify(c.value, null, 2));
+        writeFileDurable(stageFile, serializeJson(c.value));
         return { name: c.name, stage: stageFile, target: target };
       });
       return { dir: dir, entries: entries };

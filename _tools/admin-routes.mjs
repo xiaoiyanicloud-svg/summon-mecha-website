@@ -110,26 +110,57 @@ try {
     check('rules result 缺字段被拒 400', it.r.status === 400 && /result\.scene/.test(String(it.body && it.body.error)),
       'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
     const longText = 'x'.repeat(400);
-    const nearRules = Array.from({ length: 50 }, function (_, i) {
-      return {
-        test: 'near' + i,
-        result: {
-          robot: { zh: 'r' + i, en: 'r' + i, ja: 'r' + i },
-          scene: { zh: longText, en: longText, ja: longText },
-          deploy: { zh: longText, en: longText, ja: longText },
-          delivery: { zh: longText, en: longText, ja: longText },
-        },
-      };
+    function nearRuleSet(targetPrettyBytes) {
+      const rules = Array.from({ length: 50 }, function (_, i) {
+        return {
+          test: 'near' + i,
+          result: {
+            robot: { zh: 'r' + i, en: 'r' + i, ja: 'r' + i },
+            scene: { zh: longText, en: longText, ja: longText },
+            deploy: { zh: longText, en: longText, ja: longText },
+            delivery: { zh: longText, en: longText, ja: longText },
+          },
+        };
+      });
+      const pretty = Buffer.byteLength(JSON.stringify(rules, null, 2));
+      const pad = targetPrettyBytes - pretty;
+      if (pad > 0) rules[0].result.robot.zh += 'x'.repeat(pad);
+      return rules;
+    }
+
+    /* P2-29：validateRules 必须量 pretty 落盘字节。先构造一份 pretty 合法、
+       但 HTTP body 因排版空白超过旧 256KB 的规则，验证 320KB body 余量。 */
+    const legalRules = nearRuleSet(260000);
+    const legalPrettyBytes = Buffer.byteLength(JSON.stringify(legalRules, null, 2));
+    const legalCompactBody = JSON.stringify({ rules: legalRules });
+    const legalPaddedBody = ' '.repeat(Math.max(0, 262145 - Buffer.byteLength(legalCompactBody))) + legalCompactBody;
+    const legalBodyBytes = Buffer.byteLength(legalPaddedBody);
+    it = await req('/api/admin/rules', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: legalPaddedBody,
     });
-    const nearBase = Buffer.byteLength(JSON.stringify(nearRules));
-    const nearPad = 262140 - nearBase;
-    if (nearPad > 0) nearRules[0].result.robot.zh += 'x'.repeat(nearPad);
-    const nearBytes = Buffer.byteLength(JSON.stringify(nearRules));
-    const nearBodyBytes = Buffer.byteLength(JSON.stringify({ rules: nearRules }));
-    it = await json('/api/admin/rules', 'PUT', { rules: nearRules }, cookie);
-    check('rules 接近 256KB 的合法文件可保存（body 超过旧 256KB 上限）',
-      it.r.status === 200 && it.body && it.body.count === 50 && nearBytes <= 262144 && nearBodyBytes > 262144,
-      'HTTP ' + it.r.status + ' rulesBytes=' + nearBytes + ' bodyBytes=' + nearBodyBytes);
+    const legalFile = path.join(DATA_DIR, 'rules.json');
+    const legalFileBytes = fs.existsSync(legalFile) ? fs.statSync(legalFile).size : 0;
+    check('rules pretty 文件接近 256KB 可保存（body 超过旧 256KB）',
+      it.r.status === 200 && it.body && it.body.count === 50 &&
+      legalPrettyBytes <= 262144 && legalBodyBytes > 262144 && legalFileBytes === legalPrettyBytes,
+      'HTTP ' + it.r.status + ' prettyBytes=' + legalPrettyBytes + ' bodyBytes=' + legalBodyBytes + ' fileBytes=' + legalFileBytes);
+
+    /* compact 262140B 但 pretty 落盘 272291B：旧实现只看 compact 会 200，
+       实际文件超出运行时 256KB 上限；新实现必须 400 且不覆盖上一份合法文件。 */
+    const overRules = nearRuleSet(0);
+    const overBase = Buffer.byteLength(JSON.stringify(overRules));
+    const overPad = 262140 - overBase;
+    if (overPad > 0) overRules[0].result.robot.zh += 'x'.repeat(overPad);
+    const overCompactBytes = Buffer.byteLength(JSON.stringify(overRules));
+    const overPrettyBytes = Buffer.byteLength(JSON.stringify(overRules, null, 2));
+    it = await json('/api/admin/rules', 'PUT', { rules: overRules }, cookie);
+    const afterOverBytes = fs.existsSync(legalFile) ? fs.statSync(legalFile).size : 0;
+    check('rules compact 合法但 pretty 落盘超 256KB 被拒 400',
+      it.r.status === 400 && /256KB/.test(String(it.body && it.body.error)) &&
+      overCompactBytes <= 262144 && overPrettyBytes > 262144 && afterOverBytes === legalPrettyBytes,
+      'HTTP ' + it.r.status + ' compactBytes=' + overCompactBytes + ' prettyBytes=' + overPrettyBytes + ' fileBytes=' + afterOverBytes);
     it = await json('/api/admin/rules', 'PUT', { rules: [] }, cookie);
     check('rules 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
     it = await req('/api/admin/rules', { headers: { cookie } });

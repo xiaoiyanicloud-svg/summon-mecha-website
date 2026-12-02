@@ -12,6 +12,7 @@ const durableModule = require('./store/durable');
 const archiveModule = require('./store/archive');
 const snapshotModule = require('./store/snapshot');
 const importTxModule = require('./import-tx');
+const jsonUtil = require('./json-util');
 const { foldText, leadLinesFromItems } = require('./store/lead-format');
 
 const DATA_DIR = config.DATA_DIR;
@@ -476,17 +477,16 @@ function deleteLead(id) {
   return true;
 }
 
-/* 通用 JSON 配置（rules.json / settings.json） */
+/* 通用 JSON 配置：落盘格式/字节数统一由 json-util 定义。 */
 function readJson(name, fallback) {
   try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), 'utf8')); }
   catch (e) { return fallback; }
 }
-
 function writeJson(name, obj) {
   ensureDir();
   const file = path.join(DATA_DIR, name);
   /* 口令哈希、规则、方案卡都走这里：半写一次等于把后台锁在门外，必须 fsync + 原子替换 */
-  writeFileDurable(file, JSON.stringify(obj, null, 2));
+  writeFileDurable(file, jsonUtil.jsonText(obj));
 }
 
 /* ── T3: 日志轮换 ──
