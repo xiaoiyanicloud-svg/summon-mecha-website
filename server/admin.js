@@ -337,13 +337,16 @@ module.exports = async function handleAdmin(req, res, pathname) {
     let settingsValue;
     try { settingsValue = settings.read(); }
     catch (e) { return send(res, 500, { error: e.message }); }
+    let productsValue;
+    try { productsValue = products.readCatalog(); }
+    catch (e) { return send(res, 500, { error: e.message }); }
     const payload = {
       exportedAt: new Date().toISOString(),
       version: 3,   // v3：leads 含归档区间的历史记录；products 随包；导入可按 _op 折叠
       settings: settingsValue,
       rules: store.readJson('rules.json', null),
       solutions: require('./content').getSolutions(),
-      products: store.readJson('products.json', null),
+      products: productsValue,
       leads: all,
       leadsMeta: {
         total: all.length,

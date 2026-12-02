@@ -195,6 +195,7 @@ async function runRuntimeInvalid(name) {
 runCacheRegression();
 await runInvalid('JSON 损坏：静态页 200、推荐 500', '{"products":[', /products\.json JSON 损坏/);
 await runInvalid('字段不完整：静态页 200、推荐 500', JSON.stringify({ products: [{ id: 'P-bad', name: { zh: '坏', en: '', ja: '悪' } }] }), /products\.json 字段无效.*name\.en/);
+await runInvalid('文件超过 4MB：静态页 200、推荐 500', 'x'.repeat(4 * 1024 * 1024 + 1), /products\.json 超过 4MB/);
 await runValid('null 允许启动', (dir) => fs.writeFileSync(path.join(dir, 'products.json'), 'null'));
 await runValid('空数组允许启动', (dir) => fs.writeFileSync(path.join(dir, 'products.json'), JSON.stringify({ products: [] })));
 await runValid('文件缺失允许启动', null);

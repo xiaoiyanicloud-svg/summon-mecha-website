@@ -36,10 +36,10 @@
 | `auth-regress.mjs` | 口令哈希、Cookie、登录桶回归 |
 | `admin-gate.mjs` | 后台口令生产边界 + UI 资源鉴权 |
 | `admin-browser.mjs` | 真实 Chrome：CSP nonce、登录、SPA、inline onclick |
-| `admin-routes.mjs` | 后台 38 项路由回归（含导入规则/商品字段校验、pretty 落盘字节与 body 余量、settings 256KB 上限） |
+| `admin-routes.mjs` | 后台 43 项路由回归（含导入规则/商品字段校验、商品 4MB/1000 条上限、pretty 落盘字节与 body 余量、settings 256KB 上限、导出拒绝超限商品库） |
 | `import-tx-regress.mjs` | 导入事务 journal/恢复 11 项 |
-| `product-schema-regress.mjs` | 商品 schema 单一真相 16 项（三语/四字段/id/qty/scenarios/dailyRate） |
-| `products-gate.mjs` | 手工商品库启动门禁 8 项（缺失/null/空库放行，损坏/字段不完整时推荐 500 但静态页可用，同 mtime/size 替换刷新缓存） |
+| `product-schema-regress.mjs` | 商品 schema 单一真相 23 项（三语/四字段/id/qty/scenarios/dailyRate；1000 条 / 4MB / 单字段长度上限） |
+| `products-gate.mjs` | 手工商品库启动门禁 9 项（缺失/null/空库放行，损坏/字段不完整/超 4MB 时推荐 500 但静态页可用，同 mtime/size 替换刷新缓存） |
 | `rules-gate.mjs` | rules.json 缓存/规模/结构/显式失败 18 项（同 mtime/size 替换、损坏/非数组/坏条目/result 缺字段、50 条/500 字符/256KB 上限、ReDoS 超时隔离、公开路径缓存、超时降级只缓存 30 秒、修复后恢复） |
 | `instance-gate.mjs` | 单实例锁与残留锁回收 |
 | `smoke.mjs` | 线上/容器冒烟（24 项） |
@@ -51,7 +51,7 @@
 | `archive-drill.mjs` | 30MB 归档演练，验证轮换/恢复边界 |
 | `bump.mjs` | 按目标文件 SHA256 重写 HTML/CSS 资源版本，自动补缺失 |
 | `reset-admin.mjs` | 重置后台口令哈希（人工应急） |
-| `sync-products.mjs` | 从商品源同步 `products.json`；含 `--self-test`（映射/整包校验/原子写） |
+| `sync-products.mjs` | 从商品源同步 `products.json`；含 `--self-test`（映射/整包校验/4MB·1000 条·字段长度上限/原子写） |
 | `products.sample.json` | 商品库样例数据 |
 | `i18n-baseline.json` | i18n 结构漂移基线 |
 | `pending-copy.zh.json` | 待翻译/待确认文案提案 |

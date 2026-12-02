@@ -243,6 +243,46 @@ try {
       'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
     check('字段不完整 products 未落盘', !fs.existsSync(path.join(DATA_DIR, 'products.json')));
 
+    function limitProduct(i) {
+      return {
+        id: 'P-limit-' + i,
+        name: { zh: '机器人' + i, en: 'Robot ' + i, ja: 'ロボット' + i },
+        scenarios: ['展厅'],
+        qty: '×1',
+        scene: { zh: '大堂', en: 'Lobby', ja: 'ロビー' },
+        deploy: { zh: '提前一天', en: 'One day before', ja: '前日' },
+        delivery: { zh: '含操作员', en: 'Operator included', ja: 'オペレーター込み' },
+      };
+    }
+    it = await json('/api/admin/import', 'POST', {
+      products: { products: Array.from({ length: 1001 }, (_, i) => limitProduct(i)) },
+    }, cookie);
+    check('import products 超过 1000 条被拒 400',
+      it.r.status === 400 && /1000/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    check('超条数 products 未落盘', !fs.existsSync(path.join(DATA_DIR, 'products.json')));
+
+    function heavyProduct(i) {
+      const text = '机'.repeat(2000);
+      const name = '机'.repeat(200);
+      return {
+        id: 'P-heavy-' + i,
+        name: { zh: name, en: 'x'.repeat(200), ja: 'x'.repeat(200) },
+        scenarios: ['展厅'],
+        qty: '×1',
+        scene: { zh: text, en: 'x'.repeat(2000), ja: 'x'.repeat(2000) },
+        deploy: { zh: text, en: 'x'.repeat(2000), ja: 'x'.repeat(2000) },
+        delivery: { zh: text, en: 'x'.repeat(2000), ja: 'x'.repeat(2000) },
+      };
+    }
+    it = await json('/api/admin/import', 'POST', {
+      products: { products: Array.from({ length: 140 }, (_, i) => heavyProduct(i)) },
+    }, cookie);
+    check('import products 超过 4MB 被拒 400',
+      it.r.status === 400 && /4MB/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    check('超字节 products 未落盘', !fs.existsSync(path.join(DATA_DIR, 'products.json')));
+
     it = await json('/api/admin/import', 'POST', { settings: [] }, cookie);
     check('import settings 非对象被拒 400', it.r.status === 400, 'HTTP ' + it.r.status);
 
@@ -290,6 +330,15 @@ try {
     it = await req('/api/admin/logs', { headers: { cookie } });
     check('logs 返回审计记录', it.r.status === 200 && Array.isArray(it.body.logs) && it.body.logs.length >= 2,
       'rows=' + (it.body && it.body.logs ? it.body.logs.length : 'n/a'));
+
+    const productsFile = path.join(DATA_DIR, 'products.json');
+    fs.writeFileSync(productsFile, 'x'.repeat(4 * 1024 * 1024 + 1));
+    it = await req('/api/admin/export', { headers: { cookie } });
+    check('export products 超过 4MB 返回 500',
+      it.r.status === 500 && /4MB/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    fs.rmSync(productsFile, { force: true });
+
     check('未登录 import 被拒 401', (await req('/api/admin/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).r.status === 401);
   }
 } finally {

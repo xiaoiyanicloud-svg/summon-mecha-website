@@ -28,11 +28,23 @@ function statSignature(st) {
 /* 读取 + 严格校验。文件不存在返回 null；存在但不合法则抛错：
    启动时由 index.js 记录明确警告，请求时由 /api/recommend 返回 500。 */
 function readCatalog() {
+  let st;
+  try { st = fs.statSync(FILE); }
+  catch (e) {
+    if (e.code === 'ENOENT') return null;
+    const err = new Error('products.json 读取失败：' + e.message);
+    err.code = 'PRODUCTS_IO';
+    throw err;
+  }
+  if (st.size > schema.MAX_PRODUCTS_BYTES) {
+    const err = new Error('products.json 超过 ' + Math.round(schema.MAX_PRODUCTS_BYTES / 1024 / 1024) + 'MB');
+    err.code = 'PRODUCTS_TOO_LARGE';
+    throw err;
+  }
   let text;
   try {
     text = fs.readFileSync(FILE, 'utf8');
   } catch (e) {
-    if (e.code === 'ENOENT') return null;
     const err = new Error('products.json 读取失败：' + e.message);
     err.code = 'PRODUCTS_IO';
     throw err;
@@ -129,4 +141,4 @@ function buildContext(list, need) {
 
 function contextFor(need) { return buildContext(all(), need); }
 
-module.exports = { load, version, all, contextFor, buildContext, validateProducts, assertValid, FILE };
+module.exports = { load, version, all, contextFor, buildContext, validateProducts, assertValid, readCatalog, FILE };

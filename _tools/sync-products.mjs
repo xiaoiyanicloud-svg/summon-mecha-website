@@ -152,6 +152,12 @@ function runSelfTest() {
     assert('缺英文名被拒绝', /name\.en/.test(validateCatalog({ products: [Object.assign({}, mapped, { name: { zh: 'a', en: '', ja: 'c' } })] })));
     assert('缺 qty 被拒绝', /qty/.test(validateCatalog({ products: [Object.assign({}, mapped, { qty: '' })] })));
     assert('重复 id 被拒绝', /id 重复/.test(validateCatalog({ products: [mapped, mapped] })));
+    assert('商品条数超过 1000 被拒绝', /1000/.test(validateCatalog({
+      products: Array.from({ length: 1001 }, function (_, i) { return Object.assign({}, mapped, { id: 'P-' + i }); }),
+    })));
+    assert('商品字段超长被拒绝', /name\.zh 超过 200/.test(validateCatalog({
+      products: [Object.assign({}, mapped, { name: { zh: '机'.repeat(201), en: 'x', ja: 'x' } })],
+    })));
     assert('空 scenarios 被拒绝', /scenarios/.test(validateCatalog({ products: [Object.assign({}, mapped, { scenarios: [] })] })));
 
     fs.writeFileSync(file, JSON.stringify({ old: true }));
