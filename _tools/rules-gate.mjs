@@ -47,17 +47,28 @@ const firstRule = rule('alpha', 'A');
 fs.writeFileSync(file, JSON.stringify([firstRule]));
 fs.utimesSync(file, 1700000000, 1700000000);
 const before = fs.statSync(file);
-const r1 = recommend.testNeed('alpha');
+const coldStart = Date.now();
+const r1 = await recommend.testNeed('alpha');
+const coldMs = Date.now() - coldStart;
 check('自定义规则首次生效', r1.custom === true && r1.result.robot.zh === '机器人A',
-  'custom=' + r1.custom + ' robot=' + r1.result.robot.zh);
+  'custom=' + r1.custom + ' robot=' + r1.result.robot.zh + ' cold=' + coldMs + 'ms');
 check('有效规则没有错误标记', !recommend.status().rulesError,
   'rulesError=' + JSON.stringify(recommend.status().rulesError || null));
+
+const pubA = await recommend({ need: 'alpha', lang: 'zh' });
+const sameTestB = rule('alpha', 'B');
+fs.writeFileSync(file, JSON.stringify([sameTestB]));
+fs.utimesSync(file, 1700000000, 1700000000);
+const pubB = await recommend({ need: 'alpha', lang: 'zh' });
+check('规则内容变化使推荐缓存失效',
+  pubA.robot.zh === '机器人A' && pubB.robot.zh === '机器人B',
+  'before=' + pubA.robot.zh + ' after=' + pubB.robot.zh);
 
 const changedRule = rule('bravo', 'B');
 fs.writeFileSync(file, JSON.stringify([changedRule]));
 fs.utimesSync(file, 1700000000, 1700000000);
 const after = fs.statSync(file);
-const r2 = recommend.testNeed('bravo');
+const r2 = await recommend.testNeed('bravo');
 check('同 mtime / 同 size 替换仍按新规则匹配',
   after.mtimeMs === before.mtimeMs && after.size === before.size &&
     r2.custom === true && r2.result.robot.zh === '机器人B',
@@ -65,37 +76,71 @@ check('同 mtime / 同 size 替换仍按新规则匹配',
     ' custom=' + r2.custom + ' robot=' + r2.result.robot.zh);
 
 fs.writeFileSync(file, '{"rules":[');
-const r3 = recommend.testNeed('alpha');
+const r3 = await recommend.testNeed('alpha');
 const err = recommend.status().rulesError || '';
 check('损坏规则显式记录错误并回落内置规则',
   r3.result.robot.zh === '定制机器人（按需配置）' && /JSON|规则/.test(err),
   'robot=' + r3.result.robot.zh + ' rulesError=' + JSON.stringify(err));
 
 fs.writeFileSync(file, JSON.stringify({ rules: [] }));
-const r5 = recommend.testNeed('alpha');
+const r5 = await recommend.testNeed('alpha');
 check('非数组规则显式报错', r5.result.robot.zh === '定制机器人（按需配置）' &&
   /数组/.test(recommend.status().rulesError || ''),
   'robot=' + r5.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
 
 fs.writeFileSync(file, JSON.stringify([{ test: 'alpha' }]));
-const r6 = recommend.testNeed('alpha');
+const r6 = await recommend.testNeed('alpha');
 check('缺 result 的规则条目显式报错', r6.result.robot.zh === '定制机器人（按需配置）' &&
   /第 1 条/.test(recommend.status().rulesError || ''),
   'robot=' + r6.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
 
 fs.writeFileSync(file, JSON.stringify([{ test: ' ', result: firstRule.result }]));
-const r7 = recommend.testNeed('alpha');
+const r7 = await recommend.testNeed('alpha');
 check('空 test 的规则条目显式报错', r7.result.robot.zh === '定制机器人（按需配置）' &&
   /test 为空/.test(recommend.status().rulesError || ''),
   'robot=' + r7.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
 
 fs.writeFileSync(file, JSON.stringify([firstRule]));
-const r4 = recommend.testNeed('alpha');
+const r4 = await recommend.testNeed('alpha');
 check('规则修复后恢复自定义匹配',
   r4.custom === true && r4.result.robot.zh === '机器人A' && !recommend.status().rulesError,
   'custom=' + r4.custom + ' robot=' + r4.result.robot.zh + ' rulesError=' +
     JSON.stringify(recommend.status().rulesError || null));
 
+const redosRule = { test: '^(a+)+$', result: rule('R', 'R').result };
+fs.writeFileSync(file, JSON.stringify([redosRule]));
+let maxGap = 0, lastTick = Date.now();
+const ticker = setInterval(function () {
+  const now = Date.now();
+  maxGap = Math.max(maxGap, now - lastTick);
+  lastTick = now;
+}, 20);
+const started = Date.now();
+const r8 = await recommend.testNeed('a'.repeat(30) + '!');
+const elapsed = Date.now() - started;
+clearInterval(ticker);
+check('灾难性回溯规则被超时隔离',
+  r8.timeout === true && elapsed < 2000 && maxGap < 200 && r8.result.robot.zh === '定制机器人（按需配置）',
+  'timeout=' + r8.timeout + ' elapsed=' + elapsed + 'ms maxGap=' + maxGap + 'ms robot=' + r8.result.robot.zh);
+
+const pubStart = Date.now();
+const pub1 = await recommend({ need: 'a'.repeat(30) + '!', lang: 'zh' });
+const pubMs = Date.now() - pubStart;
+const pub2Start = Date.now();
+const pub2 = await recommend({ need: 'a'.repeat(30) + '!', lang: 'zh' });
+const pub2Ms = Date.now() - pub2Start;
+check('公开推荐路径也隔离 ReDoS，且同 key 二次命中缓存',
+  pub1.robot && pub1.robot.zh === '定制机器人（按需配置）' &&
+    pub1.source === 'rules' && pubMs < 2000 && pub2Ms < 100,
+  'first=' + pubMs + 'ms second=' + pub2Ms + 'ms robot=' + (pub1.robot && pub1.robot.zh));
+
+fs.writeFileSync(file, JSON.stringify([firstRule]));
+const r9 = await recommend.testNeed('alpha');
+check('超时终止 worker 后仍能恢复自定义匹配',
+  r9.custom === true && r9.result.robot.zh === '机器人A',
+  'custom=' + r9.custom + ' robot=' + r9.result.robot.zh);
+
+await recommend.shutdown();
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* noop */ }
 
 const failed = results.filter((r) => !r.ok);

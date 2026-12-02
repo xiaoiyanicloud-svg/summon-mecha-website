@@ -485,7 +485,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
     const need = String(body.need || '').slice(0, 300);
     if (!need.trim()) return send(res, 400, { error: 'need required' });
     logAct(ip, 'rules.test', need.slice(0, 60));
-    return send(res, 200, recommend.testNeed(need));
+    return send(res, 200, await recommend.testNeed(need));
   }
   if (pathname === '/api/admin/rules' && req.method === 'PUT') {
     const body = await readBody(req, res); if (body === null) return;

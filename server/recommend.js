@@ -23,6 +23,7 @@ const config = require('./config');
    这样后台能看见配置坏了，线上首屏仍有结果。 */
 const fs = require('fs');
 const path = require('path');
+const { Worker } = require('worker_threads');
 let rulesCache = { sig: '', rules: null, error: null };
 function activeRules() {
   const file = path.join(store.DATA_DIR, 'rules.json');
@@ -63,6 +64,87 @@ function activeRules() {
     rulesCache = { sig: sig, rules: null, error: msg };
     return null;
   }
+}
+
+/* ── 自定义规则的正则隔离 ──
+   规则由后台/备份导入，正则复杂度不可控。同步执行一条 `^(a+)+$` 就能
+   把 Node 的事件循环锁死；这里把编译/匹配放进常驻 worker，主线程只等
+   一个硬超时。超时直接 terminate worker，回落到内置 4 条规则。
+   代价：有自定义规则时首次请求多一次 worker 冷启动；后续是一次消息往返。 */
+const RULE_TIMEOUT_MS = 500;
+let ruleWorker = null;
+let ruleSeq = 0;
+const rulePending = new Map();
+
+function rejectRulePending(err) {
+  rulePending.forEach(function (p) {
+    clearTimeout(p.timer);
+    p.resolve({ ok: false, error: err.message });
+  });
+  rulePending.clear();
+}
+
+function dropRuleWorker(w, err) {
+  if (ruleWorker !== w) return;
+  ruleWorker = null;
+  try { w.terminate(); } catch (e) { /* already gone */ }
+  rejectRulePending(err);
+}
+
+function getRuleWorker() {
+  if (ruleWorker) return ruleWorker;
+  const w = new Worker(path.join(__dirname, 'rule-worker.js'));
+  w.unref();
+  w.on('message', function (msg) {
+    const p = rulePending.get(msg.id);
+    if (!p) return;
+    rulePending.delete(msg.id);
+    clearTimeout(p.timer);
+    p.resolve(msg);
+  });
+  w.on('error', function (e) { dropRuleWorker(w, e); });
+  w.on('exit', function (code) {
+    if (ruleWorker !== w) return;
+    ruleWorker = null;
+    rejectRulePending(new Error('rule worker exit ' + code));
+  });
+  ruleWorker = w;
+  return w;
+}
+
+function runRulesInWorker(need, rules) {
+  return new Promise(function (resolve) {
+    let w;
+    try { w = getRuleWorker(); } catch (e) { resolve({ ok: false, error: e.message }); return; }
+    const id = ++ruleSeq;
+    const timer = setTimeout(function () {
+      if (!rulePending.has(id)) return;
+      rulePending.delete(id);
+      if (ruleWorker === w) ruleWorker = null;
+      try { w.terminate(); } catch (e) { /* already gone */ }
+      rejectRulePending(new Error('rule worker timeout'));
+      resolve({ ok: false, timeout: true, error: '规则匹配超过 ' + RULE_TIMEOUT_MS + 'ms' });
+    }, RULE_TIMEOUT_MS);
+    rulePending.set(id, { resolve: resolve, timer: timer });
+    try {
+      w.postMessage({
+        id: id,
+        need: String(need || ''),
+        rules: rules.map(function (r) { return { test: r.test.source, result: r.result }; }),
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      rulePending.delete(id);
+      if (ruleWorker === w) ruleWorker = null;
+      try { w.terminate(); } catch (e2) { /* already gone */ }
+      resolve({ ok: false, error: e.message });
+    }
+  });
+}
+
+function rulesVersion() {
+  activeRules();
+  return rulesCache.sig || (rulesCache.error ? 'error' : '0');
 }
 
 const LLM_API_KEY = config.LLM_API_KEY;
@@ -129,14 +211,31 @@ function makeRef() {
   return 'REF SM-' + (1000 + crypto.randomInt(9000));
 }
 
-function rulesSolution(need) {
+function matchIndex(rules, need) {
   const s = String(need || '');
-  const rules = activeRules() || RULES;
   for (let i = 0; i < rules.length; i++) {
-    try { if (rules[i].test.test(s)) return Object.assign({}, rules[i].result, { ref: makeRef(), source: 'rules' }); }
+    try { if (rules[i].test.test(s)) return i; }
     catch (e) { /* 单条规则坏了不影响其它 */ }
   }
-  return Object.assign({}, FALLBACK, { ref: makeRef(), source: 'rules' });
+  return -1;
+}
+
+function solutionFrom(rules, hit) {
+  const base = hit >= 0 ? rules[hit].result : FALLBACK;
+  return Object.assign({}, base, { ref: makeRef(), source: 'rules' });
+}
+
+function builtInSolution(need) {
+  return solutionFrom(RULES, matchIndex(RULES, need));
+}
+
+async function isolatedRulesSolution(need) {
+  const rules = activeRules();
+  if (!rules) return builtInSolution(need);
+  const r = await runRulesInWorker(need, rules);
+  if (r.ok) return solutionFrom(rules, r.hit);
+  console.error('[recommend] 自定义规则匹配失败，回落内置规则：' + (r.error || 'unknown'));
+  return builtInSolution(need);
 }
 
 /* ── 可选 LLM：OpenAI 兼容 /chat/completions，失败即回落 ── */
@@ -194,7 +293,7 @@ module.exports = async function handleRecommend(body) {
 
   /* 结果缓存：相同 need+lang 10 分钟内复用（ref 仍每次重造，前端体验不变）。
      LLM 调用贵且慢，重复提问不必重复付费。 */
-  const key = lang + '|' + need.toLowerCase() + '|' + products.version();
+  const key = lang + '|' + need.toLowerCase() + '|' + products.version() + '|' + rulesVersion();
   const cached = cacheGet(key);
   if (cached) return Object.assign({}, cached, { ref: makeRef() });
 
@@ -203,7 +302,7 @@ module.exports = async function handleRecommend(body) {
     try { out = await llmSolution(need, lang); breakerSuccess(); }
     catch (e) { breakerFail(); console.error('[recommend] llm fallback:', e.message, '| 熔断:', breakerOpen() ? '开启5分钟' : '计数中'); }
   }
-  if (!out) out = rulesSolution(need);
+  if (!out) out = await isolatedRulesSolution(need);
   cachePut(key, out);
   return Object.assign({}, out, { ref: makeRef() });
 };
@@ -222,14 +321,31 @@ function cachePut(key, val) {
 }
 
 /* ── 管理后台辅助：测试台（与线上同引擎干跑）+ 引擎状态 + 内置默认规则 ── */
-module.exports.testNeed = function (need) {
-  const out = rulesSolution(need);
-  const rules = activeRules() || RULES;
-  let hit = -1;
-  for (let i = 0; i < rules.length; i++) {
-    try { if (rules[i].test.test(String(need || ''))) { hit = i; break; } } catch (e) { /* noop */ }
+module.exports.testNeed = async function (need) {
+  const s = String(need || '');
+  const rules = activeRules();
+  let hit, total, out, timeout = false;
+  if (rules) {
+    const r = await runRulesInWorker(s, rules);
+    if (r.ok) {
+      hit = r.hit; total = r.total; out = solutionFrom(rules, hit);
+    } else {
+      timeout = !!r.timeout;
+      hit = matchIndex(RULES, s); total = RULES.length; out = solutionFrom(RULES, hit);
+    }
+  } else {
+    hit = matchIndex(RULES, s); total = RULES.length; out = solutionFrom(RULES, hit);
   }
-  return { hit: hit, total: rules.length, custom: !!activeRules(), llm: !!LLM_API_KEY, result: out };
+  return {
+    hit: hit, total: total, custom: !!rules, llm: !!LLM_API_KEY,
+    result: out, timeout: timeout, rulesError: rulesCache.error || null,
+  };
 };
 module.exports.status = function () { return { llm: !!LLM_API_KEY, custom: !!activeRules(), rulesError: rulesCache.error || null }; };
+module.exports.shutdown = function () {
+  const w = ruleWorker;
+  ruleWorker = null;
+  rejectRulePending(new Error('shutdown'));
+  return w ? w.terminate() : Promise.resolve();
+};
 module.exports.DEFAULT_RULES = RULES;

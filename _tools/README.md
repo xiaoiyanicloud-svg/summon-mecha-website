@@ -40,7 +40,7 @@
 | `import-tx-regress.mjs` | 导入事务 journal/恢复 11 项 |
 | `product-schema-regress.mjs` | 商品 schema 单一真相 16 项（三语/四字段/id/qty/scenarios/dailyRate） |
 | `products-gate.mjs` | 手工商品库启动门禁 8 项（缺失/null/空库放行，损坏/字段不完整时推荐 500 但静态页可用，同 mtime/size 替换刷新缓存） |
-| `rules-gate.mjs` | rules.json 缓存签名与显式失败 8 项（同 mtime/size 替换重载、损坏/非数组/坏条目报错、修复后恢复） |
+| `rules-gate.mjs` | rules.json 缓存签名与显式失败 12 项（同 mtime/size 替换重载、损坏/非数组/坏条目报错、规则变更使推荐缓存失效、ReDoS 超时隔离、公开路径缓存、修复后恢复） |
 | `instance-gate.mjs` | 单实例锁与残留锁回收 |
 | `smoke.mjs` | 线上/容器冒烟（24 项） |
 

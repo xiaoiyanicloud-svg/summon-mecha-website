@@ -471,7 +471,8 @@ function drawRules(el,r,rules){
       out.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">'
         +'<span style="font-size:12px;padding:3px 10px;border-radius:20px;background:'+(res.hit>=0?'#e8f7ee;color:#1a9c5b':'#fdf2e3;color:#d9822b')+'">'+hitTxt+'</span>'
         +'<span style="font-size:12px;padding:3px 10px;border-radius:20px;background:#eef4ff;color:#1B5FD9">'+(res.llm?'LLM 已接入（线上优先 LLM）':'纯规则模式')+'</span>'
-        +'<span style="font-size:12px;padding:3px 10px;border-radius:20px;background:#f0f3f8;color:#667085">'+(res.custom?'自定义规则':'内置默认规则')+'</span></div>'
+        +'<span style="font-size:12px;padding:3px 10px;border-radius:20px;background:#f0f3f8;color:#667085">'+(res.custom?'自定义规则':'内置默认规则')+'</span>'
+        +(res.timeout?'<span style="font-size:12px;padding:3px 10px;border-radius:20px;background:#fdecec;color:#d64545">正则超时，已回落内置规则</span>':'')+'</div>'
         +'<table style="width:100%;border-collapse:collapse;font-size:13px">'
         +[['机器人配置','robot'],['部署场景','scene'],['部署计划','deploy'],['服务包含','delivery']].map(function(F){
           var v=rr[F[1]];
