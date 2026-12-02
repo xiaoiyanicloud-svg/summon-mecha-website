@@ -47,6 +47,13 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 ```
 召唤机甲-全球官网/
 ├── index.html                  # 单页官网（全部 7 个板块）
+├── privacy.html                # 隐私政策
+├── terms.html                  # 服务条款
+├── sla.html                    # 服务等级
+├── trust.html                  # 信任与资质
+├── llms.txt                    # LLM 可读站点摘要
+├── en/                         # 路径版英文页（index + 4 个法务页）
+├── ja/                         # 路径版日文页（index + 4 个法务页）
 ├── robots.txt                  # 搜索引擎抓取规则
 ├── sitemap.xml                 # 站点地图（含 hreflang）
 │
@@ -88,9 +95,12 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   │   └── responsive.css      # 断点：1440 / 1280 / 1024 / 900 / 720 / 520
 │   │
 │   ├── js/
+│   │   ├── carousel.js         # 场景方案 11 卡自动轮播 + 手动接管
+│   │   ├── flags.js            # 国旗/语言切换小图标
 │   │   ├── i18n.js             # 中英日三语文案字典 + 语言切换
 │   │   ├── map.js              # 点阵世界地图（数据生成，无地图图片）
-│   │   └── main.js             # 导航 / 滚动动效 / 场景切换 / AI 演示 / 表单
+│   │   ├── main.js             # 导航 / 滚动动效 / 场景切换 / AI 演示 / 表单
+│   │   └── trust.js            # 信任与资质区块渲染
 │   │
 │   ├── img/                    # 实拍图（详见 §4 图片槽位）
 │   └── video/
@@ -116,7 +126,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 |---|------|------|------|
 | — | 导航栏 | — | 固定顶部，滚动后毛玻璃 + 阴影；自动高亮当前板块 |
 | 1 | Hero | `#hero` | 大标题 + **AI 提问条**（原独立区块已并入，见下）+ 场景切换；背景是 4 个真实部署场景自动轮播（慢速推拉 + 交叉淡入 + 换场光扫），可点击接管；可选视频覆盖层 |
-| 2 | 场景解决方案 | `#solutions` | **11 卡自动缓速左滑轮播**（约 60px/s 循环；悬停不暂停，拖拽/滚轮/箭头/键盘接管时暂停，停手 3 秒恢复）。自动滑动的驱动逻辑**内联在 index.html 底部**（自包含：自带样式注入，不依赖外部 JS 的缓存新鲜度），调速改其中的 `SPEED`。手动交互（拖拽/滚轮横滚/箭头/键盘 ←→）在 `main.js` 的 `initCarousel`：定制机器人固定第 1 位，其后 6 张行业方案卡 + 4 张机器人卡（人形 / 服务 / AI 互动 / 工业），行业栅格锚点 `#industries`。原独立"机器人生态"板块已并入此轮播 |
+| 2 | 场景解决方案 | `#solutions` | **11 卡自动缓速左滑轮播**（约 60px/s 循环；悬停不暂停，拖拽/滚轮/箭头/键盘接管时暂停，停手 3 秒恢复）。自动滑动驱动在 `assets/js/carousel.js`（`SPEED` 可调），手动交互和卡片数据在 `main.js` 的 `initCarousel`：定制机器人固定第 1 位，其后 6 张行业方案卡 + 4 张机器人卡（人形 / 服务 / AI 互动 / 工业），行业栅格锚点 `#industries`。原独立"机器人生态"板块已并入此轮播 |
 | 3 | 全球服务网络 | `#network` | 太平洋居中点阵世界地图（中国在左 / 美国在右）+ 中美市场高亮 + 枢纽脉冲 + 网络弧线（中国→四个市场 4 条 + 阿联酋↔沙特 1 条 + 美国国内链 3 条）+ 数据滚动 |
 | 4 | 合作伙伴 | `#partners` | 企业客户 / 机器人服务商双入口 |
 | 5 | 关于我们 | `#company` | 品牌定位声明（非制造商、非商城） |
@@ -574,7 +584,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 2. 在 `assets/js/i18n.js` 三个语言块各加一份 `page.xxx.title` / `page.xxx.desc` 与正文键。
 3. 引用 `i18n.js` + （需要事实槽位时）`trust.js`，**两个都必须带 `?v=`** ——
    只写裸文件名会永久停在无版本状态（`bump.mjs` 只重写已存在的 `?v=`）。
-4. `node _tools/check-i18n.mjs` 校验三语一致与引用可解析。
+4. `node _tools/i18n-lock.mjs --check`、`node _tools/i18n-text.mjs --check`、`node _tools/i18n-meta.mjs --check` 校验三语结构/文案/头部一致与引用可解析。
 5. 补 `sitemap.xml`；Docker 部署还要在 `Dockerfile` 的 COPY 行里加上文件名，并跑
    `node _tools/deploy-manifest.mjs` 与 `node _tools/package-static.mjs --check`（CI 也会拦）。
 6. `node _tools/bump.mjs` 后提交。

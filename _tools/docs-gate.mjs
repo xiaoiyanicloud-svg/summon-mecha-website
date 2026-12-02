@@ -21,6 +21,12 @@ const tree = treeMatch ? treeMatch[1] : '';
 const missing = [];
 
 if (!tree) missing.push('README 第 2 节目录树代码块');
+for (const name of ['privacy.html', 'terms.html', 'sla.html', 'trust.html', 'llms.txt', 'en/', 'ja/']) {
+  if (!tree.includes(name)) missing.push('README 目录树缺 ' + name);
+}
+for (const name of ['carousel.js', 'flags.js', 'trust.js']) {
+  if (!tree.includes(name)) missing.push('README 目录树缺 assets/js/' + name);
+}
 
 const serverRoot = path.join(ROOT, 'server');
 for (const ent of fs.readdirSync(serverRoot, { withFileTypes: true })) {
