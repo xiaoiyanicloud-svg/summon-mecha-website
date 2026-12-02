@@ -157,8 +157,9 @@ function summary() {
   };
 }
 
-/* 规则保存校验：test/result 四字段必须齐 */
-function validateRules(rules) {
+/* 规则保存校验：结构/长度在主线程，正则语法交给 rule-worker。
+   这样后台保存/导入不会在主线程编译不可信正则，和公开推荐路径共用同一隔离器。 */
+function validateRulesShape(rules) {
   if (!Array.isArray(rules)) return '必须是一个数组';
   if (rules.length > RULE_LIMITS.MAX_RULES) return '规则条数超过 ' + RULE_LIMITS.MAX_RULES;
   let serialized;
@@ -171,10 +172,21 @@ function validateRules(rules) {
     if (!r || typeof r.test !== 'string') return '第 ' + (i + 1) + ' 条缺少 test（正则字符串）';
     if (!r.test.trim()) return '第 ' + (i + 1) + ' 条 test 不能为空（空正则匹配所有需求）';
     if (r.test.length > RULE_LIMITS.MAX_TEST_CHARS) return '第 ' + (i + 1) + ' 条 test 超过 ' + RULE_LIMITS.MAX_TEST_CHARS + ' 字符';
-    try { new RegExp(r.test, 'i'); } catch (e) { return '第 ' + (i + 1) + ' 条 test 不是合法正则：' + e.message; }
     if (!r.result) return '第 ' + (i + 1) + ' 条缺少 result';
     const resultErr = ruleSchema.resultError(r.result);
     if (resultErr) return '第 ' + (i + 1) + ' 条 ' + resultErr;
+  }
+  return null;
+}
+
+async function validateRules(rules) {
+  const shapeErr = validateRulesShape(rules);
+  if (shapeErr) return shapeErr;
+  if (!rules.length) return null;
+  const compiled = await recommend.compileRules(rules);
+  if (!compiled.ok) {
+    if (compiled.timeout) return '规则编译超过 500ms';
+    return '第 ' + ((compiled.index || 0) + 1) + ' 条 test 不是合法正则：' + compiled.error;
   }
   return null;
 }
@@ -377,7 +389,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
       if (err) return send(res, 400, { error: 'solutions: ' + err });
     }
     if (body.rules !== undefined && body.rules !== null) {
-      const err = validateRules(body.rules);
+      const err = await validateRules(body.rules);
       if (err) return send(res, 400, { error: 'rules: ' + err });
     }
     let leadLines = null;
@@ -506,7 +518,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
   }
   if (pathname === '/api/admin/rules' && req.method === 'PUT') {
     const body = await readBody(req, res, RULE_BODY_MAX_BYTES); if (body === null) return;
-    const err = validateRules(body.rules);
+    const err = await validateRules(body.rules);
     if (err) return send(res, 400, { error: err });
     if (!body.rules.length) { store.writeJson('rules.json', null); logAct(ip, 'rules.reset'); return send(res, 200, { ok: true, cleared: true }); }
     store.writeJson('rules.json', body.rules);

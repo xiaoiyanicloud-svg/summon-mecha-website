@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -21,6 +22,28 @@ function check(name, ok, detail) {
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sm-rules-gate-'));
+}
+
+let workerSeq = 0;
+function workerCall(w, body) {
+  return new Promise(function (resolve, reject) {
+    const id = ++workerSeq;
+    const timer = setTimeout(function () { cleanup(); reject(new Error('worker gate timeout')); }, 3000);
+    function cleanup() {
+      clearTimeout(timer);
+      w.off('message', onMessage);
+      w.off('error', onError);
+    }
+    function onMessage(msg) {
+      if (!msg || msg.id !== id) return;
+      cleanup();
+      resolve(msg);
+    }
+    function onError(e) { cleanup(); reject(e); }
+    w.on('message', onMessage);
+    w.on('error', onError);
+    w.postMessage(Object.assign({ id: id }, body));
+  });
 }
 
 function rule(test, marker) {
@@ -214,9 +237,42 @@ check('自定义正则不在主线程编译', r12c.custom === true && r12c.resul
     JSON.stringify(recommend.status().rulesError || null));
 
 fs.writeFileSync(file, JSON.stringify([firstRule]));
+fs.utimesSync(file, 1700000100, 1700000100);
 const r13 = await recommend.testNeed('alpha');
 check('规则规模修复后恢复自定义匹配', r13.custom === true && r13.result.robot.zh === '机器人A',
   'custom=' + r13.custom + ' robot=' + r13.result.robot.zh);
+
+const adminSource = fs.readFileSync(path.join(ROOT, 'server', 'admin.js'), 'utf8');
+check('后台规则校验源码不在主线程编译正则', !/new RegExp\s*\(/.test(adminSource),
+  'admin.js new RegExp=' + /new RegExp\s*\(/.test(adminSource));
+
+const compile = typeof recommend.compileRules === 'function' ? recommend.compileRules.bind(recommend) : null;
+const c1 = compile ? await compile([firstRule]) : null;
+check('后台规则编译 worker 接受合法正则', !!(c1 && c1.ok === true && c1.valid === true),
+  'compile=' + JSON.stringify(c1 && { ok: c1.ok, valid: c1.valid, error: c1.error }));
+
+const c2 = compile ? await compile([{ test: '(' }]) : null;
+check('后台规则编译 worker 拒绝非法正则', !!(c2 && c2.ok === false && c2.index === 0 &&
+  /Invalid regular expression/.test(c2.error || '')),
+  'compile=' + JSON.stringify(c2 && { ok: c2.ok, index: c2.index, error: c2.error }));
+
+const cacheWorker = new Worker(path.join(ROOT, 'server', 'rule-worker.js'));
+let cacheFirst = null;
+let cacheSecond = null;
+try {
+  cacheFirst = await workerCall(cacheWorker, {
+    op: 'match', sig: 'gate-cache-sig', need: 'alpha', rules: [{ test: 'alpha' }],
+  });
+  cacheSecond = await workerCall(cacheWorker, {
+    op: 'match', sig: 'gate-cache-sig', need: 'alpha', rules: [{ test: 'alpha' }],
+  });
+} finally {
+  await cacheWorker.terminate();
+}
+check('worker 同签名复用编译结果', !!(cacheFirst && cacheSecond &&
+  cacheFirst.ok === true && cacheSecond.ok === true &&
+  cacheFirst.cached === false && cacheSecond.cached === true),
+  'first.cached=' + (cacheFirst && cacheFirst.cached) + ' second.cached=' + (cacheSecond && cacheSecond.cached));
 
 await recommend.shutdown();
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* noop */ }

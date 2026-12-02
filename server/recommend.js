@@ -158,6 +158,7 @@ function runRulesInWorker(need, rules, sig) {
       w.postMessage({
         id: id,
         need: String(need || ''),
+        sig: sig || '',
         rules: rules.map(function (r) { return { test: r.test, result: r.result }; }),
       });
     } catch (e) {
@@ -173,6 +174,46 @@ function runRulesInWorker(need, rules, sig) {
 function rulesVersion() {
   activeRules();
   return rulesCache.sig || (rulesCache.error ? 'error' : '0');
+}
+
+/* 后台保存/导入的规则语法校验：用一次性 worker 编译，主线程不 new RegExp。
+   返回 {ok:true,valid:true} 或 {ok:false,index?,timeout?,error}。 */
+function compileRulesInWorker(rules) {
+  return new Promise(function (resolve) {
+    let w;
+    try {
+      w = new Worker(path.join(__dirname, 'rule-worker.js'));
+    } catch (e) {
+      resolve({ ok: false, error: e.message });
+      return;
+    }
+    let done = false;
+    let timer = null;
+    function finish(r) {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      try { w.terminate(); } catch (e) { /* already gone */ }
+      resolve(r);
+    }
+    timer = setTimeout(function () {
+      finish({ ok: false, timeout: true, error: '规则编译超过 ' + RULE_TIMEOUT_MS + 'ms' });
+    }, RULE_TIMEOUT_MS);
+    w.once('message', finish);
+    w.once('error', function (e) { finish({ ok: false, error: e.message }); });
+    w.once('exit', function (code) {
+      finish({ ok: false, error: 'rule worker exit ' + code });
+    });
+    try {
+      w.postMessage({
+        id: ++ruleSeq,
+        op: 'validate',
+        rules: rules.map(function (r) { return { test: r.test }; }),
+      });
+    } catch (e) {
+      finish({ ok: false, error: e.message });
+    }
+  });
 }
 
 const LLM_API_KEY = config.LLM_API_KEY;
@@ -378,6 +419,7 @@ module.exports.testNeed = async function (need) {
   };
 };
 module.exports.status = function () { return { llm: !!LLM_API_KEY, custom: !!activeRules(), rulesError: rulesCache.error || null }; };
+module.exports.compileRules = compileRulesInWorker;
 module.exports.shutdown = function () {
   const w = ruleWorker;
   ruleWorker = null;

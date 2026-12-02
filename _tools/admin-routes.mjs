@@ -144,6 +144,10 @@ try {
     it = await json('/api/admin/rules', 'PUT', { rules: [{ test: '  ', result: sampleRuleResult }] }, cookie);
     check('rules 空白 test 被拒 400', it.r.status === 400 && /test/.test(String(it.body && it.body.error)),
       'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    it = await json('/api/admin/rules', 'PUT', { rules: [{ test: '(', result: sampleRuleResult }] }, cookie);
+    check('rules 非法正则被 worker 拒绝 400', it.r.status === 400 &&
+      /不是合法正则|Invalid regular expression/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
     const manyRules = Array.from({ length: 51 }, function (_, i) {
       return { test: 'x' + i, result: sampleRuleResult };
     });
