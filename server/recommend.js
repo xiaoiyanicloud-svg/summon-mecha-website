@@ -247,11 +247,11 @@ function builtInSolution(need) {
 
 async function isolatedRulesSolution(need) {
   const rules = activeRules();
-  if (!rules) return builtInSolution(need);
+  if (!rules) return { out: builtInSolution(need), degraded: false };
   const r = await runRulesInWorker(need, rules);
-  if (r.ok) return solutionFrom(rules, r.hit);
+  if (r.ok) return { out: solutionFrom(rules, r.hit), degraded: false };
   console.error('[recommend] 自定义规则匹配失败，回落内置规则：' + (r.error || 'unknown'));
-  return builtInSolution(need);
+  return { out: builtInSolution(need), degraded: true };
 }
 
 /* ── 可选 LLM：OpenAI 兼容 /chat/completions，失败即回落 ── */
@@ -314,16 +314,24 @@ module.exports = async function handleRecommend(body) {
   if (cached) return Object.assign({}, cached, { ref: makeRef() });
 
   let out;
+  let degraded = false;
   if (LLM_API_KEY && !breakerOpen()) {
     try { out = await llmSolution(need, lang); breakerSuccess(); }
     catch (e) { breakerFail(); console.error('[recommend] llm fallback:', e.message, '| 熔断:', breakerOpen() ? '开启5分钟' : '计数中'); }
   }
-  if (!out) out = await isolatedRulesSolution(need);
-  cachePut(key, out);
+  if (!out) {
+    const r = await isolatedRulesSolution(need);
+    out = r.out;
+    degraded = r.degraded;
+  }
+  cachePut(key, out, degraded ? DEGRADED_CACHE_TTL : CACHE_TTL);
   return Object.assign({}, out, { ref: makeRef() });
 };
 
 const CACHE_TTL = 10 * 60 * 1000;
+/* 超时/worker 异常时的降级结果只保留 30 秒：既避免每个请求都重新烧
+   500ms，又不会把一次冷启动超时钉死 10 分钟。规则文件签名变化仍会换 key。 */
+const DEGRADED_CACHE_TTL = 30 * 1000;
 const resultCache = new Map();
 function cacheGet(key) {
   const hit = resultCache.get(key);
@@ -331,9 +339,9 @@ function cacheGet(key) {
   if (Date.now() > hit.exp) { resultCache.delete(key); return null; }
   return hit.val;
 }
-function cachePut(key, val) {
+function cachePut(key, val, ttl) {
   if (resultCache.size > 500) resultCache.clear();   // 简单防膨胀
-  resultCache.set(key, { val, exp: Date.now() + CACHE_TTL });
+  resultCache.set(key, { val, exp: Date.now() + (ttl || CACHE_TTL) });
 }
 
 /* ── 管理后台辅助：测试台（与线上同引擎干跑）+ 引擎状态 + 内置默认规则 ── */

@@ -140,6 +140,20 @@ check('公开推荐路径也隔离 ReDoS，且同 key 二次命中缓存',
     pub1.source === 'rules' && pubMs < 2000 && pub2Ms < 100,
   'first=' + pubMs + 'ms second=' + pub2Ms + 'ms robot=' + (pub1.robot && pub1.robot.zh));
 
+const realNow = Date.now;
+let pub3, pub3Ms;
+try {
+  Date.now = function () { return realNow() + 31 * 1000; };
+  const pub3Start = Date.now();
+  pub3 = await recommend({ need: 'a'.repeat(30) + '!', lang: 'zh' });
+  pub3Ms = Date.now() - pub3Start;
+} finally {
+  Date.now = realNow;
+}
+check('超时降级结果只缓存 30 秒', pub3.robot && pub3.robot.zh === '定制机器人（按需配置）' &&
+  pub3Ms > 300 && pub3Ms < 2000,
+  'after31s=' + pub3Ms + 'ms robot=' + (pub3.robot && pub3.robot.zh));
+
 fs.writeFileSync(file, JSON.stringify([firstRule]));
 const r9 = await recommend.testNeed('alpha');
 check('超时终止 worker 后仍能恢复自定义匹配',
