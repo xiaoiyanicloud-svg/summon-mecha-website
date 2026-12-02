@@ -2,8 +2,10 @@
    SUMMON MECHA — server/products.js
    商品库加载器：data/products.json（小程序同步或手动放置）。
    契约：
-     - 文件不存在 / JSON 损坏 / 结构不对 → 一律视为「无商品库」，
-       上层（recommend.js）据此跳过知识注入，行为与从前完全一致。
+     - 文件不存在 / null / { products: [] } → 视为「无商品库」，
+       上层（recommend.js）跳过知识注入，行为与从前一致。
+     - 文件存在但 JSON 损坏 / schema 不符 → 启动日志明确警告；
+       load() 抛错，/api/recommend 返回 500，静态页与线索提交不受影响。
      - mtime 缓存：文件更新即生效，无需重启。
    ═══════════════════════════════════════════════════════════ */
 'use strict';
@@ -17,15 +19,55 @@ const FILE = path.join(store.DATA_DIR, 'products.json');
 
 let cache = { mtimeMs: 0, data: null };
 
+/* 读取 + 严格校验。文件不存在返回 null；存在但不合法则抛错：
+   启动时由 index.js 记录明确警告，请求时由 /api/recommend 返回 500。 */
+function readCatalog() {
+  let text;
+  try {
+    text = fs.readFileSync(FILE, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    const err = new Error('products.json 读取失败：' + e.message);
+    err.code = 'PRODUCTS_IO';
+    throw err;
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    const err = new Error('products.json JSON 损坏：' + e.message);
+    err.code = 'PRODUCTS_BAD_JSON';
+    throw err;
+  }
+  if (data === null) return null;
+  const bad = schema.validateProducts(data);
+  if (bad) {
+    const err = new Error('products.json 字段无效：' + bad);
+    err.code = 'PRODUCTS_INVALID';
+    throw err;
+  }
+  return data;
+}
+
+function assertValid() {
+  readCatalog();
+}
+
 function load() {
-  let mtimeMs = 0;
-  try { mtimeMs = fs.statSync(FILE).mtimeMs; } catch (e) { cache = { mtimeMs: 0, data: null }; return null; }
+  let mtimeMs;
+  try {
+    mtimeMs = fs.statSync(FILE).mtimeMs;
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      cache = { mtimeMs: 0, data: null };
+      return null;
+    }
+    const err = new Error('products.json 读取失败：' + e.message);
+    err.code = 'PRODUCTS_IO';
+    throw err;
+  }
   if (mtimeMs !== cache.mtimeMs) {
-    let data = null;
-    try {
-      const j = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-      if (j && Array.isArray(j.products) && j.products.length) data = j;
-    } catch (e) { data = null; }   // 坏文件不当有库
+    const data = readCatalog();
     cache = { mtimeMs: mtimeMs, data: data };
   }
   return cache.data;
@@ -78,4 +120,4 @@ function buildContext(list, need) {
 
 function contextFor(need) { return buildContext(all(), need); }
 
-module.exports = { load, version, all, contextFor, buildContext, validateProducts, FILE };
+module.exports = { load, version, all, contextFor, buildContext, validateProducts, assertValid, FILE };

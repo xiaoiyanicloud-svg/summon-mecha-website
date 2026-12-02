@@ -13,6 +13,7 @@ const handleContact = require('./contact');
 const handleRecommend = require('./recommend');
 const handleAdmin = require('./admin');
 const store = require('./store');
+const products = require('./products');
 const auth = require('./auth');
 const limits = require('./limits');
 const config = require('./config');
@@ -296,6 +297,14 @@ try {
   instance.release(lockHandle);
   console.error('✗ 数据目录初始化失败：' + e.message);
   process.exit(1);
+}
+
+/* 商品库是推荐链路的输入；存在但字段不合法时明确记录，推荐接口在
+   load() 时抛错并返回 500，静态页和线索提交仍可用，不因可选商品库拖垮整站。 */
+try {
+  products.assertValid();
+} catch (e) {
+  console.error('⚠ 商品库无效，推荐接口将返回 500：' + e.message);
 }
 
 server.listen(PORT, function () {

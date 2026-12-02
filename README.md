@@ -498,7 +498,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则 |
 | 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
 
-数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。新增后台能力时在 `server/admin.js` 加路由，页面骨架改 `server/admin-ui.js`，样式/客户端行为改 `server/admin-ui/app.css` / `app.js`；这三个 UI 资源由 `/admin/app.css`、`/admin/login.js`、`/admin/app.js` 以 `no-store` + `noindex` 提供，其中 `app.js` 只允许已登录会话读取。
+数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。`products.json` 缺失 / `null` / `{products:[]}` 视为无商品库；存在但 JSON 损坏或字段不完整时，启动日志明确警告，`/api/recommend` 返回 500，静态页与线索提交仍可用，不再静默降级。新增后台能力时在 `server/admin.js` 加路由，页面骨架改 `server/admin-ui.js`，样式/客户端行为改 `server/admin-ui/app.css` / `app.js`；这三个 UI 资源由 `/admin/app.css`、`/admin/login.js`、`/admin/app.js` 以 `no-store` + `noindex` 提供，其中 `app.js` 只允许已登录会话读取。
 
 **方案卡的两个字段容易漏**（`solutions.json` / `solutions-default.json`）：
 
@@ -660,6 +660,7 @@ node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
 node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，26 项
 node _tools/product-schema-regress.mjs # 商品 schema：三语 / 四字段 / 唯一 id / qty / scenarios / dailyRate，16 项
+node _tools/products-gate.mjs   # 手工商品库：缺失/null/空库可启动；损坏/字段不完整时推荐 500 但静态页可用，7 项
 node _tools/import-tx-regress.mjs # 导入事务：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错 / stage 清理 / 孤儿暂存清理 / 损坏 journal 拒绝 / prepared 放弃 / done 只清理，11 项
 node _tools/sync-products.mjs --self-test # 商品同步：小程序字段映射 / 整包 schema 校验 / 原子写 / 校验失败不落盘
 node _tools/instance-gate.mjs    # 单实例锁：同 DATA_DIR 第二实例拒绝启动，退出/强杀残留锁可回收
