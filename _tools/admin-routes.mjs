@@ -109,6 +109,27 @@ try {
     it = await json('/api/admin/rules', 'PUT', { rules: [{ test: 'alpha', result: { robot: sampleRuleResult.robot } }] }, cookie);
     check('rules result 缺字段被拒 400', it.r.status === 400 && /result\.scene/.test(String(it.body && it.body.error)),
       'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    const longText = 'x'.repeat(400);
+    const nearRules = Array.from({ length: 50 }, function (_, i) {
+      return {
+        test: 'near' + i,
+        result: {
+          robot: { zh: 'r' + i, en: 'r' + i, ja: 'r' + i },
+          scene: { zh: longText, en: longText, ja: longText },
+          deploy: { zh: longText, en: longText, ja: longText },
+          delivery: { zh: longText, en: longText, ja: longText },
+        },
+      };
+    });
+    const nearBase = Buffer.byteLength(JSON.stringify(nearRules));
+    const nearPad = 262140 - nearBase;
+    if (nearPad > 0) nearRules[0].result.robot.zh += 'x'.repeat(nearPad);
+    const nearBytes = Buffer.byteLength(JSON.stringify(nearRules));
+    const nearBodyBytes = Buffer.byteLength(JSON.stringify({ rules: nearRules }));
+    it = await json('/api/admin/rules', 'PUT', { rules: nearRules }, cookie);
+    check('rules 接近 256KB 的合法文件可保存（body 超过旧 256KB 上限）',
+      it.r.status === 200 && it.body && it.body.count === 50 && nearBytes <= 262144 && nearBodyBytes > 262144,
+      'HTTP ' + it.r.status + ' rulesBytes=' + nearBytes + ' bodyBytes=' + nearBodyBytes);
     it = await json('/api/admin/rules', 'PUT', { rules: [] }, cookie);
     check('rules 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
     it = await req('/api/admin/rules', { headers: { cookie } });
