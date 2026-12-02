@@ -7,5 +7,8 @@ _dbg.html
 server/data/
 .env
 
+# 原 uni-app 脚手架备份：保留本地，不再进仓库（历史体积回收另做 filter-repo）
+_scaffold-backup/
+
 # 静态发布包（node _tools/package-static.mjs 生成）
 dist/

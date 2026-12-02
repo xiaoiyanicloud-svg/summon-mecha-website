@@ -602,6 +602,7 @@ node _tools/deploy-manifest.mjs # Dockerfile COPY 必须覆盖全部公开页（
 node _tools/config-gate.mjs      # 服务端 env 只能从 config.js 读；.env.example / compose 25+2 键对齐；5 个非法值必须启动失败
 node _tools/static-allowlist.mjs # 静态服务 allowlist 与磁盘公开页双向一致；根目录非公开文件不得放行
 node _tools/package-static.mjs --check # 静态发布包只许公开文件，不得混入 server/ 与 *.md
+node _tools/repo-hygiene.mjs    # 仓库卫生门禁：备份目录不进 HEAD
 node _tools/restore-test.mjs --self-test # 恢复校验：2 条记录 + merge + delete 必须折叠通过
 node _tools/restore-regress.mjs  # 恢复链路：导出→导入、大 body、归档迁移、快照完成标记，9 项
 ```
