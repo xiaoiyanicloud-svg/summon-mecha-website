@@ -17,29 +17,52 @@ const store = require('./store');
 const products = require('./products');
 const config = require('./config');
 
-/* 管理后台可下发规则覆盖（data/rules.json），带 mtime 缓存 */
-let rulesCache = { mtime: 0, rules: null };
+/* 管理后台可下发规则覆盖（data/rules.json），带文件签名缓存。
+   签名必须含 ctime + size：只比 mtime 时，手工替换把 mtime 改回去会一直用旧规则。
+   读取/解析失败不再静默当“没有自定义规则”，而是记录 rulesError 并回落内置规则；
+   这样后台能看见配置坏了，线上首屏仍有结果。 */
+const fs = require('fs');
+const path = require('path');
+let rulesCache = { sig: '', rules: null, error: null };
 function activeRules() {
+  const file = path.join(store.DATA_DIR, 'rules.json');
+  let st;
   try {
-    const file = require('path').join(store.DATA_DIR, 'rules.json');
-    const mtime = require('fs').statSync(file).mtimeMs;
-    if (mtime !== rulesCache.mtime) {
-      const custom = store.readJson('rules.json', null);
-      rulesCache = {
-        mtime: mtime,
-        rules: Array.isArray(custom) && custom.length
-          ? custom.map(function (r) {
-              if (!r || !r.test || !r.result) return null;
-              return {
-                test: r.test instanceof RegExp ? r.test : new RegExp(String(r.test), 'i'),
-                result: r.result,
-              };
-            }).filter(Boolean)
-          : null,
-      };
+    st = fs.statSync(file);
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      rulesCache = { sig: '', rules: null, error: null };
+      return null;
     }
-    return rulesCache.rules;
-  } catch (e) { return null; }
+    const msg = 'rules.json 读取失败：' + e.message;
+    if (rulesCache.error !== msg) console.error('[recommend] ' + msg + '，使用内置规则');
+    rulesCache = { sig: '', rules: null, error: msg };
+    return null;
+  }
+  const sig = st.mtimeMs + ':' + st.ctimeMs + ':' + st.size;
+  if (sig === rulesCache.sig) return rulesCache.rules;
+  try {
+    const custom = JSON.parse(fs.readFileSync(file, 'utf8'));
+    let rules = null;
+    if (custom !== null) {
+      if (!Array.isArray(custom)) throw new Error('必须是数组或 null');
+      if (custom.length) {
+        rules = custom.map(function (r, i) {
+          if (!r || typeof r.test !== 'string' || !r.test.trim() || !r.result) {
+            throw new Error('第 ' + (i + 1) + ' 条规则 test 为空或缺少 result');
+          }
+          return { test: new RegExp(r.test, 'i'), result: r.result };
+        });
+      }
+    }
+    rulesCache = { sig: sig, rules: rules, error: null };
+    return rules;
+  } catch (e) {
+    const msg = 'rules.json 无效：' + e.message;
+    console.error('[recommend] ' + msg + '，使用内置规则');
+    rulesCache = { sig: sig, rules: null, error: msg };
+    return null;
+  }
 }
 
 const LLM_API_KEY = config.LLM_API_KEY;
@@ -208,5 +231,5 @@ module.exports.testNeed = function (need) {
   }
   return { hit: hit, total: rules.length, custom: !!activeRules(), llm: !!LLM_API_KEY, result: out };
 };
-module.exports.status = function () { return { llm: !!LLM_API_KEY, custom: !!activeRules() }; };
+module.exports.status = function () { return { llm: !!LLM_API_KEY, custom: !!activeRules(), rulesError: rulesCache.error || null }; };
 module.exports.DEFAULT_RULES = RULES;

@@ -155,6 +155,7 @@ function validateRules(rules) {
   for (let i = 0; i < rules.length; i++) {
     const r = rules[i];
     if (!r || typeof r.test !== 'string') return '第 ' + (i + 1) + ' 条缺少 test（正则字符串）';
+    if (!r.test.trim()) return '第 ' + (i + 1) + ' 条 test 不能为空（空正则匹配所有需求）';
     try { new RegExp(r.test, 'i'); } catch (e) { return '第 ' + (i + 1) + ' 条 test 不是合法正则：' + e.message; }
     if (!r.result) return '第 ' + (i + 1) + ' 条缺少 result';
     for (const k of ['robot', 'scene', 'deploy', 'delivery']) {

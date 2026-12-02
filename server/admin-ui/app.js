@@ -356,6 +356,9 @@ function drawRules(el,r,rules){
     +'<span style="display:flex;gap:8px;align-items:center"><span id="rerr" style="color:#d64545;font-size:13px"></span>'
     +'<button class="btn btn--ghost" id="radd">＋ 添加规则</button>'
     +'<button class="btn" id="rsave">保存并生效</button></span></div>';
+  if(eng.rulesError)h+='<div class="card" style="border-left:3px solid #d64545;margin-bottom:16px">'
+    +'<b>规则文件无效，当前使用内置 4 条兜底</b>'
+    +'<div class="hint" style="margin-top:4px;color:#d64545">'+esc(eng.rulesError)+'</div></div>';
   /* 测试台 */
   h+='<div class="card" style="border-left:3px solid #1a9c5b;margin-bottom:16px"><h3>🧪 规则测试台</h3>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'

@@ -86,10 +86,17 @@ try {
     it = await req('/api/admin/rules', { headers: { cookie } });
     check('rules GET 含 defaults', it.r.status === 200 && Array.isArray(it.body.defaults) && it.body.defaults.length > 0,
       'defaults=' + (it.body && it.body.defaults ? it.body.defaults.length : 'n/a'));
+    const sampleRuleResult = it.body.defaults[0].result;
     it = await json('/api/admin/rules/test', 'POST', { need: '酒店接待机器人' }, cookie);
     check('rules/test 干跑返回结果', it.r.status === 200 && it.body && typeof it.body === 'object', 'HTTP ' + it.r.status);
     it = await json('/api/admin/rules/test', 'POST', { need: '' }, cookie);
     check('rules/test 空需求被拒 400', it.r.status === 400, 'HTTP ' + it.r.status);
+    it = await json('/api/admin/rules', 'PUT', { rules: [{ test: '', result: sampleRuleResult }] }, cookie);
+    check('rules 空 test 被拒 400', it.r.status === 400 && /test/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    it = await json('/api/admin/rules', 'PUT', { rules: [{ test: '  ', result: sampleRuleResult }] }, cookie);
+    check('rules 空白 test 被拒 400', it.r.status === 400 && /test/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
     it = await json('/api/admin/rules', 'PUT', { rules: [] }, cookie);
     check('rules 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
     it = await req('/api/admin/rules', { headers: { cookie } });
