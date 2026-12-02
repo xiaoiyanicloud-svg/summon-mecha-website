@@ -18,6 +18,7 @@
      node _tools/package-static.mjs          # 生成 dist/（已 gitignore）
      node _tools/package-static.mjs --check  # CI：临时目录生成并自检，不写 dist/
    ═══════════════════════════════════════════════════════════ */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -67,6 +68,41 @@ function copyDir(src, dst) {
     recursive: true,
     filter: function (s) { return !forbiddenSrc(s); },
   });
+}
+
+function digest(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+/* --check 的临时包生成后，若本地存在 dist/，顺手验证它没有过期。
+   CI 没有 dist/ 时只做临时包自检；本地发布前则必须与当前源逐文件一致。 */
+function assertLocalDistFresh(freshDir) {
+  const dist = path.join(ROOT, 'dist');
+  if (!fs.existsSync(dist)) {
+    console.log('  ℹ 本地无 dist/，跳过发布包新鲜度比对');
+    return;
+  }
+  if (!fs.existsSync(path.join(dist, MARKER))) {
+    throw new Error('dist/ 存在但不是本工具生成的（缺 ' + MARKER + '），拒绝视为发布包');
+  }
+  const list = function (dir) {
+    return walk(dir, dir, []).filter(function (f) { return f !== MARKER; }).sort();
+  };
+  const fresh = list(freshDir);
+  const local = list(dist);
+  const missing = fresh.filter(function (f) { return !local.includes(f); });
+  const extra = local.filter(function (f) { return !fresh.includes(f); });
+  if (missing.length || extra.length) {
+    throw new Error('dist/ 文件集过期：缺 ' + (missing.slice(0, 5).join(', ') || '无') +
+      '；多 ' + (extra.slice(0, 5).join(', ') || '无'));
+  }
+  const changed = fresh.filter(function (f) {
+    return digest(path.join(freshDir, f)) !== digest(path.join(dist, f));
+  });
+  if (changed.length) {
+    throw new Error('dist/ 内容过期：' + changed.slice(0, 5).join(', ') + ' 与当前源不一致');
+  }
+  console.log('  ✅ 本地 dist/ 与当前源一致（' + local.length + ' 个内容文件）');
 }
 
 let out = '';
@@ -125,6 +161,8 @@ try {
     html: expected.length,
     files: files.length,
   }, null, 2));
+
+  if (CHECK) assertLocalDistFresh(out);
 
   console.log('✅ 静态发布包' + (CHECK ? '自检' : '') + '：' + expected.length + ' 个 HTML / ' +
     (files.length + 1) + ' 个文件 / ' + (bytes / 1048576).toFixed(2) + 'MB' + (CHECK ? '' : ' → dist/'));

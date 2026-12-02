@@ -35,6 +35,8 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 
 `server/`、`_tools/`、`.github/`、`README.md`、`package.json`、`.env*` 不会进入 `dist/`。
 
+`package-static.mjs --check` 在 CI 中只生成临时包做自检；如果本机已有 `dist/`，它会再逐文件比对，`dist/` 过期或缺少清单会直接失败，重新执行上面的生成命令即可。
+
 - Vercel / Netlify / Cloudflare Pages：上传 `dist/`。这是纯静态站，没有 `/api/*` 与 `/admin`。
 - 对象存储 + CDN（OSS / S3 / COS）：同步 `dist/`，`index.html` 设为默认首页。
 - Nginx：`root /path/to/dist; try_files $uri $uri/ =404;`；要表单/后台时，另把 `/api/` 反代到 `node server/index.js`（见 §9）。
