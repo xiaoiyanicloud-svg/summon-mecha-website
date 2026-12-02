@@ -417,6 +417,19 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 
 锁是**本机锁**，不是分布式锁；多副本/PM2 cluster/Kubernetes 横向扩容都不支持。进程被强杀后锁文件可能残留，下次启动会检测 PID 已死并自动回收；如果 PID 被系统复用，人工删掉 `.instance.lock` 即可。确实要多副本，必须先把限流、会话、缓存外置，并把线索写路径改成单写者。
 
+### 存储模块边界
+
+`server/store.js` 仍是唯一门面，负责线索读写、恢复、CRUD 和导出；纯逻辑与低层原语在 `server/store/`：
+
+| 文件 | 职责 |
+|------|------|
+| `store/lead-format.js` | JSONL 折叠（merge / delete）、导入记录序列化；纯函数，不碰 fs |
+| `store/durable.js` | fsync、追加写、tmp+rename 原子替换 |
+| `store/archive.js` | 归档清单、条数缓存、归档总数 |
+| `store/snapshot.js` | 整库快照、`.partial` 完成标记、保留 28 份 |
+
+`_tools/store-module-gate.mjs` 会阻止这些实现被复制回 `store.js`，并把 `store.js` 行数上限锁在 540；`syntax-check.mjs` 会递归检查 `server/**/*.js`。同进程多实例（测试）通过工厂接收各自的 `DATA_DIR` / `LEADS_FSYNC`，不共享缓存。
+
 ### API
 
 | 端点 | 方法 | 说明 |

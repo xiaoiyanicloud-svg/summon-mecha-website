@@ -27,6 +27,7 @@ check('CI verify 调用 npm test', /^\s*run:\s*npm test\s*$/m.test(verify));
 check('CI verify 不再复制 node _tools 清单', !/^\s*run:\s*node _tools\//m.test(verify));
 for (const gate of [
   '_tools/syntax-check.mjs',
+  '_tools/store-module-gate.mjs',
   '_tools/repo-hygiene.mjs --strict',
   '_tools/admin-routes.mjs',
   '_tools/instance-gate.mjs',
