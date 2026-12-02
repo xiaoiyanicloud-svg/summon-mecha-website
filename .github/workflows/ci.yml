@@ -71,6 +71,9 @@ jobs:
       - name: 服务端加固回归（79 项，含崩溃向量、Range 与性能基线）
         run: node _tools/hardening.mjs
 
+      - name: HTML 缓存 / 词典版本（旧 ETag 不得换到 304）
+        run: node _tools/html-cache-gate.mjs
+
       - name: 存储层回归（合并补丁 / 撕裂行 / 归档可见性 / 保留守卫 / 写放大）
         run: node _tools/store-regress.mjs
 

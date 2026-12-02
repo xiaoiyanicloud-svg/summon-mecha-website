@@ -180,14 +180,14 @@ function serveStatic(req, res, pathname) {
    以前每个请求都要 readFile 60KB + gzip 一遍（实测首页 p50 15.6ms，其中大头是压缩）；
    命中缓存后只剩一次 statSync + writeHead。文件改动（mtime 变）自动重建。
    内存占用：7 个 HTML × 3 语言 × (原文件 + 约 1/4 的 gzip) ≈ 2MB 以内，可接受。 */
-const htmlCache = new Map();   // file -> { mtimeMs, size, byLang: { zh: {...} } }
+const htmlCache = new Map();   // file -> { mtimeMs, size, i18nSig, byLang: { zh: {...} } }
 const HTML_CACHE_MAX = 32;
 
 /* 只有这四个文档页需要按语言改写头部（正文本来就靠 JS 切三语）。
    首页三份是各自独立的静态页，头部本来就是对的。 */
 const DOC_PAGES = { '/trust.html': 'trust', '/privacy.html': 'privacy', '/terms.html': 'terms', '/sla.html': 'sla' };
 
-function buildHtmlVariant(file, st, geoLang, docPage, docLang) {
+function buildHtmlVariant(file, st, geoLang, docPage, docLang, i18nSig) {
   const content = fs.readFileSync(file, 'utf8');
   let injected = content.replace(/<html([^>]*)>/i, '<html$1 data-geo="' + geoLang + '">');
   /* 文档页：按目标语言改写标题、og 与 twitter 标签、html lang。
@@ -202,16 +202,18 @@ function buildHtmlVariant(file, st, geoLang, docPage, docLang) {
   return {
     raw: raw,
     gz: gz,
-    /* ETag 沿用原公式（含语言变体），老缓存不会因此失效 */
-    etag: '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + (docLang || '') + '"',
+    /* ETag 必须含 i18n.js 版本：标题/描述变了而 HTML 没变时，
+       旧 ETag 不能继续换到 304。 */
+    etag: '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + '-' + geoLang + (docLang || '') + '-' + i18nSig + '"',
   };
 }
 
 function htmlVariant(file, st, geoLang, docPage, docLang) {
   const key = geoLang + (docLang || '');
+  const i18nSig = dochead.signature();
   let entry = htmlCache.get(file);
-  if (!entry || entry.mtimeMs !== st.mtimeMs || entry.size !== st.size) {
-    entry = { mtimeMs: st.mtimeMs, size: st.size, byLang: Object.create(null) };
+  if (!entry || entry.mtimeMs !== st.mtimeMs || entry.size !== st.size || entry.i18nSig !== i18nSig) {
+    entry = { mtimeMs: st.mtimeMs, size: st.size, i18nSig: i18nSig, byLang: Object.create(null) };
     htmlCache.set(file, entry);
     /* 上限只为理论上的内存失控兜底（页面数远超这个值时淘汰最早缓存的） */
     if (htmlCache.size > HTML_CACHE_MAX) {
@@ -221,7 +223,7 @@ function htmlVariant(file, st, geoLang, docPage, docLang) {
   }
   let v = entry.byLang[key];
   if (!v) {
-    v = buildHtmlVariant(file, st, geoLang, docPage, docLang);
+    v = buildHtmlVariant(file, st, geoLang, docPage, docLang, i18nSig);
     entry.byLang[key] = v;
   }
   return v;

@@ -30,8 +30,20 @@ function canonicalOf(page, lang) {
   return lang === 'zh' ? SITE + '/' + page + '.html' : SITE + '/' + lang + '/' + page + '.html';
 }
 
-let cache = { mtimeMs: 0, dict: null };
+let cache = { mtimeMs: 0, size: 0, dict: null };
 let lastWarn = 0;
+
+/* i18n.js 的版本签名：标题/描述变了，但 HTML 的 mtime/size 没变时，
+   ETag 与 htmlCache 也必须失效。content 用 mtime+size 而不是 hash，
+   避免每个 HTML 请求都读 60KB 词典；发布时 mtime 会变。 */
+function signature() {
+  try {
+    const st = fs.statSync(I18N_FILE);
+    return st.mtimeMs.toString(36) + '-' + st.size.toString(36);
+  } catch (e) {
+    return '0-0';
+  }
+}
 
 /* 从 i18n.js 里抠 DICT 字面量：找 `var DICT = {` 后做括号配平（跳过字符串里的括号），
    再把这段当成表达式求值。与 _tools/i18n-text.mjs 用的是同一套办法。 */
@@ -61,10 +73,10 @@ function parseDict(src) {
 function loadDict() {
   try {
     const st = fs.statSync(I18N_FILE);
-    if (cache.dict && cache.mtimeMs === st.mtimeMs) return cache.dict;
+    if (cache.dict && cache.mtimeMs === st.mtimeMs && cache.size === st.size) return cache.dict;
     const dict = parseDict(fs.readFileSync(I18N_FILE, 'utf8'));
     if (!dict || !dict.zh || !dict.en || !dict.ja) throw new Error('DICT 结构不符');
-    cache = { mtimeMs: st.mtimeMs, dict };
+    cache = { mtimeMs: st.mtimeMs, size: st.size, dict };
     return dict;
   } catch (e) {
     /* 词典坏了不能每来一个请求刷一行日志把磁盘写满 */
@@ -155,4 +167,4 @@ function localize(html, page, lang) {
   return { html: out, changed: log.length };
 }
 
-module.exports = { localize, loadDict };
+module.exports = { localize, loadDict, signature };

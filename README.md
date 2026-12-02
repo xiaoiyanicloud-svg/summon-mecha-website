@@ -590,6 +590,7 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 
 ```bash
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），79 项断言
+node _tools/html-cache-gate.mjs  # 临时改 i18n.js 标题：同进程标题、ETag 必须变，旧 ETag 不得命中 304
 node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，66 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
@@ -735,7 +736,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → config-gate.mjs → static-allowlist.mjs → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → admin-gate.mjs → admin-browser.mjs → instance-gate.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → config-gate.mjs → static-allowlist.mjs → hardening.mjs → html-cache-gate.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → admin-gate.mjs → admin-browser.mjs → instance-gate.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
@@ -874,6 +875,7 @@ title/description/og/twitter/canonical，任何一项不一致都会红。
 
 `hardening.mjs` 另外守住缓存层：同一 `Accept-Language` 下，中文与 `?lang=en` 的 **ETag 必须不同**；
 拿中文 ETag 去请求英文变体**不得命中 304**（否则浏览器会继续显示中文标题），同语言 ETag 才正常 304。
+`html-cache-gate.mjs` 再补一刀：**ETag 和 HTML 变体缓存 key 都带 i18n.js 的 mtime+size**；只改词典、不改 HTML 时，旧 ETag 也不能继续换到 304。
 
 ### 10.6.5 法务页的静态多语言化（生成的，不手写）
 
