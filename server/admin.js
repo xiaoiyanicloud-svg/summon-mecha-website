@@ -65,6 +65,13 @@ function html(res, page, nonce) {
 const UI_ASSETS = {
   '/admin/app.css': { file: 'app.css', type: 'text/css; charset=utf-8' },
   '/admin/login.js': { file: 'login.js', type: 'text/javascript; charset=utf-8' },
+  '/admin/app-core.js': { file: 'app-core.js', type: 'text/javascript; charset=utf-8', auth: true },
+  '/admin/app-dash.js': { file: 'app-dash.js', type: 'text/javascript; charset=utf-8', auth: true },
+  '/admin/app-leads.js': { file: 'app-leads.js', type: 'text/javascript; charset=utf-8', auth: true },
+  '/admin/app-solutions.js': { file: 'app-solutions.js', type: 'text/javascript; charset=utf-8', auth: true },
+  '/admin/app-rules.js': { file: 'app-rules.js', type: 'text/javascript; charset=utf-8', auth: true },
+  '/admin/app-logs.js': { file: 'app-logs.js', type: 'text/javascript; charset=utf-8', auth: true },
+  '/admin/app-settings.js': { file: 'app-settings.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8', auth: true },
 };
 const uiAssetCache = new Map();

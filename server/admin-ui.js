@@ -6,10 +6,13 @@
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
-function page(inner, scriptSrc, bare, nonce) {
+function page(inner, scriptSrcs, bare, nonce) {
   const nonceAttr = nonce ? ' nonce="' + nonce + '"' : '';
   const styles = '<link rel="stylesheet" href="/admin/app.css">';
-  const script = '<script' + nonceAttr + ' src="' + scriptSrc + '"></script>';
+  const list = Array.isArray(scriptSrcs) ? scriptSrcs : [scriptSrcs];
+  const script = list.map(function (src) {
+    return '<script' + nonceAttr + ' src="' + src + '"></script>';
+  }).join('');
   const head = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"/>'
     + '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
     + '<meta name="robots" content="noindex,nofollow"/>'
@@ -59,7 +62,16 @@ function adminPage(nonce) {
     + '<section id="tab-settings" style="display:none"></section>'
     + '<div id="toast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1c1f26;color:#fff;padding:10px 20px;border-radius:8px;opacity:0;transition:opacity .3s;pointer-events:none"></div>'
     + '</main>',
-    '/admin/app.js',
+    [
+      '/admin/app-core.js',
+      '/admin/app-dash.js',
+      '/admin/app-leads.js',
+      '/admin/app-solutions.js',
+      '/admin/app-rules.js',
+      '/admin/app-logs.js',
+      '/admin/app-settings.js',
+      '/admin/app.js',
+    ],
     false,
     nonce
   );

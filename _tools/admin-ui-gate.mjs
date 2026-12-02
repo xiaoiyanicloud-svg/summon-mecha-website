@@ -15,7 +15,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const uiSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui.js'), 'utf8');
 const adminSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin.js'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
-const assets = ['app.css', 'app.js', 'login.js'];
+const assets = ['app.css', 'login.js', 'app-core.js', 'app-dash.js', 'app-leads.js',
+  'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js', 'app.js'];
+const appScripts = ['app-core.js', 'app-dash.js', 'app-leads.js', 'app-solutions.js',
+  'app-rules.js', 'app-logs.js', 'app-settings.js', 'app.js'].map(function (f) {
+  return '/admin/' + f;
+});
 
 let failed = 0;
 function check(name, ok, detail) {
@@ -29,7 +34,11 @@ check('admin-ui.js 不再输出 <style>', !/<style[\s>]/i.test(uiSrc));
 check('admin-ui.js 行数不超过 120', uiSrc.split(/\r?\n/).length <= 120, uiSrc.split(/\r?\n/).length + ' 行');
 check('登录页引用 /admin/login.js', /\/admin\/login\.js/.test(uiSrc));
 check('控制台引用 /admin/app.js', /\/admin\/app\.js/.test(uiSrc));
+check('控制台按 tab 装载全部客户端脚本', appScripts.every(function (p) { return uiSrc.includes(p); }),
+  appScripts.filter(function (p) { return !uiSrc.includes(p); }).join(',') || appScripts.length + ' 个');
 check('页面引用 /admin/app.css', /\/admin\/app\.css/.test(uiSrc));
+check('admin-ui/app.js 入口不超过 120 行',
+  fs.readFileSync(path.join(ROOT, 'server', 'admin-ui', 'app.js'), 'utf8').split(/\r?\n/).length <= 120);
 
 for (const file of assets) {
   const full = path.join(ROOT, 'server', 'admin-ui', file);
@@ -38,11 +47,15 @@ for (const file of assets) {
   check('存在 server/admin-ui/' + file, !!st && st.isFile() && st.size > 20, st ? st.size + 'B' : 'missing');
 }
 
-for (const assetPath of ['/admin/app.css', '/admin/login.js', '/admin/app.js']) {
+for (const assetPath of assets.map(function (f) { return '/admin/' + f; })) {
   check('admin.js 提供 ' + assetPath, adminSrc.includes(assetPath));
 }
 check('UI 资源走 PUBLIC_HEADERS', /security\.PUBLIC_HEADERS/.test(adminSrc));
-check('app.js 资源标记为需要会话', /'\/admin\/app\.js':\s*\{[^}]*auth:\s*true/.test(adminSrc));
+for (const script of appScripts) {
+  const escaped = script.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  check(script + ' 资源标记为需要会话',
+    new RegExp("'" + escaped + "':\\s*\\{[^}]*auth:\\s*true").test(adminSrc));
+}
 check('admin.js 复用共享 http.send', /httpBody\.send\(/.test(adminSrc));
 check('index.js 将 /admin/ 前缀交给后台', /pathname\.startsWith\('\/admin\/'\)/.test(indexSrc));
 

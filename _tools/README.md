@@ -12,7 +12,7 @@
 | `syntax-check.mjs` | 递归 `node --check` 所有服务端/工具/浏览器脚本 |
 | `store-module-gate.mjs` | store 子模块边界、导出面、`store.js` 行数上限 |
 | `http-gate.mjs` | 公共 JSON/HTML 发送、body 超限、CSP 分流、Range |
-| `admin-ui-gate.mjs` | 后台 HTML 骨架与 CSS/JS 资源拆分、资源鉴权标记 |
+| `admin-ui-gate.mjs` | 后台 HTML 骨架、按 tab 拆分的控制台脚本、资源鉴权标记 |
 | `docs-gate.mjs` | README 目录树与 `_tools` 索引不漂移 |
 | `ci-gate.mjs` | CI 只跑 `npm test`，关键门禁不得从 package 消失 |
 | `asset-version.mjs` | HTML/CSS 本地资源解析与 SHA256 内容哈希（LF 归一，`bump` / `check` 共用） |

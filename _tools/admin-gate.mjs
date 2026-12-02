@@ -123,8 +123,9 @@ try {
   const authed = await fetch(base + '/admin/app.js', { headers: { cookie } });
   const js = await authed.text();
   check('登录后 /admin/app.js 可取',
-    authed.status === 200 && /javascript/.test(authed.headers.get('content-type') || '') && js.length > 1000,
-    'status=' + authed.status + ' bytes=' + js.length);
+    authed.status === 200 && /javascript/.test(authed.headers.get('content-type') || '') &&
+    js.includes('renderDash()') && js.length > 300,
+    'status=' + authed.status + ' chars=' + js.length);
 } finally { cleanup(dir5, ctx5 && ctx5.child); }
 
 if (fail.length) {

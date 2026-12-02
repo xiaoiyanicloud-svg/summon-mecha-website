@@ -196,6 +196,23 @@ try {
   check('inline onclick 确实执行（script-src-attr 生效）', iv.called === 1, 'called=' + iv.called);
   check('点击后无新增 CSP violation', Array.isArray(iv.csp) && iv.csp.length === 0, JSON.stringify(iv.csp));
 
+  console.log('5) 全部 tab 切换与渲染');
+  for (const tab of ['dash', 'solutions', 'rules', 'logs', 'settings', 'leads']) {
+    await send('Runtime.evaluate', {
+      expression: "(function(){var t=document.querySelector('[data-tab=\"" + tab + "\"]');if(t)t.click();return !!t;})()",
+      returnByValue: true,
+    });
+    await sleep(650);
+    const r = await send('Runtime.evaluate', {
+      expression: "({visible:document.getElementById('tab-" + tab + "').style.display!=='none',len:(document.getElementById('tab-" + tab + "').textContent||'').length,title:(document.getElementById('pagetitle')||{}).textContent||''})",
+      returnByValue: true,
+    });
+    const v = r.result && r.result.result && r.result.result.value || {};
+    check('tab ' + tab + ' 可切换并渲染', v.visible === true && v.len > 20,
+      JSON.stringify(v) + ' title=' + (v.title || ''));
+  }
+  check('全部 tab 切换后无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+
   if (fail.length) {
     console.error('✗ 后台浏览器回归失败 ' + fail.length + ' 项');
     process.exitCode = 1;
