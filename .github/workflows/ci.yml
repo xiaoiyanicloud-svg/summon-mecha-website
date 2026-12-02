@@ -89,6 +89,9 @@ jobs:
       - name: 后台真实浏览器（CSP nonce / HSTS / 登录 / SPA 挂载；无 Chrome 自动跳过）
         run: node _tools/admin-browser.mjs
 
+      - name: 单实例锁（同 DATA_DIR 拒绝第二实例 / 崩溃残留恢复）
+        run: node _tools/instance-gate.mjs
+
       - name: 业务冒烟（24 项，自包含临时实例）
         run: node _tools/smoke.mjs
 

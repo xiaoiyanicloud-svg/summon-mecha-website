@@ -19,6 +19,7 @@ const dochead = require('./dochead');
 const auth = require('./auth');
 const limits = require('./limits');
 const config = require('./config');
+const instance = require('./instance');
 const { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS, TRUST_PROXY_HEADER } = require('./net');
 const { isPublicStatic } = require('./public');
 const { PUBLIC_HEADERS: SECURITY_HEADERS } = require('./security');
@@ -603,10 +604,6 @@ server.on('error', function (e) {
   process.exit(1);
 });
 
-/* 启动修复必须在收流量之前：把上次 kill -9 / 掉电留下的半截行隔离掉，
-   否则新线索会直接追加在它后面，两条粘成一条坏行。 */
-store.init();
-
 /* 生产模式没有可用后台口令（env 或 admin.json）时拒绝启动。
    本地开发保留默认口令，首次运行不被挡；公网默认口令等于没有认证。 */
 let authSource = 'unknown';
@@ -614,6 +611,44 @@ try {
   authSource = auth.assertConfigured().source;
 } catch (e) {
   console.error('✗ ' + e.message);
+  process.exit(1);
+}
+
+/* 单实例锁必须在 store.init() 之前拿到：启动修复会移动/截断线索文件，
+   两个进程同时做就会互相踩。锁只约束同一台机器的同一个 DATA_DIR。 */
+let lockHandle = null;
+try {
+  lockHandle = instance.acquire(store.DATA_DIR);
+} catch (e) {
+  console.error('✗ ' + e.message);
+  process.exit(1);
+}
+process.once('exit', function () { instance.release(lockHandle); });
+
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('[instance] 收到 ' + signal + '，停止监听并释放单实例锁');
+  server.close(function () {
+    instance.release(lockHandle);
+    process.exit(0);
+  });
+  setTimeout(function () {
+    instance.release(lockHandle);
+    process.exit(0);
+  }, 3000).unref();
+}
+process.on('SIGINT', function () { shutdown('SIGINT'); });
+process.on('SIGTERM', function () { shutdown('SIGTERM'); });
+
+/* 启动修复必须在收流量之前：把上次 kill -9 / 掉电留下的半截行隔离掉，
+   否则新线索会直接追加在它后面，两条粘成一条坏行。 */
+try {
+  store.init();
+} catch (e) {
+  instance.release(lockHandle);
+  console.error('✗ 数据目录初始化失败：' + e.message);
   process.exit(1);
 }
 

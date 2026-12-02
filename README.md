@@ -411,6 +411,12 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 > 看到 `ERR_CONNECTION_REFUSED` 就是这个进程没在跑（常见于重启电脑、或终端被关掉），
 > 不是浏览器或代码问题——重新双击启动即可。
 
+### 单实例约束（必须遵守）
+
+这个服务**只支持单进程、单写者**：会话、限流桶、线索缓存、快照互斥都在进程内存里；两个进程同时跑会让限流各算一份、会话随机失效、归档/快照互相踩。启动时会在 `DATA_DIR/.instance.lock` 写 PID/host/token，第二个进程看到活 PID 会直接 exit 1，不会碰数据。
+
+锁是**本机锁**，不是分布式锁；多副本/PM2 cluster/Kubernetes 横向扩容都不支持。进程被强杀后锁文件可能残留，下次启动会检测 PID 已死并自动回收；如果 PID 被系统复用，人工删掉 `.instance.lock` 即可。确实要多副本，必须先把限流、会话、缓存外置，并把线索写路径改成单写者。
+
 ### API
 
 | 端点 | 方法 | 说明 |
@@ -588,6 +594,7 @@ node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
+node _tools/instance-gate.mjs    # 单实例锁：同 DATA_DIR 第二实例拒绝启动，退出/强杀残留锁可回收
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 node _tools/deploy-manifest.mjs # Dockerfile COPY 必须覆盖全部公开页（含 en/ ja/）
@@ -728,7 +735,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → config-gate.mjs → static-allowlist.mjs → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → admin-gate.mjs → admin-browser.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → config-gate.mjs → static-allowlist.mjs → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → admin-gate.mjs → admin-browser.mjs → instance-gate.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
