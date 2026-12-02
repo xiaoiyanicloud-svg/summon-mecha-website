@@ -10,7 +10,10 @@ import path from 'node:path';
 export const REF_RE = /(?<![\w-])((?:src|href)=["'])([^"']+?\.(?:css|js))(?:\?[^"']*)?(["'])/g;
 
 export function hashFile(file) {
-  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12);
+  /* Windows 工作区可能是 CRLF（GitHub 检出是 LF）；按 LF 归一后再哈希，
+     否则同一份 JS 在本机与 CI 会得到不同版本号，check 在 CI 必红。 */
+  const text = fs.readFileSync(file).toString('utf8').replace(/\r\n/g, '\n');
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12);
 }
 
 export function resolveAsset(htmlFile, url, root) {

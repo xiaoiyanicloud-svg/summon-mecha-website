@@ -15,7 +15,7 @@
 | `admin-ui-gate.mjs` | 后台 HTML 骨架与 CSS/JS 资源拆分、资源鉴权标记 |
 | `docs-gate.mjs` | README 目录树与 `_tools` 索引不漂移 |
 | `ci-gate.mjs` | CI 只跑 `npm test`，关键门禁不得从 package 消失 |
-| `asset-version.mjs` | CSS/JS 引用解析与 SHA256 内容哈希（`bump` / `check` 共用） |
+| `asset-version.mjs` | CSS/JS 引用解析与 SHA256 内容哈希（LF 归一，`bump` / `check` 共用） |
 | `check.mjs` | HTML/资源/页面基础检查 |
 | `deploy-manifest.mjs` | Dockerfile COPY 清单覆盖所有公开页面 |
 | `package-static.mjs` | 生成/校验 `dist` 发布包 allowlist |
