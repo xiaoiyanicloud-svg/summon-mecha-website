@@ -23,83 +23,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: 语法检查
-        run: |
-          set -e
-          for f in assets/js/*.js server/*.js; do
-            echo "  · $f"
-            node --check "$f"
-          done
-          for f in _tools/*.mjs; do
-            echo "  · $f"
-            node --check "$f"
-          done
-
-      - name: 部署清单（Dockerfile COPY 必须覆盖 en/ ja/ 与全部公开页）
-        run: node _tools/deploy-manifest.mjs
-
-      - name: 静态发布包自检（只许公开文件，不得混入 server/ 与 *.md）
-        run: node _tools/package-static.mjs --check
-
-      - name: 仓库卫生（脚手架备份不得再进 HEAD）
-        run: node _tools/repo-hygiene.mjs --strict
-
-      - name: 全站自检（UTF-8 / 内链 / head / 版本号 / 结构指纹）
-        run: node _tools/check.mjs
-
-      - name: 法务页生成结果必须与源一致（手改生成文件会红）
-        run: node _tools/gen-doc-lang.mjs --check
-
-      - name: 三语结构锁（en/ja 漂移不得变大）
-        run: node _tools/i18n-lock.mjs --check
-
-      - name: 文案单一真相（静态页 vs 词典、重复 key、属性）
-        run: node _tools/i18n-text.mjs --check
-
-      - name: 头部元信息（title / og / twitter / alt 的三语一致性）
-        run: node _tools/i18n-meta.mjs --check
-
-      - name: URL 闭环（sitemap ↔ 磁盘页面 ↔ 运行时 canonical / hreflang）
-        run: node _tools/url-gate.mjs
-
-      - name: 异地备份工具自测（复制 + 哈希校验 + 篡改检出）
-        run: node _tools/offsite-backup.mjs --self-test
-
-      - name: 配置键对齐与非法值启动失败
-        run: node _tools/config-gate.mjs
-
-      - name: 静态服务 allowlist 与公开页面一致（根目录不许多放行）
-        run: node _tools/static-allowlist.mjs
-
-      - name: 服务端加固回归（79 项，含崩溃向量、Range 与性能基线）
-        run: node _tools/hardening.mjs
-
-      - name: HTML 缓存 / 词典版本（旧 ETag 不得换到 304）
-        run: node _tools/html-cache-gate.mjs
-
-      - name: 存储层回归（合并补丁 / 撕裂行 / 归档可见性 / 保留守卫 / 写放大）
-        run: node _tools/store-regress.mjs
-
-      - name: 恢复校验自测（merge/delete 不得被当成坏行）
-        run: node _tools/restore-test.mjs --self-test
-
-      - name: 恢复链路回归（导出→导入 / 大 body / 归档迁移 / 快照完成标记）
-        run: node _tools/restore-regress.mjs
-
-      - name: 认证与限流回归（sha256/旧档 scrypt 升级 / XFF 语义 / 双桶限流 / 口令恢复）
-        run: node _tools/auth-regress.mjs
-
-      - name: 后台口令生产边界（无口令拒绝启动 / env / admin.json / development）
-        run: node _tools/admin-gate.mjs
-
-      - name: 后台真实浏览器（CSP nonce / HSTS / 登录 / SPA 挂载；无 Chrome 自动跳过）
-        run: node _tools/admin-browser.mjs
-
-      - name: 单实例锁（同 DATA_DIR 拒绝第二实例 / 崩溃残留恢复）
-        run: node _tools/instance-gate.mjs
-
-      - name: 业务冒烟（24 项，自包含临时实例）
-        run: node _tools/smoke.mjs
+      - name: 全部门禁（语法 + 自检 + 加固 + 冒烟）
+        run: npm test
 
   docker:
     name: 镜像构建 / 容器页面冒烟

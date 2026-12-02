@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+/* admin-routes.mjs — 后台低频高风险路由的直接回归
+   ─────────────────────────────────────────────────────────────
+   覆盖 P2-10 点名的盲区：
+     settings GET/PUT、solutions GET/PUT、rules GET/PUT/test、
+     import 整包、logs 审计。
+   smoke 只间接覆盖 settings/solutions；这里在独立临时 DATA_DIR 上
+   真登录、真写、真读，避免把“页面能打开”当成“路由语义正确”。
+*/
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 8970 + Math.floor(Math.random() * 20);
+const BASE = 'http://127.0.0.1:' + PORT;
+const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-admin-routes-'));
+const PASSWORD = 'admin-routes-test-pw';
+const results = [];
+function check(name, ok, detail) {
+  results.push({ name, ok });
+  console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail ? '  — ' + detail : ''));
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  cwd: ROOT,
+  env: { ...process.env, PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, TRUST_PROXY: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let log = '';
+child.stdout.on('data', (d) => { log += d; });
+child.stderr.on('data', (d) => { log += d; });
+
+async function waitUp() {
+  for (let i = 0; i < 80; i++) {
+    try { const r = await fetch(BASE + '/api/health'); if (r.ok) return true; } catch (e) { /* 还没起 */ }
+    await sleep(100);
+  }
+  return false;
+}
+
+async function req(p, opt) {
+  const r = await fetch(BASE + p, opt);
+  let body = null;
+  try { body = await r.json(); } catch (e) { /* 非 JSON */ }
+  return { r, body };
+}
+const json = (p, method, body, cookie) => req(p, {
+  method,
+  headers: Object.assign({ 'Content-Type': 'application/json' }, cookie ? { cookie } : {}),
+  body: JSON.stringify(body),
+});
+
+try {
+  if (!(await waitUp())) {
+    console.error('✗ 服务没起来\n' + log);
+    process.exitCode = 1;
+  } else {
+    const login = await json('/api/admin/login', 'POST', { password: PASSWORD });
+    const cookie = (login.r.headers.get('set-cookie') || '').split(';')[0];
+    check('后台登录', login.r.status === 200 && !!cookie, 'HTTP ' + login.r.status);
+
+    let it = await req('/api/admin/settings', { headers: { cookie } });
+    check('settings GET 初始为对象', it.r.status === 200 && it.body && it.body.settings && typeof it.body.settings === 'object',
+      'HTTP ' + it.r.status);
+    it = await json('/api/admin/settings', 'PUT', { settings: { featureFlag: true } }, cookie);
+    check('settings PUT 写入', it.r.status === 200 && it.body && it.body.ok === true, 'HTTP ' + it.r.status);
+    it = await req('/api/admin/settings', { headers: { cookie } });
+    check('settings PUT 后可读', it.r.status === 200 && it.body.settings.featureFlag === true,
+      JSON.stringify(it.body && it.body.settings));
+    it = await json('/api/admin/settings', 'PUT', { settings: [] }, cookie);
+    check('settings 非对象被拒 400', it.r.status === 400, 'HTTP ' + it.r.status);
+
+    it = await req('/api/admin/solutions', { headers: { cookie } });
+    check('solutions GET 返回卡列表', it.r.status === 200 && Array.isArray(it.body.solutions) && it.body.solutions.length > 0,
+      'count=' + (it.body && it.body.solutions ? it.body.solutions.length : 'n/a'));
+    it = await json('/api/admin/solutions', 'PUT', { solutions: [] }, cookie);
+    check('solutions 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
+
+    it = await req('/api/admin/rules', { headers: { cookie } });
+    check('rules GET 含 defaults', it.r.status === 200 && Array.isArray(it.body.defaults) && it.body.defaults.length > 0,
+      'defaults=' + (it.body && it.body.defaults ? it.body.defaults.length : 'n/a'));
+    it = await json('/api/admin/rules/test', 'POST', { need: '酒店接待机器人' }, cookie);
+    check('rules/test 干跑返回结果', it.r.status === 200 && it.body && typeof it.body === 'object', 'HTTP ' + it.r.status);
+    it = await json('/api/admin/rules/test', 'POST', { need: '' }, cookie);
+    check('rules/test 空需求被拒 400', it.r.status === 400, 'HTTP ' + it.r.status);
+    it = await json('/api/admin/rules', 'PUT', { rules: [] }, cookie);
+    check('rules 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
+    it = await req('/api/admin/rules', { headers: { cookie } });
+    check('rules 清空后 GET 为 null', it.r.status === 200 && it.body.rules === null, 'rules=' + JSON.stringify(it.body.rules));
+
+    it = await json('/api/admin/import', 'POST', {
+      settings: { imported: true },
+      leads: [{ id: 'LD-admin-route', email: 'route@example.com', name: 'route' }],
+      products: { products: [] },
+    }, cookie);
+    check('import 整包返回 counts', it.r.status === 200 && it.body && it.body.ok === true &&
+      it.body.counts && it.body.counts.leads === 1, JSON.stringify(it.body));
+    it = await req('/api/admin/settings', { headers: { cookie } });
+    check('import 后 settings 生效', it.r.status === 200 && it.body.settings.imported === true, JSON.stringify(it.body.settings));
+    const health = await req('/api/health');
+    check('import 后 health.leads=1', health.r.status === 200 && health.body.leads === 1, 'leads=' + (health.body && health.body.leads));
+
+    it = await req('/api/admin/logs', { headers: { cookie } });
+    check('logs 返回审计记录', it.r.status === 200 && Array.isArray(it.body.logs) && it.body.logs.length >= 2,
+      'rows=' + (it.body && it.body.logs ? it.body.logs.length : 'n/a'));
+    check('未登录 import 被拒 401', (await req('/api/admin/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).r.status === 401);
+  }
+} finally {
+  if (child.exitCode === null) child.kill('SIGTERM');
+  await sleep(400);
+  try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) { /* noop */ }
+}
+
+const failed = results.filter((r) => !r.ok);
+if (failed.length) {
+  console.error('✗ 后台路由回归失败：' + failed.length + ' 项');
+  process.exit(1);
+}
+console.log('✅ 后台路由回归通过（' + results.length + ' 项）：settings / solutions / rules / import / logs');

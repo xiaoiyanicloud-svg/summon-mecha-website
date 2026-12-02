@@ -589,12 +589,15 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 ### 10.2 服务端加固回归（改 server/ 必跑）
 
 ```bash
+node _tools/syntax-check.mjs     # 语法检查：assets/js/*.js、server/*.js、_tools/*.mjs
+node _tools/ci-gate.mjs          # CI 只跑 npm test，关键门禁不得从 package.json 消失
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），79 项断言
 node _tools/html-cache-gate.mjs  # 临时改 i18n.js 标题：同进程标题、ETag 必须变，旧 ETag 不得命中 304
 node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，66 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
+node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，17 项
 node _tools/instance-gate.mjs    # 单实例锁：同 DATA_DIR 第二实例拒绝启动，退出/强杀残留锁可回收
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
@@ -737,7 +740,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → config-gate.mjs → static-allowlist.mjs → hardening.mjs → html-cache-gate.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → admin-gate.mjs → admin-browser.mjs → instance-gate.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时，verify job 只跑 **`npm test`**（语法检查、仓库卫生、后台路由、单实例、HTML 缓存、冒烟全部在 package.json 里串行执行；`ci-gate.mjs` 防止两套清单漂移），
 任一失败即红。本地等价命令：
 
 ```bash
