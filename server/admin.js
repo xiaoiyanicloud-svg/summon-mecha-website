@@ -344,11 +344,10 @@ module.exports = async function handleAdmin(req, res, pathname) {
     });
   }
 
-  /* D4: 导入恢复（覆盖式；先整包校验，再原子替换 leads 热文件）
-     旧实现直接用 fs.writeFileSync 覆盖 leads.jsonl：不是原子写、不 fsync，
-     而且归档区留在原处，导入的全量记录会和旧归档在 readAllLeads 里重复。
-     现在走 store.replaceAllLeadLines：临时文件 + fsync + rename，旧归档移到
-     backup/pre-restore-<时间>/（保留可人工找回，但不再参与读路径）。 */
+  /* D4: 导入恢复（覆盖式；先整包校验，再走 import-tx）。
+     配置先 stage 到 DATA_DIR/.import-*，leads 由 replaceAllLeadLines 原子替换；
+     leads 失败时配置完全不动；leads 成功后配置逐个落盘，进程崩溃由
+     import-journal 在下次启动补完。 */
   if (pathname === '/api/admin/import' && req.method === 'POST') {
     const body = await readBody(req, res, IMPORT_MAX_BYTES); if (body === null) return;
     const content = require('./content');
@@ -377,19 +376,37 @@ module.exports = async function handleAdmin(req, res, pathname) {
     if (typeof store.isSnapshotRunning === 'function' && store.isSnapshotRunning()) {
       return send(res, 409, { error: '快照进行中，请 30 秒后重试' });
     }
+
+    const configs = [];
     const counts = {};
-    if (body.settings !== undefined && body.settings !== null) { store.writeJson('settings.json', body.settings); counts.settings = 1; }
-    if (body.rules !== undefined) { store.writeJson('rules.json', body.rules && body.rules.length ? body.rules : null); counts.rules = (body.rules || []).length; }
-    if (body.solutions !== undefined) { content.saveSolutions(body.solutions); counts.solutions = body.solutions.length; }
+    if (body.settings !== undefined) {
+      configs.push({ name: 'settings.json', value: body.settings });
+      counts.settings = 1;
+    }
+    if (body.rules !== undefined) {
+      configs.push({ name: 'rules.json', value: body.rules && body.rules.length ? body.rules : null });
+      counts.rules = (body.rules || []).length;
+    }
+    if (body.solutions !== undefined) {
+      configs.push({ name: 'solutions.json', value: body.solutions });
+      counts.solutions = body.solutions.length;
+    }
     if (body.products !== undefined) {
-      store.writeJson('products.json', body.products);
+      configs.push({ name: 'products.json', value: body.products });
       counts.products = body.products && Array.isArray(body.products.products) ? body.products.products.length : 0;
     }
-    if (leadLines !== null) {
-      const r = store.replaceAllLeadLines(leadLines);
-      counts.leads = r.records;
-      counts.leadLines = r.lines;
-      counts.archivesMoved = r.archivesMoved;
+
+    try {
+      const r = store.commitImport({ configs: configs, leadLines: leadLines });
+      if (r.leads) {
+        counts.leads = r.leads.records;
+        counts.leadLines = r.leads.lines;
+        counts.archivesMoved = r.leads.archivesMoved;
+      }
+    } catch (e) {
+      if (e.code === 'IMPORT_BUSY') return send(res, 409, { error: '已有导入进行中，请稍后重试' });
+      console.error('[admin] import failed:', e.message);
+      return send(res, 500, { error: 'import failed' });
     }
     logAct(ip, 'data.import', JSON.stringify(counts));
     return send(res, 200, { ok: true, counts: counts });

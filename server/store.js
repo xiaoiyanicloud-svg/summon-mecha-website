@@ -11,6 +11,7 @@ const config = require('./config');
 const durableModule = require('./store/durable');
 const archiveModule = require('./store/archive');
 const snapshotModule = require('./store/snapshot');
+const importTxModule = require('./import-tx');
 const { foldText, leadLinesFromItems } = require('./store/lead-format');
 
 const DATA_DIR = config.DATA_DIR;
@@ -396,6 +397,7 @@ function repairTornTail() {
 /* 启动时调用一次（index.js 在 listen 之前）。可重复调用，幂等。 */
 function init() {
   try { finishPendingRestore(); } catch (e) { console.error('[store] 恢复 journal 失败：' + e.message); }
+  try { recoverImport(); } catch (e) { console.error('[store] 导入 journal 恢复失败：' + e.message); }
   try { bootRepair = repairTornTail(); } catch (e) { console.error('[store] 启动修复失败：' + e.message); }
   quarantineLines = readQuarantineStats().lines;
   invalidateLeads();
@@ -506,11 +508,24 @@ function pruneBackups(dir, keepN) {
   } catch (e) { /* 目录不存在等，忽略 */ }
 }
 
+/* 导入事务：configs/leads 共用一套 journal；init() 会补完上次未完成的导入。 */
+const importTx = importTxModule.createImportTx({
+  dataDir: DATA_DIR,
+  leadsFile: LEADS_FILE,
+  writeFileDurable: writeFileDurable,
+  fsyncDir: fsyncDir,
+  replaceAllLeadLines: replaceAllLeadLines,
+  finishPendingRestore: finishPendingRestore,
+});
+
+function commitImport(payload) { return importTx.commit(payload); }
+function recoverImport() { return importTx.recover(); }
+
 module.exports = {
   appendLead, appendMerge, readLeads, readAllLeads, leadCount, totalLeadCount, archivedLeadCount,
   listArchives, archiveSummary, leadsBytes, findRecentByEmail, invalidateLeads, tornLineCount,
   updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
   snapshotData, maybeSnapshot, init, quarantineCount, fsyncMode, bootRepairInfo,
   foldText, leadLinesFromItems, replaceAllLeads, replaceAllLeadLines, finishPendingRestore,
-  isSnapshotRunning,
+  isSnapshotRunning, writeFileDurable, fsyncDir, commitImport, recoverImport,
 };

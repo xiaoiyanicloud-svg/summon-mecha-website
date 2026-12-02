@@ -71,6 +71,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   │   ├── app.js
 │   │   └── login.js
 │   ├── store.js                # 线索与配置的唯一门面
+│   ├── import-tx.js            # 导入事务 journal：配置 stage / leads 成功后补配置 / 启动恢复
 │   ├── store/                  # store 子模块：格式化 / 耐久写 / 归档 / 快照
 │   │   ├── lead-format.js
 │   │   ├── durable.js
@@ -657,6 +658,7 @@ node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
 node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，24 项
+node _tools/import-tx-regress.mjs # 导入事务：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交，5 项
 node _tools/instance-gate.mjs    # 单实例锁：同 DATA_DIR 第二实例拒绝启动，退出/强杀残留锁可回收
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
@@ -761,10 +763,11 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
   旧版把补丁/墓碑当成“缺 receivedAt”，正常备份会被判坏（`--self-test` 固定跑 2 条记录 + merge + delete）。
   发现坏行直接退出码 1 —— **"有备份"不等于"能恢复"，这一步必须真跑。**
 - 导入/导出：`/api/admin/export` 导出 v3（含归档折叠记录、`products.json`）；`/api/admin/import`
-  默认接受 128MB body（`ADMIN_IMPORT_MAX_BYTES`），先整包校验，再由 `store.replaceAllLeadLines`
-  临时文件 + fsync + rename 原子替换 `leads.jsonl`；旧 `archive/` 整体移到
-  `backup/pre-restore-<时间>/`，不再和导入记录重复。导入支持数组内的 `_op:'merge'` / `_op:'delete'`。
-  崩溃中断由 `restore-journal.json` 在下次启动补完（热文件哈希匹配才移归档）。
+  默认接受 128MB body（`ADMIN_IMPORT_MAX_BYTES`），先整包校验；配置先写到 `DATA_DIR/.import-*`
+  并记 `import-journal.json`，`leads` 由 `store.replaceAllLeadLines` 临时文件 + fsync + rename
+  原子替换；只有 `leads` 成功后才把配置逐个落盘，`leads` 失败则配置完全不动。旧 `archive/`
+  整体移到 `backup/pre-restore-<时间>/`，不再和导入记录重复。导入支持数组内的 `_op:'merge'` / `_op:'delete'`。
+  `leads` 崩溃由 `restore-journal.json` 补完；配置崩溃由 `import-journal.json` 在下次启动补完（roll-forward）。
   快照异步复制期间导入会返回 409（避免得到半旧半新的备份）；快照结束后重试。
   导入仍是**整包读进内存再解析**：15 万条 / 33.87MB body 实测服务 RSS 359MB、import 1.45s，
   128MB 上限不是“内存安全线”，内存小的机器请按 `ADMIN_IMPORT_MAX_BYTES` 下调并先导出小批量。
