@@ -63,7 +63,7 @@
 | `findloop.mjs` | 视频循环选点与 MAE 对比 |
 | `retint-art.mjs` | 换主题时刷新 `.art--*` 合成视觉底色 |
 | `wire-images.mjs` | 把图片槽位批量写进 HTML |
-| `probe.mjs` | 旧版 CDP 探针，保留作参考；日常截图用 `shot.mjs` |
+| `probe.mjs` | 旧版 CDP 探针，与 `shot.mjs` 仅差 3 行；候选删除，日常截图用 `shot.mjs` |
 | `probe-video.sh` | 探测 Pexels 视频 CDN 的真实文件名 |
 
 ## 4. 手动 / 一次性 / 兼容
@@ -72,6 +72,6 @@
 |---|---|
 | `bench-compare.mjs` | 与旧实现做基准对比，保留作审计证据 |
 | `check-i18n.mjs` | 旧版 i18n 检查；当前以 `i18n-*.mjs` 为准 |
-| `gen-lang.mjs` | 旧版路径语言页生成；当前以 `gen-doc-lang.mjs` 为准 |
-| `scope-sync.js` | 一次性文案范围同步脚本，保留作变更记录 |
-| `sol-test.mjs` | 后台场景方案编辑器手动 E2E 截图验证 |
+| `gen-lang.mjs` | 手动生成 `/en/index.html`、`/ja/index.html`（需本地 8788）；法务页用 `gen-doc-lang.mjs` |
+| `scope-sync.js` | 一次性文案范围同步脚本，已执行；保留作变更记录，候选归档/删除 |
+| `sol-test.mjs` | 后台场景方案编辑器手动 E2E 截图验证，保留 |
