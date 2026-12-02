@@ -9,7 +9,8 @@
      - leads 未提交 → recover 放弃配置暂存，保留旧配置；
      - leads 已写盘但替换函数报错 → 以热文件哈希判定已提交，继续补配置；
      - stage 中途失败 → 自清理暂存；无 journal 的 .import-* → 启动清理；
-     - journal 损坏 → 拒绝恢复，保留 .bad 与暂存目录。
+     - journal 损坏 → 拒绝恢复，保留 .bad 与暂存目录；
+     - prepared → 放弃暂存；done → 只清理不回写。
    ═══════════════════════════════════════════════════════════ */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -200,6 +201,42 @@ try {
   check('损坏 journal 拒绝恢复', !!err9 && err9.code === 'IMPORT_JOURNAL_BAD' &&
     fs.existsSync(path.join(d9, 'import-journal.json.bad')) &&
     stageDirs(d9).length === 1, err9 ? err9.code : '未抛错');
+
+  /* 10. prepared 阶段：配置还没开始 apply，恢复应放弃暂存、保留旧配置 */
+  const d10 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-import-tx-prepared-'));
+  dirs.push(d10);
+  durable.writeFileDurable(path.join(d10, 'settings.json'), JSON.stringify({ old: true }));
+  const stage10 = path.join(d10, '.import-prepared');
+  fs.mkdirSync(stage10, { recursive: true });
+  durable.writeFileDurable(path.join(stage10, 'settings.json'), JSON.stringify({ next: true }));
+  durable.writeFileDurable(path.join(d10, 'import-journal.json'), JSON.stringify({
+    phase: 'prepared',
+    stageDir: stage10,
+    entries: [{ name: 'settings.json', stage: path.join(stage10, 'settings.json'), target: path.join(d10, 'settings.json') }],
+  }));
+  const tx10 = makeTx(d10, durable);
+  const r10 = tx10.recover();
+  check('prepared 阶段恢复放弃暂存', r10 === false &&
+    JSON.parse(read(path.join(d10, 'settings.json'))).old === true &&
+    !journalExists(d10) && stageDirs(d10).length === 0, 'recover=' + r10);
+
+  /* 11. done 阶段：配置已提交，只剩清理；恢复只清 journal/暂存，不再改配置 */
+  const d11 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-import-tx-done-'));
+  dirs.push(d11);
+  durable.writeFileDurable(path.join(d11, 'settings.json'), JSON.stringify({ next: true }));
+  const stage11 = path.join(d11, '.import-done');
+  fs.mkdirSync(stage11, { recursive: true });
+  durable.writeFileDurable(path.join(stage11, 'settings.json'), JSON.stringify({ stale: true }));
+  durable.writeFileDurable(path.join(d11, 'import-journal.json'), JSON.stringify({
+    phase: 'done',
+    stageDir: stage11,
+    entries: [{ name: 'settings.json', stage: path.join(stage11, 'settings.json'), target: path.join(d11, 'settings.json') }],
+  }));
+  const tx11 = makeTx(d11, durable);
+  const r11 = tx11.recover();
+  check('done 阶段恢复只清理不回写', r11 === true &&
+    JSON.parse(read(path.join(d11, 'settings.json'))).next === true &&
+    !journalExists(d11) && stageDirs(d11).length === 0, 'recover=' + r11);
 } finally {
   for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* noop */ } }
 }
@@ -209,4 +246,4 @@ if (failed.length) {
   console.error('✗ 导入事务回归失败：' + failed.length + ' 项');
   process.exit(1);
 }
-console.log('✅ 导入事务回归通过（' + results.length + ' 项）：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错 / stage 失败清理 / 孤儿暂存清理 / 损坏 journal 拒绝');
+console.log('✅ 导入事务回归通过（' + results.length + ' 项）：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错 / stage 失败清理 / 孤儿暂存清理 / 损坏 journal 拒绝 / prepared 放弃 / done 只清理');
