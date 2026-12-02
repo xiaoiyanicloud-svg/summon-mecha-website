@@ -156,8 +156,15 @@ try {
     it = await json('/api/admin/rules', 'PUT', { rules: [{ test: 'alpha', result: { robot: sampleRuleResult.robot } }] }, cookie);
     check('rules result 缺字段被拒 400', it.r.status === 400 && /result\.scene/.test(String(it.body && it.body.error)),
       'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    const longFieldResult = JSON.parse(JSON.stringify(sampleRuleResult));
+    longFieldResult.robot.zh = 'x'.repeat(2001);
+    it = await json('/api/admin/rules', 'PUT', { rules: [{ test: 'alpha', result: longFieldResult }] }, cookie);
+    check('rules result 单字段超过 2000 字符被拒 400',
+      it.r.status === 400 && /result\.robot\.zh 超过 2000/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+
     const longText = 'x'.repeat(400);
-    function nearRuleSet(targetPrettyBytes) {
+    function nearRuleSet(targetBytes, mode) {
       const rules = Array.from({ length: 50 }, function (_, i) {
         return {
           test: 'near' + i,
@@ -169,15 +176,34 @@ try {
           },
         };
       });
-      const pretty = Buffer.byteLength(JSON.stringify(rules, null, 2));
-      const pad = targetPrettyBytes - pretty;
-      if (pad > 0) rules[0].result.robot.zh += 'x'.repeat(pad);
+      const measure = mode === 'compact'
+        ? function (v) { return Buffer.byteLength(JSON.stringify(v)); }
+        : function (v) { return Buffer.byteLength(JSON.stringify(v, null, 2)); };
+      const base = measure(rules);
+      const pad = targetBytes - base;
+      if (pad < 0) throw new Error('nearRuleSet 目标小于基础字节：' + targetBytes + ' < ' + base);
+      const slots = [];
+      for (const r of rules) {
+        for (const f of ['robot', 'scene', 'deploy', 'delivery']) {
+          for (const lg of ['zh', 'en', 'ja']) {
+            slots.push(function (extra) { r.result[f][lg] += extra; });
+          }
+        }
+      }
+      const each = Math.floor(pad / slots.length);
+      const rem = pad - each * slots.length;
+      slots.forEach(function (set, i) {
+        set('x'.repeat(each + (i < rem ? 1 : 0)));
+      });
+      if (measure(rules) !== targetBytes) throw new Error('nearRuleSet 字节未对齐');
       return rules;
     }
 
     /* P2-29：validateRules 必须量 pretty 落盘字节。先构造一份 pretty 合法、
-       但 HTTP body 因排版空白超过旧 256KB 的规则，验证 320KB body 余量。 */
-    const legalRules = nearRuleSet(260000);
+       但 HTTP body 因排版空白超过旧 256KB 的规则，验证 320KB body 余量。
+       P2-32 后所有 result 单字段都必须 ≤2000 字符，因此把填充分散到 600 个
+       result 文本槽，而不是把 robot.zh 拉成 60KB。 */
+    const legalRules = nearRuleSet(260000, 'pretty');
     const legalPrettyBytes = Buffer.byteLength(JSON.stringify(legalRules, null, 2));
     const legalCompactBody = JSON.stringify({ rules: legalRules });
     const legalPaddedBody = ' '.repeat(Math.max(0, 262145 - Buffer.byteLength(legalCompactBody))) + legalCompactBody;
@@ -195,11 +221,9 @@ try {
       'HTTP ' + it.r.status + ' prettyBytes=' + legalPrettyBytes + ' bodyBytes=' + legalBodyBytes + ' fileBytes=' + legalFileBytes);
 
     /* compact 262140B 但 pretty 落盘 272291B：旧实现只看 compact 会 200，
-       实际文件超出运行时 256KB 上限；新实现必须 400 且不覆盖上一份合法文件。 */
-    const overRules = nearRuleSet(0);
-    const overBase = Buffer.byteLength(JSON.stringify(overRules));
-    const overPad = 262140 - overBase;
-    if (overPad > 0) overRules[0].result.robot.zh += 'x'.repeat(overPad);
+       实际文件超出运行时 256KB 上限；新实现必须 400 且不覆盖上一份合法文件。
+       填充同样分散到 600 个 result 文本槽，确保不是先被 P2-32 的字段长度拦下。 */
+    const overRules = nearRuleSet(262140, 'compact');
     const overCompactBytes = Buffer.byteLength(JSON.stringify(overRules));
     const overPrettyBytes = Buffer.byteLength(JSON.stringify(overRules, null, 2));
     it = await json('/api/admin/rules', 'PUT', { rules: overRules }, cookie);

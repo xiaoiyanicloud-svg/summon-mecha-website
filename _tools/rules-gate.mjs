@@ -100,6 +100,14 @@ check('result 缺 scene / deploy / delivery 显式报错', r6b.result.robot.zh =
   /result\.scene/.test(recommend.status().rulesError || ''),
   'robot=' + r6b.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
 
+const longResult = rule('alpha', 'L').result;
+longResult.robot.zh = '机'.repeat(2001);
+fs.writeFileSync(file, JSON.stringify([{ test: 'alpha', result: longResult }]));
+const r6c = await recommend.testNeed('alpha');
+check('result 单字段超过 2000 字符被拒绝', r6c.result.robot.zh === '定制机器人（按需配置）' &&
+  /result\.robot\.zh 超过 2000/.test(recommend.status().rulesError || ''),
+  'robot=' + r6c.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
+
 fs.writeFileSync(file, JSON.stringify([{ test: ' ', result: firstRule.result }]));
 const r7 = await recommend.testNeed('alpha');
 check('空 test 的规则条目显式报错', r7.result.robot.zh === '定制机器人（按需配置）' &&
