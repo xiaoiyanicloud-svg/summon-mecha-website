@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
+const schema = require('./product-schema');
 
 const FILE = path.join(store.DATA_DIR, 'products.json');
 
@@ -41,18 +42,10 @@ function all() {
   return (d && d.products) || [];
 }
 
-/* 导入/恢复共用的结构校验：只要求外层是 { products: [...] }，且数组元素是对象。
-   具体字段允许各来源不同，但 null / 标量 / 数组会在 buildContext 里解引用时炸掉。 */
+/* 导入/恢复共用的结构校验：字段完整性由 product-schema 统一负责。
+   null 与空数组仍表示后台清空商品库；同步工具自行拒绝空源。 */
 function validateProducts(payload) {
-  if (payload === null) return null;
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Array.isArray(payload.products)) {
-    return '必须是 { products: [...] } 或 null';
-  }
-  for (let i = 0; i < payload.products.length; i++) {
-    const p = payload.products[i];
-    if (!p || typeof p !== 'object' || Array.isArray(p)) return '第 ' + (i + 1) + ' 个商品不是对象';
-  }
-  return null;
+  return schema.validateProducts(payload);
 }
 
 /* 纯函数（可单测）：从商品列表构造 LLM 知识上下文。

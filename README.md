@@ -86,6 +86,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── limits.js               # 单桶/双桶限频
 │   ├── net.js                  # 客户端 IP / 代理信任
 │   ├── products.js             # 商品库读取
+│   ├── product-schema.js       # 商品库字段完整性校验（后台导入 / 同步工具共用）
 │   ├── recommend.js            # POST /api/recommend AI 匹配（LLM 可选，规则兜底）
 │   ├── security.js             # 公共 / JSON / 后台三套响应头
 │   ├── solutions-default.json  # 场景方案内置默认值
@@ -657,7 +658,8 @@ node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
-node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，24 项
+node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，26 项
+node _tools/product-schema-regress.mjs # 商品 schema：三语 / 四字段 / 唯一 id / qty / scenarios / dailyRate，16 项
 node _tools/import-tx-regress.mjs # 导入事务：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错 / stage 清理 / 孤儿暂存清理 / 损坏 journal 拒绝 / prepared 放弃 / done 只清理，11 项
 node _tools/sync-products.mjs --self-test # 商品同步：小程序字段映射 / 整包 schema 校验 / 原子写 / 校验失败不落盘
 node _tools/instance-gate.mjs    # 单实例锁：同 DATA_DIR 第二实例拒绝启动，退出/强杀残留锁可回收

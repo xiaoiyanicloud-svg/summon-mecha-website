@@ -21,6 +21,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { createDurable } = require('../server/store/durable.js');
+const { validateProducts } = require('../server/product-schema.js');
 const durable = createDurable(true);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,15 +29,11 @@ const URL_ = process.env.PRODUCTS_SYNC_URL || '';
 const TOKEN = process.env.PRODUCTS_SYNC_TOKEN || '';
 /* 必须和 server/config.js 的 DATA_DIR 默认值一致；显式 DATA_DIR 优先，
    否则从仓库根定位，不能依赖调用者当前目录。 */
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'server', 'data'));
+const DATA_DIR = path.resolve((process.env.DATA_DIR || '').trim() || path.join(ROOT, 'server', 'data'));
 const OUT = path.join(DATA_DIR, 'products.json');
 
 function isObject(v) {
   return !!v && typeof v === 'object' && !Array.isArray(v);
-}
-
-function nonEmptyString(v) {
-  return typeof v === 'string' && v.trim().length > 0;
 }
 
 function i18n(value, raw, fallbackKey) {
@@ -97,33 +94,9 @@ function validateCatalog(payload) {
   if (!isObject(payload) || !Array.isArray(payload.products) || !payload.products.length) {
     return 'products 必须是非空数组';
   }
-  const ids = new Set();
-  for (let i = 0; i < payload.products.length; i++) {
-    const p = payload.products[i];
-    const where = '第 ' + (i + 1) + ' 个商品';
-    if (!isObject(p)) return where + '不是对象';
-    if (!nonEmptyString(p.id)) return where + ' id 为空';
-    if (ids.has(p.id)) return where + ' id 重复：' + p.id;
-    ids.add(p.id);
-    if (!isObject(p.name)) return where + ' name 不是对象';
-    for (const lg of ['zh', 'en', 'ja']) {
-      if (!nonEmptyString(p.name[lg])) return where + ' name.' + lg + ' 为空';
-    }
-    if (!Array.isArray(p.scenarios) || !p.scenarios.length) return where + ' scenarios 为空';
-    for (const s of p.scenarios) if (!nonEmptyString(s)) return where + ' scenarios 含空值';
-    if (!nonEmptyString(p.qty)) return where + ' qty 为空';
-    for (const f of ['scene', 'deploy', 'delivery']) {
-      if (!isObject(p[f])) return where + ' ' + f + ' 不是对象';
-      for (const lg of ['zh', 'en', 'ja']) {
-        if (!nonEmptyString(p[f][lg])) return where + ' ' + f + '.' + lg + ' 为空';
-      }
-    }
-    if (p.dailyRate !== null && p.dailyRate !== undefined &&
-        (typeof p.dailyRate !== 'number' || !Number.isFinite(p.dailyRate))) {
-      return where + ' dailyRate 必须是数字或 null';
-    }
-  }
-  return null;
+  /* 字段级规则在 server/product-schema.js，与后台导入共用；这里只额外
+     拒绝“空源”，因为同步没有“清空线上商品库”的语义。 */
+  return validateProducts(payload);
 }
 
 function buildCatalog(raw, now) {

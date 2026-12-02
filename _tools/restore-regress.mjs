@@ -55,7 +55,17 @@ function check(name, ok, detail) {
   fs.writeFileSync(path.join(DATA_DIR, 'settings.json'), JSON.stringify({ site: { name: 'restore' } }));
   fs.writeFileSync(path.join(DATA_DIR, 'rules.json'), JSON.stringify([]));
   fs.writeFileSync(path.join(DATA_DIR, 'solutions.json'), JSON.stringify([]));
-  fs.writeFileSync(path.join(DATA_DIR, 'products.json'), JSON.stringify({ products: [{ id: 'p1', name: { zh: '测试' } }] }));
+  fs.writeFileSync(path.join(DATA_DIR, 'products.json'), JSON.stringify({ products: [{
+    id: 'P-rr-1',
+    name: { zh: '恢复测试商品', en: 'Restore fixture product', ja: '復元テスト商品' },
+    scenarios: ['测试', 'restore'],
+    qty: '×1',
+    scene: { zh: '测试场景', en: 'Test scene', ja: 'テストシーン' },
+    deploy: { zh: '即时', en: 'Immediate', ja: '即時' },
+    delivery: { zh: '含测试', en: 'Test included', ja: 'テスト込み' },
+    dailyRate: null,
+    sourceSkuId: null,
+  }] }));
 }
 
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {

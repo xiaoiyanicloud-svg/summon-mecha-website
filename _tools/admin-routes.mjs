@@ -108,6 +108,23 @@ try {
       'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
     check('坏 products 未落盘', !fs.existsSync(path.join(DATA_DIR, 'products.json')));
 
+    it = await json('/api/admin/import', 'POST', {
+      products: {
+        products: [{
+          id: 'P-half',
+          name: { zh: '半成品', en: '', ja: '半製品' },
+          scenarios: ['展厅'],
+          qty: '×1',
+          scene: { zh: '大堂', en: 'Lobby', ja: 'ロビー' },
+          deploy: { zh: '提前一天', en: 'One day before', ja: '前日' },
+          delivery: { zh: '含操作员', en: 'Operator included', ja: 'オペレーター込み' },
+        }],
+      },
+    }, cookie);
+    check('import products 字段不完整被拒 400', it.r.status === 400 && /name\.en/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    check('字段不完整 products 未落盘', !fs.existsSync(path.join(DATA_DIR, 'products.json')));
+
     it = await json('/api/admin/import', 'POST', { settings: [] }, cookie);
     check('import settings 非对象被拒 400', it.r.status === 400, 'HTTP ' + it.r.status);
 
