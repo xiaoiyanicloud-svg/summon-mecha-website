@@ -547,6 +547,19 @@ await (async function testTombstone() {
     'done=' + done2 + ' 临时=' + (fs.existsSync(tmp2) ? '在' : '已清') + ' 旧归档=' + (fs.existsSync(arch2) ? '在' : '缺'));
 })();
 
+/* ── 15. 损坏的 restore journal：启动必须拒绝，而不是当没有发生 ── */
+(function testRestoreJournalBad() {
+  console.log('15) 损坏 restore journal 拒绝启动');
+  const d = dir('restore-journal-bad');
+  fs.writeFileSync(path.join(d, 'restore-journal.json'), '{not json');
+  const { store } = load({ DATA_DIR: d });
+  let err = null;
+  try { store.init(); } catch (e) { err = e; }
+  check('损坏 restore journal 触发 RESTORE_JOURNAL_BAD',
+    !!err && err.code === 'RESTORE_JOURNAL_BAD' &&
+    fs.existsSync(path.join(d, 'restore-journal.json.bad')), err ? err.code : '未抛错');
+})();
+
 const failed = results.filter((r) => !r.pass);
 console.log('—'.repeat(52));
 console.log((failed.length ? '❌ ' : '✅ ') + (results.length - failed.length) + '/' + results.length + ' 条断言通过');

@@ -394,9 +394,12 @@ function repairTornTail() {
   return { repaired: true, bytes: len, file: qfile };
 }
 
-/* 启动时调用一次（index.js 在 listen 之前）。可重复调用，幂等。 */
+/* 启动时调用一次（index.js 在 listen 之前）。无待恢复 journal 时可重复调用。 */
 function init() {
   try { finishPendingRestore(); } catch (e) { console.error('[store] 恢复 journal 失败：' + e.message); }
+  /* 恢复 journal 未清掉或已改名 .bad，说明 leads/归档状态无法判定，拒绝启动。 */
+  const restoreBad = fs.existsSync(RESTORE_JOURNAL) ? 'STUCK' : fs.existsSync(RESTORE_JOURNAL + '.bad') ? 'BAD' : '';
+  if (restoreBad) { const e = new Error('restore journal 无法确认（' + restoreBad + '）：' + RESTORE_JOURNAL); e.code = 'RESTORE_JOURNAL_' + restoreBad; throw e; }
   try {
     recoverImport();
   } catch (e) {

@@ -653,7 +653,7 @@ node _tools/syntax-check.mjs     # 语法检查：assets/js/*.js、server/*.js�
 node _tools/ci-gate.mjs          # CI 只跑 npm test，关键门禁不得从 package.json 消失
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），79 项断言
 node _tools/html-cache-gate.mjs  # 临时改 i18n.js 标题：同进程标题、ETag 必须变，旧 ETag 不得命中 304
-node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，66 条断言
+node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，67 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
@@ -807,7 +807,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ```bash
 npm test          # 串行全量（含 URL 闭环、配置门禁、静态 allowlist、后台口令边界与真实浏览器、存储层与认证回归）
-npm run test:store  # 只跑存储层回归（66 条断言，约 13 秒）
+npm run test:store  # 只跑存储层回归（67 条断言，约 13 秒）
 npm run test:auth   # 只跑认证与限流回归（40 条断言，约 20 秒）
 npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）
 ```
