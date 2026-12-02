@@ -97,6 +97,15 @@ try {
     it = await json('/api/admin/rules', 'PUT', { rules: [{ test: '  ', result: sampleRuleResult }] }, cookie);
     check('rules 空白 test 被拒 400', it.r.status === 400 && /test/.test(String(it.body && it.body.error)),
       'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    const manyRules = Array.from({ length: 51 }, function (_, i) {
+      return { test: 'x' + i, result: sampleRuleResult };
+    });
+    it = await json('/api/admin/rules', 'PUT', { rules: manyRules }, cookie);
+    check('rules 超过 50 条被拒 400', it.r.status === 400 && /50/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    it = await json('/api/admin/rules', 'PUT', { rules: [{ test: 'a'.repeat(501), result: sampleRuleResult }] }, cookie);
+    check('rules 单条 test 超过 500 字符被拒 400', it.r.status === 400 && /500/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
     it = await json('/api/admin/rules', 'PUT', { rules: [] }, cookie);
     check('rules 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
     it = await req('/api/admin/rules', { headers: { cookie } });
@@ -143,6 +152,20 @@ try {
     check('import 非法 rules 被拒 400 且不写入 settings', it.r.status === 400 &&
       /rules/.test(String(it.body && it.body.error)) &&
       it.body && !it.body.counts, 'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    const bigText = '机'.repeat(6000);
+    const bigResult = {
+      robot: { zh: bigText, en: bigText, ja: bigText },
+      scene: { zh: bigText, en: bigText, ja: bigText },
+      deploy: { zh: bigText, en: bigText, ja: bigText },
+      delivery: { zh: bigText, en: bigText, ja: bigText },
+    };
+    const bigRules = Array.from({ length: 5 }, function (_, i) {
+      return { test: 'big' + i, result: bigResult };
+    });
+    it = await json('/api/admin/import', 'POST', { settings: { leaked: true }, rules: bigRules }, cookie);
+    check('import rules 超过 256KB 被拒 400', it.r.status === 400 &&
+      /rules/.test(String(it.body && it.body.error)) && /256KB/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
     it = await req('/api/admin/settings', { headers: { cookie } });
     check('import 被拒后 settings 未被部分写入', it.r.status === 200 && it.body.settings.leaked === undefined,
       JSON.stringify(it.body && it.body.settings));

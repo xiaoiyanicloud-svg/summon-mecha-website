@@ -140,6 +140,32 @@ check('超时终止 worker 后仍能恢复自定义匹配',
   r9.custom === true && r9.result.robot.zh === '机器人A',
   'custom=' + r9.custom + ' robot=' + r9.result.robot.zh);
 
+fs.writeFileSync(file, JSON.stringify([{ test: 'a'.repeat(501), result: firstRule.result }]));
+const r10 = await recommend.testNeed('alpha');
+check('超长 test 被拒绝', r10.result.robot.zh === '定制机器人（按需配置）' &&
+  /500/.test(recommend.status().rulesError || ''),
+  'robot=' + r10.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
+
+const manyRules = Array.from({ length: 51 }, function (_, i) {
+  return { test: 'x' + i, result: firstRule.result };
+});
+fs.writeFileSync(file, JSON.stringify(manyRules));
+const r11 = await recommend.testNeed('alpha');
+check('规则条数超过 50 被拒绝', r11.result.robot.zh === '定制机器人（按需配置）' &&
+  /50/.test(recommend.status().rulesError || ''),
+  'robot=' + r11.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
+
+fs.writeFileSync(file, 'x'.repeat(256 * 1024 + 1));
+const r12 = await recommend.testNeed('alpha');
+check('超过 256KB 的 rules.json 在解析前被拒绝', r12.result.robot.zh === '定制机器人（按需配置）' &&
+  /256KB/.test(recommend.status().rulesError || ''),
+  'robot=' + r12.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
+
+fs.writeFileSync(file, JSON.stringify([firstRule]));
+const r13 = await recommend.testNeed('alpha');
+check('规则规模修复后恢复自定义匹配', r13.custom === true && r13.result.robot.zh === '机器人A',
+  'custom=' + r13.custom + ' robot=' + r13.result.robot.zh);
+
 await recommend.shutdown();
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* noop */ }
 

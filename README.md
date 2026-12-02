@@ -88,6 +88,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── products.js             # 商品库读取
 │   ├── product-schema.js       # 商品库字段完整性校验（后台导入 / 同步工具共用）
 │   ├── recommend.js            # POST /api/recommend AI 匹配（LLM 可选，规则兜底）
+│   ├── rule-limits.js          # rules.json 大小 / 条数 / 单条正则长度上限
 │   ├── rule-worker.js          # 自定义规则的正则隔离执行器（worker_threads）
 │   ├── security.js             # 公共 / JSON / 后台三套响应头
 │   ├── solutions-default.json  # 场景方案内置默认值
@@ -499,7 +500,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则 |
 | 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
 
-数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。`products.json` 缺失 / `null` / `{products:[]}` 视为无商品库；存在但 JSON 损坏或字段不完整时，启动日志明确警告，`/api/recommend` 返回 500，静态页与线索提交仍可用，不再静默降级。新增后台能力时在 `server/admin.js` 加路由，页面骨架改 `server/admin-ui.js`，样式/客户端行为改 `server/admin-ui/app.css` / `app.js`；这三个 UI 资源由 `/admin/app.css`、`/admin/login.js`、`/admin/app.js` 以 `no-store` + `noindex` 提供，其中 `app.js` 只允许已登录会话读取。
+数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。`products.json` 缺失 / `null` / `{products:[]}` 视为无商品库；存在但 JSON 损坏或字段不完整时，启动日志明确警告，`/api/recommend` 返回 500，静态页与线索提交仍可用，不再静默降级。`rules.json` 有硬上限：文件 256KB、50 条规则、单条 `test` 500 字符；后台保存和导入在写盘前拒绝，运行时超限回落内置 4 条并在后台显示 `rulesError`。新增后台能力时在 `server/admin.js` 加路由，页面骨架改 `server/admin-ui.js`，样式/客户端行为改 `server/admin-ui/app.css` / `app.js`；这三个 UI 资源由 `/admin/app.css`、`/admin/login.js`、`/admin/app.js` 以 `no-store` + `noindex` 提供，其中 `app.js` 只允许已登录会话读取。
 
 **方案卡的两个字段容易漏**（`solutions.json` / `solutions-default.json`）：
 
@@ -659,10 +660,10 @@ node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
-node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，28 项
+node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，31 项
 node _tools/product-schema-regress.mjs # 商品 schema：三语 / 四字段 / 唯一 id / qty / scenarios / dailyRate，16 项
 node _tools/products-gate.mjs   # 手工商品库：缺失/null/空库可启动；损坏/字段不完整时推荐 500 但静态页可用；同 mtime/size 替换也刷新，8 项
-node _tools/rules-gate.mjs      # rules.json：同 mtime/size 替换重载；损坏/非数组/坏条目/空 test 显式报错；规则变更使推荐缓存失效；ReDoS 500ms 超时隔离，12 项
+node _tools/rules-gate.mjs      # rules.json：同 mtime/size 替换；损坏/非数组/坏条目/空 test 显式报错；50 条/500 字符/256KB 上限；ReDoS 500ms 隔离，16 项
 node _tools/import-tx-regress.mjs # 导入事务：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错 / stage 清理 / 孤儿暂存清理 / 损坏 journal 拒绝 / prepared 放弃 / done 只清理，11 项
 node _tools/sync-products.mjs --self-test # 商品同步：小程序字段映射 / 整包 schema 校验 / 原子写 / 校验失败不落盘
 node _tools/instance-gate.mjs    # 单实例锁：同 DATA_DIR 第二实例拒绝启动，退出/强杀残留锁可回收

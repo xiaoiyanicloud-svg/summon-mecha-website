@@ -24,6 +24,7 @@ const config = require('./config');
 const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
+const RULE_LIMITS = require('./rule-limits');
 let rulesCache = { sig: '', rules: null, error: null };
 function activeRules() {
   const file = path.join(store.DATA_DIR, 'rules.json');
@@ -42,15 +43,27 @@ function activeRules() {
   }
   const sig = st.mtimeMs + ':' + st.ctimeMs + ':' + st.size;
   if (sig === rulesCache.sig) return rulesCache.rules;
+  if (st.size > RULE_LIMITS.MAX_RULES_BYTES) {
+    const msg = 'rules.json 超过 ' + Math.round(RULE_LIMITS.MAX_RULES_BYTES / 1024) + 'KB';
+    console.error('[recommend] ' + msg + '，使用内置规则');
+    rulesCache = { sig: sig, rules: null, error: msg };
+    return null;
+  }
   try {
     const custom = JSON.parse(fs.readFileSync(file, 'utf8'));
     let rules = null;
     if (custom !== null) {
       if (!Array.isArray(custom)) throw new Error('必须是数组或 null');
+      if (custom.length > RULE_LIMITS.MAX_RULES) {
+        throw new Error('规则条数超过 ' + RULE_LIMITS.MAX_RULES);
+      }
       if (custom.length) {
         rules = custom.map(function (r, i) {
           if (!r || typeof r.test !== 'string' || !r.test.trim() || !r.result) {
             throw new Error('第 ' + (i + 1) + ' 条规则 test 为空或缺少 result');
+          }
+          if (r.test.length > RULE_LIMITS.MAX_TEST_CHARS) {
+            throw new Error('第 ' + (i + 1) + ' 条 test 超过 ' + RULE_LIMITS.MAX_TEST_CHARS + ' 字符');
           }
           return { test: new RegExp(r.test, 'i'), result: r.result };
         });

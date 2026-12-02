@@ -12,6 +12,7 @@ const auth = require('./auth');
 const store = require('./store');
 const content = require('./content');
 const recommend = require('./recommend');
+const RULE_LIMITS = require('./rule-limits');
 const products = require('./products');
 const ui = require('./admin-ui');
 const { clientIp } = require('./net');
@@ -152,10 +153,17 @@ function summary() {
 /* 规则保存校验：test/result 四字段必须齐 */
 function validateRules(rules) {
   if (!Array.isArray(rules)) return '必须是一个数组';
+  if (rules.length > RULE_LIMITS.MAX_RULES) return '规则条数超过 ' + RULE_LIMITS.MAX_RULES;
+  let serialized;
+  try { serialized = JSON.stringify(rules); } catch (e) { return '规则无法序列化'; }
+  if (Buffer.byteLength(serialized, 'utf8') > RULE_LIMITS.MAX_RULES_BYTES) {
+    return '规则文件超过 ' + Math.round(RULE_LIMITS.MAX_RULES_BYTES / 1024) + 'KB';
+  }
   for (let i = 0; i < rules.length; i++) {
     const r = rules[i];
     if (!r || typeof r.test !== 'string') return '第 ' + (i + 1) + ' 条缺少 test（正则字符串）';
     if (!r.test.trim()) return '第 ' + (i + 1) + ' 条 test 不能为空（空正则匹配所有需求）';
+    if (r.test.length > RULE_LIMITS.MAX_TEST_CHARS) return '第 ' + (i + 1) + ' 条 test 超过 ' + RULE_LIMITS.MAX_TEST_CHARS + ' 字符';
     try { new RegExp(r.test, 'i'); } catch (e) { return '第 ' + (i + 1) + ' 条 test 不是合法正则：' + e.message; }
     if (!r.result) return '第 ' + (i + 1) + ' 条缺少 result';
     for (const k of ['robot', 'scene', 'deploy', 'delivery']) {
