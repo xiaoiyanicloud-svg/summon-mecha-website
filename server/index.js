@@ -21,6 +21,7 @@ const limits = require('./limits');
 const config = require('./config');
 const { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS, TRUST_PROXY_HEADER } = require('./net');
 const { isPublicStatic } = require('./public');
+const { PUBLIC_HEADERS: SECURITY_HEADERS } = require('./security');
 
 const PORT = config.PORT;
 const ROOT = path.resolve(__dirname, '..');
@@ -51,19 +52,8 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-/* ── 安全响应头。CSP 里 style-src 'unsafe-inline' 是必需的：
-      页面的图片槽位把 background-image 写在 style 属性上。 ── */
-const SECURITY_HEADERS = {
-  'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-    "img-src 'self' data:; media-src 'self'; connect-src 'self'; " +
-    "font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
-};
+/* ── 安全响应头在 security.js：公共页、后台、JSON 各一套，避免漂移。
+      公共 CSP 的 style-src 'unsafe-inline' 是必需的：页面图片槽位用 style 属性。 ── */
 
 /* 管理后台与接口绝不允许进入任何搜索引擎索引 */
 const NOINDEX = { 'X-Robots-Tag': 'noindex, nofollow, noarchive' };
@@ -617,11 +607,21 @@ server.on('error', function (e) {
    否则新线索会直接追加在它后面，两条粘成一条坏行。 */
 store.init();
 
+/* 生产模式没有可用后台口令（env 或 admin.json）时拒绝启动。
+   本地开发保留默认口令，首次运行不被挡；公网默认口令等于没有认证。 */
+let authSource = 'unknown';
+try {
+  authSource = auth.assertConfigured().source;
+} catch (e) {
+  console.error('✗ ' + e.message);
+  process.exit(1);
+}
+
 server.listen(PORT, function () {
   console.log('SUMMON MECHA server → http://localhost:' + PORT);
   console.log('管理后台         → http://localhost:' + PORT + '/admin');
-  if (!config.ADMIN_PASSWORD) {
-    console.warn('⚠ 未设置 ADMIN_PASSWORD，管理后台使用默认口令 "summon2026" —— 公网部署前务必在 .env 中修改！');
+  if (authSource === 'default') {
+    console.warn('⚠ 未设置 ADMIN_PASSWORD，当前为 development，管理后台使用默认口令 "summon2026"；生产模式会拒绝启动。');
   }
   if (!TRUST_PROXY) {
     console.warn('⚠ 未设置 TRUST_PROXY：直接暴露公网时这是对的（不认伪造的 X-Forwarded-For）；' +

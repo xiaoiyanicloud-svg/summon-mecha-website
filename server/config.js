@@ -56,6 +56,8 @@ function oneOf(name, def, values) {
 }
 
 const PORT = integer('PORT', 8788, 1, 65535);
+const NODE_ENV = text('NODE_ENV', 'development').toLowerCase();
+const PRODUCTION = NODE_ENV === 'production';
 const DATA_DIR = path.resolve(text('DATA_DIR', path.join(__dirname, 'data')));
 const LEADS_MAX_BYTES = integer('LEADS_MAX_BYTES', 64 * 1024 * 1024, 1, 2 * 1024 * 1024 * 1024);
 const LEADS_FSYNC = bool('LEADS_FSYNC', true);
@@ -88,7 +90,7 @@ const OFFSITE_DIR = text('OFFSITE_DIR', '') ? path.resolve(text('OFFSITE_DIR', '
 /* 代码实际读取的服务端变量；_tools/config-gate.mjs 用它对齐 .env.example 与 compose。
    PRODUCTS_SYNC_* 只被同步工具读取，显式标成工具专用，不要求进入容器。 */
 const ENV_KEYS = [
-  'PORT', 'DATA_DIR', 'LEADS_MAX_BYTES', 'LEADS_FSYNC', 'OFFSITE_DIR', 'FATAL_LIMIT',
+  'PORT', 'NODE_ENV', 'DATA_DIR', 'LEADS_MAX_BYTES', 'LEADS_FSYNC', 'OFFSITE_DIR', 'FATAL_LIMIT',
   'CONTACT_RATE_MAX', 'CONTACT_GLOBAL_MAX', 'RECOMMEND_RATE_MAX', 'RECOMMEND_GLOBAL_MAX',
   'LOG_GLOBAL_MAX', 'ADMIN_LOGIN_RATE_MAX', 'ADMIN_LOGIN_GLOBAL_MAX',
   'ADMIN_IMPORT_MAX_BYTES', 'ADMIN_ARCHIVE_INLINE_MAX',
@@ -105,7 +107,7 @@ if (errors.length) {
 }
 
 module.exports = Object.freeze({
-  PORT, DATA_DIR, LEADS_MAX_BYTES, LEADS_FSYNC, OFFSITE_DIR, FATAL_LIMIT,
+  PORT, NODE_ENV, PRODUCTION, DATA_DIR, LEADS_MAX_BYTES, LEADS_FSYNC, OFFSITE_DIR, FATAL_LIMIT,
   CONTACT_RATE_MAX, CONTACT_GLOBAL_MAX, RECOMMEND_RATE_MAX, RECOMMEND_GLOBAL_MAX,
   LOG_GLOBAL_MAX, ADMIN_LOGIN_RATE_MAX, ADMIN_LOGIN_GLOBAL_MAX,
   ADMIN_IMPORT_MAX_BYTES, ADMIN_ARCHIVE_INLINE_MAX,

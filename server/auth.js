@@ -126,6 +126,19 @@ function hashEqual(hexA, hexB) {
   return crypto.timingSafeEqual(a, b);
 }
 
+/* 生产环境没有可用口令时拒绝启动；开发环境保留默认口令，避免本地首次运行被挡在门外。 */
+function assertConfigured() {
+  const c = customPw();
+  if (c) return { source: 'file' };
+  if (config.ADMIN_PASSWORD) return { source: 'env' };
+  if (config.PRODUCTION) {
+    const e = new Error('生产模式未配置后台口令：请设置 ADMIN_PASSWORD，或在 DATA_DIR/admin.json 写入口令后再启动');
+    e.code = 'ADMIN_PASSWORD_REQUIRED';
+    throw e;
+  }
+  return { source: 'default' };
+}
+
 async function checkPassword(input) {
   const c = customPw();
   if (c && c.algo === 'scrypt') {
@@ -150,7 +163,12 @@ async function checkPassword(input) {
     }
     return ok;
   }
-  const ok = safeEqual(String(input), config.ADMIN_PASSWORD || 'summon2026');
+  /* 生产环境绝不接受默认口令；启动时 assertConfigured() 已经挡住无口令实例，
+     这里再兜一层，防止测试/热重载绕过启动检查。 */
+  const fallback = config.PRODUCTION ? '' : 'summon2026';
+  const expected = config.ADMIN_PASSWORD || fallback;
+  if (!expected) return false;
+  const ok = safeEqual(String(input), expected);
   /* 文件在但读不懂（半截 JSON / 手工改错）：用 env 口令登进来之后就地重写，
      否则每次登录都只能靠 env，且没人知道口令文件已经坏了。 */
   if (ok && pwBroken) {
@@ -179,6 +197,7 @@ function status() {
     };
   }
   if (config.ADMIN_PASSWORD) return { source: 'env', algo: 'env', updatedAt: null };
+  if (config.PRODUCTION) return { source: 'unconfigured', algo: 'none', updatedAt: null };
   return { source: 'default', algo: 'default', updatedAt: null };
 }
 
@@ -209,4 +228,4 @@ function parseCookies(req) {
 
 function tokenOf(req) { return parseCookies(req).sm_admin || ''; }
 
-module.exports = { mintToken, verifyToken, revoke, revokeAll, checkPassword, setPassword, status, tokenOf };
+module.exports = { mintToken, verifyToken, revoke, revokeAll, checkPassword, setPassword, status, tokenOf, assertConfigured };

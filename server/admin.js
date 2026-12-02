@@ -14,6 +14,7 @@ const ui = require('./admin-ui');
 const { clientIp } = require('./net');
 const limits = require('./limits');
 const config = require('./config');
+const security = require('./security');
 const DATA_DIR_LOG = require('./store').DATA_DIR;
 
 const LOGIN_RATE_MAX = config.ADMIN_LOGIN_RATE_MAX;
@@ -34,19 +35,18 @@ function logAct(ip, action, detail) {
 }
 
 function send(res, status, body, headers) {
-  const h = Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, headers || {});
+  const h = Object.assign({ 'Content-Type': 'application/json; charset=utf-8' },
+    security.JSON_HEADERS, { 'X-Robots-Tag': 'noindex, nofollow, noarchive' }, headers || {});
   res.writeHead(status, h);
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
-function html(res, page) {
-  res.writeHead(200, {
+function html(res, page, nonce) {
+  res.writeHead(200, Object.assign({
     'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-cache',
-    'X-Frame-Options': 'DENY',
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
-  });
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  }, security.adminHeaders(nonce)));
   res.end(page);
 }
 
@@ -181,7 +181,10 @@ module.exports = async function handleAdmin(req, res, pathname) {
     });
   }
 
-  if (pathname === '/admin/login') return html(res, ui.loginPage());
+  if (pathname === '/admin/login') {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    return html(res, ui.loginPage(nonce), nonce);
+  }
 
   /* ── 以下全部要会话 ── */
   if (!sameOrigin(req)) return send(res, 403, { error: 'cross-origin blocked' });
@@ -195,7 +198,10 @@ module.exports = async function handleAdmin(req, res, pathname) {
     return send(res, 401, { error: '未登录' });
   }
 
-  if (pathname === '/admin' || pathname === '/admin/') return html(res, ui.adminPage());
+  if (pathname === '/admin' || pathname === '/admin/') {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    return html(res, ui.adminPage(nonce), nonce);
+  }
 
   if (pathname === '/api/admin/summary' && req.method === 'GET') {
     return send(res, 200, Object.assign(summary(), { uptime: Math.round(process.uptime()) }));

@@ -396,9 +396,10 @@ CDN 国家头（`CF-IPCountry` / `X-Vercel-IP-Country` / `X-Country-Code`，无 
 **静态托管整站 + 提供 3 个 API**。
 
 ```bash
-node server/index.js                      # 默认端口 8788
+node server/index.js                      # 默认端口 8788；development 无口令时用默认口令
 node --env-file=.env server/index.js      # 带配置启动（复制 .env.example 改名 .env）
-docker compose up -d                      # 或 docker build -t summonmecha . && docker run -p 8788:8788
+docker compose up -d                      # 先在 .env 配 ADMIN_PASSWORD；production 无口令会拒绝启动
+# 或：docker build -t summonmecha . && docker run -p 8788:8788 -e ADMIN_PASSWORD='强口令' summonmecha
 ```
 
 > 镜像用显式 COPY 白名单；新增页面或 `en/`、`ja/` 这类语言目录后跑
@@ -420,7 +421,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 
 ### 管理后台（/admin）
 
-浏览器访问 `http://localhost:8788/admin`，输入口令进入（`ADMIN_PASSWORD`，未配置时为默认值 `summon2026` 并会在启动日志中警告——**公网部署务必修改**）。会话为 HttpOnly Cookie，12 小时有效；登录 15 分钟内限试 8 次。
+浏览器访问 `http://localhost:8788/admin`，输入口令进入（`ADMIN_PASSWORD`；development 未配置时为默认值 `summon2026` 并会在启动日志中警告；**production 下没有 `ADMIN_PASSWORD` 且没有 `DATA_DIR/admin.json` 会直接拒绝启动**）。会话为 HttpOnly Cookie，12 小时有效；登录 15 分钟内限试 8 次。
 
 | 标签页 | 功能 |
 |--------|------|
@@ -444,16 +445,16 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 后台「场景方案」里改服务模式下拉、勾选「机器人矩阵卡」即可，保存立即对前台生效。
 ### 环境变量（见 `.env.example`）
 
-`PORT` / `DATA_DIR` / `NOTIFY_WEBHOOK_URL`（新线索通知，可选）/
+`NODE_ENV`（production 下无后台口令会拒绝启动）/ `PORT` / `DATA_DIR` / `NOTIFY_WEBHOOK_URL`（新线索通知，可选）/
 `IP_SALT`（公网部署务必改随机串；落盘只存 IP 哈希前 16 位）/
 `CONTACT_RATE_MAX`(5/时/IP) / `RECOMMEND_RATE_MAX`(30/分/IP) /
 `LLM_API_KEY` `LLM_BASE_URL` `LLM_MODEL`（可选真实 AI）。
 
-所有服务端变量只在 `server/config.js` 读取并做类型/范围校验；`PORT=0`、`LEADS_FSYNC=maybe`、`CONTACT_RATE_MAX=abc` 这类值会直接让进程启动失败，不再静默回落到默认值。`docker-compose.yml` 已列全 24 个服务端键，`.env` 中的值会真正进容器；`config-gate.mjs` 负责三处对齐，并在 CI 里用非默认值跑一次 compose 容器校验。
+所有服务端变量只在 `server/config.js` 读取并做类型/范围校验；`PORT=0`、`LEADS_FSYNC=maybe`、`CONTACT_RATE_MAX=abc` 这类值会直接让进程启动失败，不再静默回落到默认值。`docker-compose.yml` 已列全 25 个服务端键，`.env` 中的值会真正进容器；`config-gate.mjs` 负责三处对齐，并在 CI 里用非默认值跑一次 compose 容器校验。`NODE_ENV=production` 时，若既没有 `ADMIN_PASSWORD`、也没有 `DATA_DIR/admin.json`，进程会拒绝启动，默认口令 `summon2026` 只在 development 保留。
 
 ### 安全与合规基线
 
-- 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy / HSTS / upgrade-insecure-requests）；**API 响应同样携带安全头**（2026-09-21）。
+- 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy / HSTS / upgrade-insecure-requests）；**API 响应同样携带安全头**（2026-09-21）。后台 `/admin/login`、`/admin` 与 `/api/admin/*` 也已覆盖：HSTS、`frame-ancestors 'none'`、每次响应独立 nonce；`admin-browser.mjs` 用真实 Chrome 验证无 CSP violation、无 JS 异常。
 - **Range/206 断点续传**（2026-09-21）：视频/大文件支持字节区间请求，拖动进度条与移动端按需拉流正常，单次默认最多 1MB。
   CSP 的 `style-src 'unsafe-inline'` 是必需的——图片槽位把 `background-image` 写在 style 属性上。
 - 静态服务是 **allowlist**：15 个公开 HTML、`robots.txt` / `sitemap.xml` / `llms.txt`，以及 `assets/` 下白名单扩展名（css/js/图片/视频/字体）；`package.json`、`.github/`、`Dockerfile`、启动脚本、README 等根文件一律 404，路径穿越与反斜杠被拒。
@@ -585,10 +586,12 @@ node _tools/check.mjs --quiet    # 只输出警告与错误
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），79 项断言
 node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，66 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
+node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
+node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 node _tools/deploy-manifest.mjs # Dockerfile COPY 必须覆盖全部公开页（含 en/ ja/）
-node _tools/config-gate.mjs      # 服务端 env 只能从 config.js 读；.env.example / compose 24+2 键对齐；5 个非法值必须启动失败
+node _tools/config-gate.mjs      # 服务端 env 只能从 config.js 读；.env.example / compose 25+2 键对齐；5 个非法值必须启动失败
 node _tools/static-allowlist.mjs # 静态服务 allowlist 与磁盘公开页双向一致；根目录非公开文件不得放行
 node _tools/package-static.mjs --check # 静态发布包只许公开文件，不得混入 server/ 与 *.md
 node _tools/restore-test.mjs --self-test # 恢复校验：2 条记录 + merge + delete 必须折叠通过
@@ -725,11 +728,11 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → config-gate.mjs → static-allowlist.mjs → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → config-gate.mjs → static-allowlist.mjs → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → admin-gate.mjs → admin-browser.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 串行全量（含 URL 闭环、配置门禁、静态 allowlist、存储层与认证回归）
+npm test          # 串行全量（含 URL 闭环、配置门禁、静态 allowlist、后台口令边界与真实浏览器、存储层与认证回归）
 npm run test:store  # 只跑存储层回归（66 条断言，约 13 秒）
 npm run test:auth   # 只跑认证与限流回归（40 条断言，约 20 秒）
 npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）

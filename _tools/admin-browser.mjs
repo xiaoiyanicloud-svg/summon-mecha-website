@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+/* ═══════════════════════════════════════════════════════════
+   admin-browser.mjs — 后台真实浏览器回归
+   ─────────────────────────────────────────────────────────────
+   不用 jsdom 假装浏览器：Chrome 走 CDP 加载 /admin/login，执行内联脚本，
+   登录后进入 /admin，检查 SPA 是否真的挂载、有没有 CSP violation / JS 异常。
+   本机没有 Chrome 时跳过（CI 的 ubuntu runner 可能没有），但不会把失败伪装成通过。
+   ═══════════════════════════════════════════════════════════ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PASSWORD = 'BrowserPass-12345';
+const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-admin-browser-'));
+const PORT = 8895 + Math.floor(Math.random() * 80);
+const BASE = 'http://127.0.0.1:' + PORT;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fail = [];
+function check(name, cond, detail) {
+  console.log((cond ? '  ✓ ' : '  ✗ ') + name + (detail ? '  [' + detail + ']' : ''));
+  if (!cond) fail.push(name);
+}
+
+function chromePath() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].filter(Boolean);
+  return candidates.find((p) => { try { return fs.statSync(p).isFile(); } catch (e) { return false; } });
+}
+
+function connect(wsUrl, events) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    let id = 0;
+    const pending = new Map();
+    ws.addEventListener('open', () => resolve(send));
+    ws.addEventListener('error', reject);
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && pending.has(msg.id)) {
+        pending.get(msg.id)(msg);
+        pending.delete(msg.id);
+        return;
+      }
+      if (msg.method === 'Runtime.exceptionThrown') {
+        events.exceptions.push(msg.params.exceptionDetails && msg.params.exceptionDetails.text || 'exception');
+      }
+      if (msg.method === 'Log.entryAdded') {
+        const e = msg.params.entry || {};
+        if (e.level === 'error' && /Content Security Policy|Refused to|Uncaught/i.test(e.text || '')) {
+          events.logs.push(e.text);
+        }
+      }
+    });
+    function send(method, params = {}) {
+      return new Promise((res) => {
+        const i = ++id;
+        pending.set(i, res);
+        ws.send(JSON.stringify({ id: i, method, params }));
+      });
+    }
+  });
+}
+
+async function waitFor(url) {
+  for (let i = 0; i < 80; i++) {
+    try { if ((await fetch(url)).ok) return true; } catch (e) { /* not up */ }
+    await sleep(120);
+  }
+  return false;
+}
+
+const chromeBin = chromePath();
+if (!chromeBin) {
+  console.log('SKIP 后台浏览器回归：本机没有找到 Chrome（可用 CHROME_PATH 指定）');
+  process.exit(0);
+}
+
+const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  cwd: ROOT,
+  env: Object.assign({}, process.env, {
+    PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, NODE_ENV: 'production',
+  }),
+  stdio: ['ignore', 'ignore', 'pipe'],
+});
+let serverErr = '';
+server.stderr.on('data', (d) => { serverErr += d.toString(); });
+
+let chrome = null;
+let profile = '';
+try {
+  if (!(await waitFor(BASE + '/api/health'))) throw new Error('server 没有起来：' + serverErr.slice(0, 300));
+  const seed = await fetch(BASE + '/api/contact', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'BrowserLead', email: 'browser@example.com', company: 'Browser Co', message: 'browser smoke', kind: 'client', lang: 'zh', elapsedMs: 3000 }),
+  });
+  if (seed.status !== 202) throw new Error('seed 线索失败：' + seed.status);
+
+  console.log('1) 后台响应头');
+  const loginPage = await fetch(BASE + '/admin/login');
+  const csp = loginPage.headers.get('content-security-policy') || '';
+  check('GET /admin/login 带 CSP nonce', loginPage.status === 200 && /script-src[^;]*'nonce-[a-f0-9]+'/.test(csp), csp.slice(0, 80));
+  check('GET /admin/login 带 HSTS', !!loginPage.headers.get('strict-transport-security'));
+  check('GET /admin/login 带 X-Frame-Options', loginPage.headers.get('x-frame-options') === 'DENY');
+  check('GET /admin/login 不缓存', /no-store/.test(loginPage.headers.get('cache-control') || ''));
+  const unauth = await fetch(BASE + '/api/admin/summary');
+  check('未登录 /api/admin/summary 是 401', unauth.status === 401, 'status=' + unauth.status);
+  check('未登录 API 也带 HSTS', !!unauth.headers.get('strict-transport-security'));
+  check('未登录 API CSP 是 default-src none', /default-src 'none'/.test(unauth.headers.get('content-security-policy') || ''));
+
+  console.log('2) 真实 Chrome 加载登录页');
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-admin-chrome-'));
+  const devPort = 9410 + Math.floor(Math.random() * 300);
+  chrome = spawn(chromeBin, [
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio',
+    '--remote-debugging-port=' + devPort, '--user-data-dir=' + profile, 'about:blank',
+  ], { stdio: 'ignore' });
+
+  let wsUrl = '';
+  for (let i = 0; i < 100; i++) {
+    try {
+      const list = await (await fetch('http://127.0.0.1:' + devPort + '/json/list')).json();
+      const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+      if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
+    } catch (e) { /* not up */ }
+    await sleep(150);
+  }
+  if (!wsUrl) throw new Error('Chrome DevTools 未就绪');
+
+  const events = { exceptions: [], logs: [] };
+  const send = await connect(wsUrl, events);
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('Log.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push({directive:e.violatedDirective,blocked:e.blockedURI,line:e.lineNumber});});",
+  });
+
+  await send('Page.navigate', { url: BASE + '/admin/login' });
+  await sleep(1400);
+  const login = await send('Runtime.evaluate', {
+    expression: "({title:document.title,ready:document.readyState,go:typeof document.getElementById('go').onclick,focused:document.activeElement&&document.activeElement.id,csp:window.__csp||[]})",
+    returnByValue: true,
+  });
+  const lv = login.result && login.result.result && login.result.result.value || {};
+  check('登录页脚本执行（#go.onclick 是函数）', lv.go === 'function', JSON.stringify(lv));
+  check('登录页无 CSP violation', Array.isArray(lv.csp) && lv.csp.length === 0, JSON.stringify(lv.csp));
+  check('登录页无 CSP 日志', events.logs.length === 0, events.logs.join(' | '));
+  check('登录页无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+
+  console.log('3) 登录后进入控制台');
+  const loginResult = await send('Runtime.evaluate', {
+    expression: "fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'" + PASSWORD + "'})}).then(function(r){return r.status;})",
+    awaitPromise: true, returnByValue: true,
+  });
+  const loginStatus = loginResult.result && loginResult.result.result && loginResult.result.result.value;
+  check('浏览器内登录返回 200', loginStatus === 200, 'status=' + loginStatus);
+
+  await send('Page.navigate', { url: BASE + '/admin' });
+  await sleep(2200);
+  const admin = await send('Runtime.evaluate', {
+    expression: "({title:document.title,shell:!!document.querySelector('.shell'),nav:document.querySelectorAll('.navitem').length,out:!!document.getElementById('out'),titleText:(document.getElementById('pagetitle')||{}).textContent||'',csp:window.__csp||[]})",
+    returnByValue: true,
+  });
+  const av = admin.result && admin.result.result && admin.result.result.value || {};
+  check('控制台 SPA 已挂载（.shell）', av.shell === true, JSON.stringify(av));
+  check('侧边栏至少 1 个 tab', av.nav >= 1, 'nav=' + av.nav);
+  check('控制台无 CSP violation', Array.isArray(av.csp) && av.csp.length === 0, JSON.stringify(av.csp));
+  check('控制台无 CSP 日志', events.logs.length === 0, events.logs.join(' | '));
+  check('控制台无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+
+  console.log('4) 线索表的 inline onclick 在 CSP 下仍能执行');
+  const clickTab = await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"leads\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  check('找到线索 tab 并点击', clickTab.result && clickTab.result.result && clickTab.result.result.value === true);
+  await sleep(1200);
+  const inline = await send('Runtime.evaluate', {
+    expression: "(function(){var b=document.querySelector('button[onclick*=\"__del\"]');window.__delCalled=0;window.__del=function(){window.__delCalled++;};if(b)b.click();return {found:!!b,called:window.__delCalled,csp:window.__csp||[]};})()",
+    returnByValue: true,
+  });
+  const iv = inline.result && inline.result.result && inline.result.result.value || {};
+  check('线索表有 inline onclick 删除按钮', iv.found === true, JSON.stringify(iv));
+  check('inline onclick 确实执行（script-src-attr 生效）', iv.called === 1, 'called=' + iv.called);
+  check('点击后无新增 CSP violation', Array.isArray(iv.csp) && iv.csp.length === 0, JSON.stringify(iv.csp));
+
+  if (fail.length) {
+    console.error('✗ 后台浏览器回归失败 ' + fail.length + ' 项');
+    process.exitCode = 1;
+  } else {
+    console.log('✅ 后台浏览器回归通过（CSP nonce + HSTS + 登录 + SPA 挂载）');
+  }
+} catch (e) {
+  console.error('✗ 后台浏览器回归异常：' + (e && e.message));
+  process.exitCode = 1;
+} finally {
+  try { if (chrome) chrome.kill(); } catch (e) { /* noop */ }
+  try { if (profile) fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* noop */ }
+  try { server.kill(); } catch (e) { /* noop */ }
+  await sleep(150);
+  try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) { /* noop */ }
+}

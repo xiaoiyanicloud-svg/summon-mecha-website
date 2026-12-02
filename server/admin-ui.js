@@ -42,23 +42,24 @@ textarea{resize:vertical}
 }
 `;
 
-function page(inner, script, bare) {
+function page(inner, script, bare, nonce) {
+  const scriptTag = '<script' + (nonce ? ' nonce="' + nonce + '"' : '') + '>';
   if (bare) {
     return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"/>'
       + '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
       + '<meta name="robots" content="noindex,nofollow"/>'
       + '<title>管理后台 · SUMMON MECHA</title><style>' + BASE_CSS + '</style></head>'
-      + '<body>' + inner + '<script>' + script + '<\/script></body></html>';
+      + '<body>' + inner + scriptTag + script + '<\/script></body></html>';
   }
   return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"/>'
     + '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
     + '<meta name="robots" content="noindex,nofollow"/>'
     + '<title>管理后台 · SUMMON MECHA</title><style>' + BASE_CSS + '</style></head>'
-    + '<body><div class="shell">' + inner + '<script>' + script + '<\/script></body></html>';
+    + '<body><div class="shell">' + inner + scriptTag + script + '<\/script></body></html>';
 }
 
 /* ── 登录页 ── */
-function loginPage() {
+function loginPage(nonce) {
   return page(
     '<div class="wrap" style="max-width:400px;margin-top:12vh;text-align:center">'
     + '<h1 style="font-size:22px;margin-bottom:6px">SUMMON MECHA</h1>'
@@ -74,11 +75,11 @@ function loginPage() {
     + 'document.getElementById("go").onclick=go;'
     + 'pw.addEventListener("keydown",function(e){if(e.key==="Enter")go();});'
     + 'pw.focus();'
-  , true);
+  , true, nonce);
 }
 
 /* ── 控制台 ── */
-function adminPage() {
+function adminPage(nonce) {
   return page(
     '<aside class="side">'
     + '<div class="side__brand"><b>SUMMON MECHA</b><span>管理后台 · v2.1</span></div>'
@@ -102,7 +103,9 @@ function adminPage() {
     + '<section id="tab-settings" style="display:none"></section>'
     + '<div id="toast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1c1f26;color:#fff;padding:10px 20px;border-radius:8px;opacity:0;transition:opacity .3s;pointer-events:none"></div>'
     + '</main>',
-    ADMIN_JS
+    ADMIN_JS,
+    false,
+    nonce
   );
 }
 
