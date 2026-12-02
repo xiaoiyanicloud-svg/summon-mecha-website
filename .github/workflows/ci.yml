@@ -42,7 +42,7 @@ jobs:
         run: node _tools/package-static.mjs --check
 
       - name: 仓库卫生（脚手架备份不得再进 HEAD）
-        run: node _tools/repo-hygiene.mjs
+        run: node _tools/repo-hygiene.mjs --strict
 
       - name: 全站自检（UTF-8 / 内链 / head / 版本号 / 结构指纹）
         run: node _tools/check.mjs
