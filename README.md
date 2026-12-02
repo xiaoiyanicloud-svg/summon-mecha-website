@@ -660,7 +660,7 @@ node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
 node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，26 项
 node _tools/product-schema-regress.mjs # 商品 schema：三语 / 四字段 / 唯一 id / qty / scenarios / dailyRate，16 项
-node _tools/products-gate.mjs   # 手工商品库：缺失/null/空库可启动；损坏/字段不完整时推荐 500 但静态页可用，7 项
+node _tools/products-gate.mjs   # 手工商品库：缺失/null/空库可启动；损坏/字段不完整时推荐 500 但静态页可用；同 mtime/size 替换也刷新，8 项
 node _tools/import-tx-regress.mjs # 导入事务：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错 / stage 清理 / 孤儿暂存清理 / 损坏 journal 拒绝 / prepared 放弃 / done 只清理，11 项
 node _tools/sync-products.mjs --self-test # 商品同步：小程序字段映射 / 整包 schema 校验 / 原子写 / 校验失败不落盘
 node _tools/instance-gate.mjs    # 单实例锁：同 DATA_DIR 第二实例拒绝启动，退出/强杀残留锁可回收

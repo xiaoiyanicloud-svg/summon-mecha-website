@@ -39,7 +39,7 @@
 | `admin-routes.mjs` | 后台 26 项路由回归（含导入规则/商品字段校验） |
 | `import-tx-regress.mjs` | 导入事务 journal/恢复 11 项 |
 | `product-schema-regress.mjs` | 商品 schema 单一真相 16 项（三语/四字段/id/qty/scenarios/dailyRate） |
-| `products-gate.mjs` | 手工商品库启动门禁 7 项（缺失/null/空库放行，损坏/字段不完整时推荐 500 但静态页可用） |
+| `products-gate.mjs` | 手工商品库启动门禁 8 项（缺失/null/空库放行，损坏/字段不完整时推荐 500 但静态页可用，同 mtime/size 替换刷新缓存） |
 | `instance-gate.mjs` | 单实例锁与残留锁回收 |
 | `smoke.mjs` | 线上/容器冒烟（24 项） |
 

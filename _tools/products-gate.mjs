@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,6 +39,46 @@ function envFor(dir, port) {
 function nextPort() {
   seq += 1;
   return 8970 + (process.pid % 100) + (seq % 20);
+}
+
+function runCacheRegression() {
+  const dir = tempDir();
+  const script = `
+const fs = require('fs');
+const path = require('path');
+const p = require(process.env.PRODUCTS_MODULE);
+const file = path.join(process.env.DATA_DIR, 'products.json');
+const sample = JSON.parse(fs.readFileSync(process.env.SAMPLE_FILE, 'utf8'));
+fs.writeFileSync(file, JSON.stringify(sample));
+fs.utimesSync(file, 1700000000, 1700000000);
+const first = p.load().products[0].name.zh;
+const st = fs.statSync(file);
+const changed = JSON.parse(JSON.stringify(sample));
+changed.products[0].name.zh = changed.products[0].name.zh.replace('迎', '欢');
+fs.writeFileSync(file, JSON.stringify(changed));
+fs.utimesSync(file, 1700000000, 1700000000);
+setTimeout(function () {
+  const second = p.load().products[0].name.zh;
+  const after = fs.statSync(file);
+  console.log(JSON.stringify({ first: first, second: second, expected: changed.products[0].name.zh,
+    mtimeSame: after.mtimeMs === st.mtimeMs, sizeSame: after.size === st.size }));
+}, 30);
+`;
+  const r = spawnSync(process.execPath, ['-e', script], {
+    cwd: ROOT,
+    env: Object.assign(envFor(dir, nextPort()), {
+      PRODUCTS_MODULE: path.join(ROOT, 'server', 'products.js'),
+      SAMPLE_FILE: path.join(ROOT, '_tools', 'products.sample.json'),
+    }),
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  let parsed = null;
+  try { parsed = JSON.parse(String(r.stdout || '').trim().split(/\r?\n/).pop()); } catch (e) { /* noop */ }
+  check('同 mtime / 同 size 替换仍能刷新缓存',
+    r.status === 0 && parsed && parsed.mtimeSame && parsed.sizeSame && parsed.first !== parsed.second && parsed.second === parsed.expected,
+    'status=' + r.status + ' parsed=' + JSON.stringify(parsed) + ' stderr=' + String(r.stderr || '').trim().slice(-120));
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* noop */ }
 }
 
 function runInvalid(name, content, pattern) {
@@ -149,6 +189,7 @@ async function runRuntimeInvalid(name) {
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* noop */ }
 }
 
+runCacheRegression();
 await runInvalid('JSON 损坏：静态页 200、推荐 500', '{"products":[', /products\.json JSON 损坏/);
 await runInvalid('字段不完整：静态页 200、推荐 500', JSON.stringify({ products: [{ id: 'P-bad', name: { zh: '坏', en: '', ja: '悪' } }] }), /products\.json 字段无效.*name\.en/);
 await runValid('null 允许启动', (dir) => fs.writeFileSync(path.join(dir, 'products.json'), 'null'));

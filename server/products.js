@@ -17,7 +17,13 @@ const schema = require('./product-schema');
 
 const FILE = path.join(store.DATA_DIR, 'products.json');
 
-let cache = { mtimeMs: 0, data: null };
+let cache = { sig: '', mtimeMs: 0, data: null };
+
+function statSignature(st) {
+  /* mtime 单独不够：手工替换可以把 mtime 改回去；ctime + size 一起参与，
+     同一时间戳、同一大小的替换仍能失效缓存。 */
+  return st.mtimeMs + ':' + st.ctimeMs + ':' + st.size;
+}
 
 /* 读取 + 严格校验。文件不存在返回 null；存在但不合法则抛错：
    启动时由 index.js 记录明确警告，请求时由 /api/recommend 返回 500。 */
@@ -54,21 +60,22 @@ function assertValid() {
 }
 
 function load() {
-  let mtimeMs;
+  let st;
   try {
-    mtimeMs = fs.statSync(FILE).mtimeMs;
+    st = fs.statSync(FILE);
   } catch (e) {
     if (e.code === 'ENOENT') {
-      cache = { mtimeMs: 0, data: null };
+      cache = { sig: '', mtimeMs: 0, data: null };
       return null;
     }
     const err = new Error('products.json 读取失败：' + e.message);
     err.code = 'PRODUCTS_IO';
     throw err;
   }
-  if (mtimeMs !== cache.mtimeMs) {
+  const sig = statSignature(st);
+  if (sig !== cache.sig) {
     const data = readCatalog();
-    cache = { mtimeMs: mtimeMs, data: data };
+    cache = { sig: sig, mtimeMs: st.mtimeMs, data: data };
   }
   return cache.data;
 }
