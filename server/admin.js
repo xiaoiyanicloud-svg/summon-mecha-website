@@ -11,6 +11,7 @@ const path = require('path');
 const auth = require('./auth');
 const store = require('./store');
 const jsonUtil = require('./json-util');
+const settings = require('./settings');
 const content = require('./content');
 const recommend = require('./recommend');
 const RULE_LIMITS = require('./rule-limits');
@@ -333,10 +334,13 @@ module.exports = async function handleAdmin(req, res, pathname) {
   /* D4: 全量导出（数据迁移 / 备份） */
   if (pathname === '/api/admin/export' && req.method === 'GET') {
     const all = store.readAllLeads();
+    let settingsValue;
+    try { settingsValue = settings.read(); }
+    catch (e) { return send(res, 500, { error: e.message }); }
     const payload = {
       exportedAt: new Date().toISOString(),
       version: 3,   // v3：leads 含归档区间的历史记录；products 随包；导入可按 _op 折叠
-      settings: store.readJson('settings.json', {}),
+      settings: settingsValue,
       rules: store.readJson('rules.json', null),
       solutions: require('./content').getSolutions(),
       products: store.readJson('products.json', null),
@@ -361,8 +365,9 @@ module.exports = async function handleAdmin(req, res, pathname) {
   if (pathname === '/api/admin/import' && req.method === 'POST') {
     const body = await readBody(req, res, IMPORT_MAX_BYTES); if (body === null) return;
     const content = require('./content');
-    if (body.settings !== undefined && (body.settings === null || typeof body.settings !== 'object' || Array.isArray(body.settings))) {
-      return send(res, 400, { error: 'settings 必须是对象' });
+    if (body.settings !== undefined) {
+      const err = settings.validate(body.settings);
+      if (err) return send(res, 400, { error: 'settings: ' + err });
     }
     if (body.solutions !== undefined) {
       const err = content.validateSolutions(body.solutions);
@@ -508,14 +513,15 @@ module.exports = async function handleAdmin(req, res, pathname) {
 
   /* 扩展配置：通用 JSON，前端可经 GET /api/settings 消费（预留扩展位） */
   if (pathname === '/api/admin/settings' && req.method === 'GET') {
-    return send(res, 200, { settings: store.readJson('settings.json', {}) });
+    try { return send(res, 200, { settings: settings.read() }); }
+    catch (e) { return send(res, 500, { error: e.message }); }
   }
   if (pathname === '/api/admin/settings' && req.method === 'PUT') {
-    const body = await readBody(req, res); if (body === null) return;
-    if (typeof body.settings !== 'object' || body.settings === null || Array.isArray(body.settings)) {
-      return send(res, 400, { error: 'settings 必须是对象' });
-    }
-    store.writeJson('settings.json', body.settings);
+    const body = await readBody(req, res, settings.BODY_MAX_BYTES); if (body === null) return;
+    const err = settings.validate(body.settings);
+    if (err) return send(res, 400, { error: err });
+    try { settings.save(body.settings); }
+    catch (e) { return send(res, 500, { error: e.message }); }
     logAct(ip, 'settings.save', Object.keys(body.settings).join(','));
     return send(res, 200, { ok: true });
   }

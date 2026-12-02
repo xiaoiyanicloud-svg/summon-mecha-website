@@ -13,6 +13,7 @@ const handleContact = require('./contact');
 const handleRecommend = require('./recommend');
 const handleAdmin = require('./admin');
 const store = require('./store');
+const settings = require('./settings');
 const products = require('./products');
 const auth = require('./auth');
 const limits = require('./limits');
@@ -100,7 +101,12 @@ function route(req, res) {
      /api/admin/settings —— 后台那个原样 JSON 文本框会把读到的内容再写回去，
      一旦带上它就会持久化成一份与 env 相矛盾的过期副本。 */
   if (pathname === '/api/settings' && req.method === 'GET') {
-    const stored = store.readJson('settings.json', {});
+    let stored;
+    try { stored = settings.read(); }
+    catch (e) {
+      console.error('[settings] ' + e.message);
+      return send(res, 500, { error: 'settings unavailable' });
+    }
     const base = (stored && typeof stored === 'object' && !Array.isArray(stored)) ? stored : {};
     return send(res, 200, {
       settings: Object.assign({}, base, { ai: { llmEnabled: !!config.LLM_API_KEY } }),

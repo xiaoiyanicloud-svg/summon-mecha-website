@@ -77,6 +77,53 @@ try {
     it = await json('/api/admin/settings', 'PUT', { settings: [] }, cookie);
     check('settings 非对象被拒 400', it.r.status === 400, 'HTTP ' + it.r.status);
 
+    /* P2-30：settings 的 PUT body、落盘字节、导入和公开读取必须共用 256KB 上限。 */
+    function manyKeySettings(count) {
+      const s = {};
+      for (let i = 0; i < count; i++) s['k' + i] = 'x'.repeat(100);
+      return s;
+    }
+    const legalSettings = manyKeySettings(2280);
+    const legalSettingsPretty = Buffer.byteLength(JSON.stringify(legalSettings, null, 2));
+    const legalSettingsCompactBody = JSON.stringify({ settings: legalSettings });
+    const legalSettingsBody = ' '.repeat(Math.max(0, 262145 - Buffer.byteLength(legalSettingsCompactBody))) + legalSettingsCompactBody;
+    const legalSettingsBodyBytes = Buffer.byteLength(legalSettingsBody);
+    it = await req('/api/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: legalSettingsBody,
+    });
+    const settingsFile = path.join(DATA_DIR, 'settings.json');
+    const legalSettingsFileBytes = fs.existsSync(settingsFile) ? fs.statSync(settingsFile).size : 0;
+    check('settings pretty 文件接近 256KB 可保存（body 超过旧 256KB）',
+      it.r.status === 200 && legalSettingsPretty <= 262144 && legalSettingsBodyBytes > 262144 &&
+      legalSettingsFileBytes === legalSettingsPretty,
+      'HTTP ' + it.r.status + ' prettyBytes=' + legalSettingsPretty + ' bodyBytes=' + legalSettingsBodyBytes + ' fileBytes=' + legalSettingsFileBytes);
+
+    const overSettings = manyKeySettings(2300);
+    const overSettingsCompact = Buffer.byteLength(JSON.stringify(overSettings));
+    const overSettingsPretty = Buffer.byteLength(JSON.stringify(overSettings, null, 2));
+    it = await json('/api/admin/settings', 'PUT', { settings: overSettings }, cookie);
+    const afterOverSettingsBytes = fs.existsSync(settingsFile) ? fs.statSync(settingsFile).size : 0;
+    check('settings compact 合法但 pretty 落盘超 256KB 被拒 400',
+      it.r.status === 400 && /256KB/.test(String(it.body && it.body.error)) &&
+      overSettingsCompact <= 262144 && overSettingsPretty > 262144 && afterOverSettingsBytes === legalSettingsPretty,
+      'HTTP ' + it.r.status + ' compactBytes=' + overSettingsCompact + ' prettyBytes=' + overSettingsPretty + ' fileBytes=' + afterOverSettingsBytes);
+
+    it = await json('/api/admin/import', 'POST', { settings: overSettings }, cookie);
+    const afterImportOverBytes = fs.existsSync(settingsFile) ? fs.statSync(settingsFile).size : 0;
+    check('import settings 落盘超 256KB 被拒 400',
+      it.r.status === 400 && /settings/.test(String(it.body && it.body.error)) &&
+      afterImportOverBytes === legalSettingsPretty,
+      'HTTP ' + it.r.status + ' prettyBytes=' + overSettingsPretty + ' fileBytes=' + afterImportOverBytes);
+
+    fs.writeFileSync(settingsFile, JSON.stringify(overSettings, null, 2));
+    it = await req('/api/settings');
+    check('公开 GET /api/settings 对超大文件返回 500',
+      it.r.status === 500 && it.body && /settings/.test(String(it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    fs.rmSync(settingsFile, { force: true });
+
     it = await req('/api/admin/solutions', { headers: { cookie } });
     check('solutions GET 返回卡列表', it.r.status === 200 && Array.isArray(it.body.solutions) && it.body.solutions.length > 0,
       'count=' + (it.body && it.body.solutions ? it.body.solutions.length : 'n/a'));
