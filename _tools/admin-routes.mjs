@@ -106,6 +106,9 @@ try {
     it = await json('/api/admin/rules', 'PUT', { rules: [{ test: 'a'.repeat(501), result: sampleRuleResult }] }, cookie);
     check('rules 单条 test 超过 500 字符被拒 400', it.r.status === 400 && /500/.test(String(it.body && it.body.error)),
       'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
+    it = await json('/api/admin/rules', 'PUT', { rules: [{ test: 'alpha', result: { robot: sampleRuleResult.robot } }] }, cookie);
+    check('rules result 缺字段被拒 400', it.r.status === 400 && /result\.scene/.test(String(it.body && it.body.error)),
+      'HTTP ' + it.r.status + ' ' + JSON.stringify(it.body));
     it = await json('/api/admin/rules', 'PUT', { rules: [] }, cookie);
     check('rules 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
     it = await req('/api/admin/rules', { headers: { cookie } });

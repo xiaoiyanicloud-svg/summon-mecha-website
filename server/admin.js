@@ -13,6 +13,7 @@ const store = require('./store');
 const content = require('./content');
 const recommend = require('./recommend');
 const RULE_LIMITS = require('./rule-limits');
+const ruleSchema = require('./rule-schema');
 const products = require('./products');
 const ui = require('./admin-ui');
 const { clientIp } = require('./net');
@@ -166,13 +167,8 @@ function validateRules(rules) {
     if (r.test.length > RULE_LIMITS.MAX_TEST_CHARS) return '第 ' + (i + 1) + ' 条 test 超过 ' + RULE_LIMITS.MAX_TEST_CHARS + ' 字符';
     try { new RegExp(r.test, 'i'); } catch (e) { return '第 ' + (i + 1) + ' 条 test 不是合法正则：' + e.message; }
     if (!r.result) return '第 ' + (i + 1) + ' 条缺少 result';
-    for (const k of ['robot', 'scene', 'deploy', 'delivery']) {
-      const v = r.result[k];
-      const ok = v && typeof v === 'object'
-        ? ['zh', 'en', 'ja'].every(function (lg) { return typeof v[lg] === 'string' && v[lg].trim(); })
-        : false;
-      if (!ok) return '第 ' + (i + 1) + ' 条 result.' + k + ' 必须是 {zh,en,ja} 三语文本';
-    }
+    const resultErr = ruleSchema.resultError(r.result);
+    if (resultErr) return '第 ' + (i + 1) + ' 条 ' + resultErr;
   }
   return null;
 }

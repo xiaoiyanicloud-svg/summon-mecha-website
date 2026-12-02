@@ -94,6 +94,12 @@ check('缺 result 的规则条目显式报错', r6.result.robot.zh === '定制�
   /第 1 条/.test(recommend.status().rulesError || ''),
   'robot=' + r6.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
 
+fs.writeFileSync(file, JSON.stringify([{ test: 'alpha', result: { robot: firstRule.result.robot } }]));
+const r6b = await recommend.testNeed('alpha');
+check('result 缺 scene / deploy / delivery 显式报错', r6b.result.robot.zh === '定制机器人（按需配置）' &&
+  /result\.scene/.test(recommend.status().rulesError || ''),
+  'robot=' + r6b.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
+
 fs.writeFileSync(file, JSON.stringify([{ test: ' ', result: firstRule.result }]));
 const r7 = await recommend.testNeed('alpha');
 check('空 test 的规则条目显式报错', r7.result.robot.zh === '定制机器人（按需配置）' &&

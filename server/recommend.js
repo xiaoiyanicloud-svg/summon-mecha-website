@@ -25,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
 const RULE_LIMITS = require('./rule-limits');
+const ruleSchema = require('./rule-schema');
 let rulesCache = { sig: '', rules: null, error: null };
 function activeRules() {
   const file = path.join(store.DATA_DIR, 'rules.json');
@@ -65,6 +66,8 @@ function activeRules() {
           if (r.test.length > RULE_LIMITS.MAX_TEST_CHARS) {
             throw new Error('第 ' + (i + 1) + ' 条 test 超过 ' + RULE_LIMITS.MAX_TEST_CHARS + ' 字符');
           }
+          const resultErr = ruleSchema.resultError(r.result);
+          if (resultErr) throw new Error('第 ' + (i + 1) + ' 条 ' + resultErr);
           return { test: new RegExp(r.test, 'i'), result: r.result };
         });
       }
