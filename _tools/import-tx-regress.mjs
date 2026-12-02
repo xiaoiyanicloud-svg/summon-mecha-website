@@ -6,7 +6,8 @@
      - leads 失败时配置完全不动；
      - 进程在 configs 阶段崩溃 → recover 补完；
      - 进程在 leads 阶段崩溃（热文件已是新内容）→ recover 补配置；
-     - leads 未提交 → recover 放弃配置暂存，保留旧配置。
+     - leads 未提交 → recover 放弃配置暂存，保留旧配置；
+     - leads 已写盘但替换函数报错 → 以热文件哈希判定已提交，继续补配置。
    ═══════════════════════════════════════════════════════════ */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -39,6 +40,7 @@ function makeTx(dir, durable, opts = {}) {
       if (opts.failLeads) throw new Error('leads failed');
       const text = lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + (lines.length ? '\n' : '');
       durable.writeFileDurable(leadsFile, text);
+      if (opts.failLeadsAfterWrite) throw new Error('leads post-write failed');
       return { records: lines.length, lines: lines.length, archivesMoved: 0 };
     },
     finishPendingRestore() { return false; },
@@ -141,6 +143,21 @@ try {
   check('leads 未提交时放弃配置暂存', r5 === false &&
     JSON.parse(read(path.join(d5, 'settings.json'))).old === true &&
     !journalExists(d5) && stageDirs(d5).length === 0, 'recover=' + r5);
+
+  /* 6. leads 已写盘但替换函数在 rename 之后抛错（归档/fsync 失败）：
+     不能把这次当成“leads 失败”而回滚配置，否则会留下新 leads + 旧配置。 */
+  const d6 = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-import-tx-postwrite-'));
+  dirs.push(d6);
+  durable.writeFileDurable(path.join(d6, 'settings.json'), JSON.stringify({ old: true }));
+  const tx6 = makeTx(d6, durable, { failLeadsAfterWrite: true });
+  let err6 = null;
+  let r6 = null;
+  try { r6 = tx6.commit({ configs: [{ name: 'settings.json', value: { next: true } }], leadLines: ['{"id":"LD-6"}'] }); }
+  catch (e) { err6 = e; }
+  check('leads 已写盘后报错仍提交配置', !err6 && r6 && r6.leads && r6.leads.warning &&
+    JSON.parse(read(path.join(d6, 'settings.json'))).next === true &&
+    read(path.join(d6, 'leads.jsonl')).indexOf('LD-6') >= 0 &&
+    !journalExists(d6) && stageDirs(d6).length === 0, err6 ? err6.message : JSON.stringify(r6));
 } finally {
   for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* noop */ } }
 }
@@ -150,4 +167,4 @@ if (failed.length) {
   console.error('✗ 导入事务回归失败：' + failed.length + ' 项');
   process.exit(1);
 }
-console.log('✅ 导入事务回归通过（' + results.length + ' 项）：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交');
+console.log('✅ 导入事务回归通过（' + results.length + ' 项）：正常提交 / leads 失败 / configs 补完 / leads 已提交 / leads 未提交 / leads 写后报错');

@@ -144,8 +144,22 @@ function createImportTx(opts) {
         try {
           j.leads = replaceAllLeadLines(payload.leadLines);
         } catch (e) {
-          abort(j);
-          throw e;
+          /* replaceAllLeadLines 可能在 rename 成功之后才抛错（例如归档目录
+             移动或 fsync 失败）。此时 leads 已经是新内容，不能再按“leads
+             失败”放弃配置，否则会留下“新 leads + 旧配置”的半导入。
+             以热文件哈希为准：真的没换掉才 abort；已经换掉就继续补配置。 */
+          const committed = !!j.leadsHash && hashFile(leadsFile) === j.leadsHash;
+          if (!committed) {
+            abort(j);
+            throw e;
+          }
+          console.error('[import] leads 已落盘但替换返回错误，继续提交配置：' + e.message);
+          j.leads = {
+            lines: payload.leadLines.length,
+            records: payload.leadLines.length,
+            archivesMoved: 0,
+            warning: e.message,
+          };
         }
       } else {
         writeJournal(j);
