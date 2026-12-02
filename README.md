@@ -51,9 +51,34 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 ├── sitemap.xml                 # 站点地图（含 hreflang）
 │
 ├── server/                     # 零依赖 Node 后端（静态托管 + API，详见 §9）
-│   ├── index.js                # HTTP 服务 / 路由 / 安全头 / 限频 / 静态文件
+│   ├── index.js                # HTTP 服务 / 路由 / 启动 / 健康检查
+│   ├── http.js                 # 公共 JSON/HTML 响应、304、JSON body 读取
+│   ├── static.js               # allowlist 静态服务、HTML 变体缓存、gzip/ETag、Range
+│   ├── public.js               # 公开静态文件的 allowlist 判定
+│   ├── admin.js                # 后台路由 / 登录 / 线索管理 / UI 资源
+│   ├── admin-ui.js             # 后台 HTML 骨架
+│   ├── admin-ui/               # 后台 CSS / 登录脚本 / 控制台脚本
+│   │   ├── app.css
+│   │   ├── app.js
+│   │   └── login.js
+│   ├── store.js                # 线索与配置的唯一门面
+│   ├── store/                  # store 子模块：格式化 / 耐久写 / 归档 / 快照
+│   │   ├── lead-format.js
+│   │   ├── durable.js
+│   │   ├── archive.js
+│   │   └── snapshot.js
+│   ├── auth.js                 # 口令哈希 / Cookie 会话
+│   ├── config.js               # 环境变量唯一读取与校验
 │   ├── contact.js              # POST /api/contact 线索收集
+│   ├── content.js              # 场景方案卡读取/校验
+│   ├── dochead.js              # 法务页头部/三语生成
+│   ├── instance.js             # 单实例锁
+│   ├── limits.js               # 单桶/双桶限频
+│   ├── net.js                  # 客户端 IP / 代理信任
+│   ├── products.js             # 商品库读取
 │   ├── recommend.js            # POST /api/recommend AI 匹配（LLM 可选，规则兜底）
+│   ├── security.js             # 公共 / JSON / 后台三套响应头
+│   ├── solutions-default.json  # 场景方案内置默认值
 │   └── data/                   # 运行时线索落盘（JSONL，已 gitignore）
 │
 ├── assets/
@@ -71,15 +96,15 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   └── video/
 │       └── hero.mp4            # 首屏背景视频
 │
-├── _tools/                     # 截图 / 批处理辅助脚本，部署时可删
-│   ├── shot.mjs                # CDP 截图（支持真机视口仿真 + 截图前执行交互脚本）
-│   ├── make-shot-page.mjs      # 生成截图用临时页 _shot.html
-│   ├── shots.sh                # 批量截图
-│   ├── wire-images.mjs         # 把图片槽位批量写进 HTML
-│   ├── retint-art.mjs          # 换主题时刷新 .art--* 合成视觉的底色
-│   └── probe-video.sh          # 探测 Pexels 视频 CDN 的真实文件名
+├── _tools/                     # 门禁 / 回归 / 运维 / 截图脚本，部署时可删
+│   ├── README.md               # 全部工具的分类索引（新增工具必须同步）
+│   ├── *-gate.mjs              # 结构 / 安全 / 配置 / 文档门禁
+│   ├── *-regress.mjs           # store / auth / restore 回归
+│   ├── admin-*.mjs             # 后台真实浏览器 / 路由回归
+│   ├── shot.mjs / shots.sh     # CDP 截图与批量截图
+│   └── …                       # 其余见 _tools/README.md
 │
-├── _scaffold-backup/           # 原 uni-app 脚手架备份，确认无用后可删
+├── _scaffold-backup/           # 原 uni-app 脚手架备份，本地保留，已 gitignore
 └── CREDITS.md                  # 素材来源与授权
 ```
 

@@ -1,0 +1,77 @@
+# `_tools` 索引
+
+这里不是“杂物间”，而是这个仓库的可重复验证层。`npm test` 会跑第一组里的门禁/回归；
+其余是运维、截图、一次性迁移或兼容脚本，按需手动执行。
+
+新增或删除 `_tools` 下的文件时，必须同步本表——`docs-gate.mjs` 会检查每个文件至少出现一次。
+
+## 1. CI / 门禁 / 回归（`npm test` 自动）
+
+| 文件 | 用途 |
+|---|---|
+| `syntax-check.mjs` | 递归 `node --check` 所有服务端/工具/浏览器脚本 |
+| `store-module-gate.mjs` | store 子模块边界、导出面、`store.js` 行数上限 |
+| `http-gate.mjs` | 公共 JSON/HTML 发送、body 超限、CSP 分流、Range |
+| `admin-ui-gate.mjs` | 后台 HTML 骨架与 CSS/JS 资源拆分、资源鉴权标记 |
+| `docs-gate.mjs` | README 目录树与 `_tools` 索引不漂移 |
+| `ci-gate.mjs` | CI 只跑 `npm test`，关键门禁不得从 package 消失 |
+| `check.mjs` | HTML/资源/页面基础检查 |
+| `deploy-manifest.mjs` | Dockerfile COPY 清单覆盖所有公开页面 |
+| `package-static.mjs` | 生成/校验 `dist` 发布包 allowlist |
+| `repo-hygiene.mjs` | 脚手架备份、未引用资源、仓库卫生 |
+| `gen-doc-lang.mjs` | 法务页三语生成与 `--check` |
+| `i18n-lock.mjs` | 三语结构锁 |
+| `i18n-text.mjs` | 三语文案一致性 |
+| `i18n-meta.mjs` | 三语头部元信息 |
+| `url-gate.mjs` | URL / sitemap / 页面闭环 |
+| `offsite-backup.mjs` | 异地备份与 `--self-test` |
+| `config-gate.mjs` | 环境变量、`.env.example`、compose 三处对齐 |
+| `static-allowlist.mjs` | 公开静态文件 allowlist |
+| `hardening.mjs` | 安全头、路径、限频、畸形输入回归（79 项） |
+| `html-cache-gate.mjs` | HTML ETag / 变体缓存签名 |
+| `store-regress.mjs` | 线索写入、归档、快照、恢复、轮换回归（66 项） |
+| `restore-test.mjs` | 快照/恢复自测 |
+| `restore-regress.mjs` | 3000 条热线索的恢复回归 |
+| `auth-regress.mjs` | 口令哈希、Cookie、登录桶回归 |
+| `admin-gate.mjs` | 后台口令生产边界 + UI 资源鉴权 |
+| `admin-browser.mjs` | 真实 Chrome：CSP nonce、登录、SPA、inline onclick |
+| `admin-routes.mjs` | 后台 17 条路由回归 |
+| `instance-gate.mjs` | 单实例锁与残留锁回收 |
+| `smoke.mjs` | 线上/容器冒烟（24 项） |
+
+## 2. 运维 / 数据 / 备份
+
+| 文件 | 用途 |
+|---|---|
+| `archive-drill.mjs` | 30MB 归档演练，验证轮换/恢复边界 |
+| `bump.mjs` | 版本号与资源版本参数批量更新 |
+| `reset-admin.mjs` | 重置后台口令哈希（人工应急） |
+| `sync-products.mjs` | 从商品源同步 `products.json` |
+| `products.sample.json` | 商品库样例数据 |
+| `i18n-baseline.json` | i18n 结构漂移基线 |
+| `pending-copy.zh.json` | 待翻译/待确认文案提案 |
+
+## 3. 截图 / 视觉
+
+| 文件 | 用途 |
+|---|---|
+| `shot.mjs` | CDP 截图（真机视口仿真 + 截图前执行交互） |
+| `make-shot-page.mjs` | 生成截图用临时页 `_shot.html` |
+| `shots.sh` | 批量截图到 `.shots/` |
+| `filmstrip.html` | 截图结果并排审阅页 |
+| `findseam.mjs` | 循环视频接缝/亮度度量 |
+| `findloop.mjs` | 视频循环选点与 MAE 对比 |
+| `retint-art.mjs` | 换主题时刷新 `.art--*` 合成视觉底色 |
+| `wire-images.mjs` | 把图片槽位批量写进 HTML |
+| `probe.mjs` | 旧版 CDP 探针，保留作参考；日常截图用 `shot.mjs` |
+| `probe-video.sh` | 探测 Pexels 视频 CDN 的真实文件名 |
+
+## 4. 手动 / 一次性 / 兼容
+
+| 文件 | 用途 |
+|---|---|
+| `bench-compare.mjs` | 与旧实现做基准对比，保留作审计证据 |
+| `check-i18n.mjs` | 旧版 i18n 检查；当前以 `i18n-*.mjs` 为准 |
+| `gen-lang.mjs` | 旧版路径语言页生成；当前以 `gen-doc-lang.mjs` 为准 |
+| `scope-sync.js` | 一次性文案范围同步脚本，保留作变更记录 |
+| `sol-test.mjs` | 后台场景方案编辑器手动 E2E 截图验证 |

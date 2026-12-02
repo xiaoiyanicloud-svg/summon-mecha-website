@@ -30,6 +30,7 @@ for (const gate of [
   '_tools/store-module-gate.mjs',
   '_tools/http-gate.mjs',
   '_tools/admin-ui-gate.mjs',
+  '_tools/docs-gate.mjs',
   '_tools/repo-hygiene.mjs --strict',
   '_tools/admin-routes.mjs',
   '_tools/instance-gate.mjs',
