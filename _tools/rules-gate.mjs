@@ -189,6 +189,30 @@ check('超过 256KB 的 rules.json 在解析前被拒绝', r12.result.robot.zh =
   /256KB/.test(recommend.status().rulesError || ''),
   'robot=' + r12.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
 
+fs.writeFileSync(file, JSON.stringify([{ test: '(', result: firstRule.result }]));
+const r12b = await recommend.testNeed('alpha');
+check('非法正则由 worker 编译报错并显式回落', r12b.result.robot.zh === '定制机器人（按需配置）' &&
+  /Invalid regular expression|正则/.test(recommend.status().rulesError || ''),
+  'robot=' + r12b.result.robot.zh + ' rulesError=' + JSON.stringify(recommend.status().rulesError || null));
+
+const probeRule = rule('probe', 'P');
+const RealRegExp = global.RegExp;
+let r12c;
+global.RegExp = function (pattern, flags) {
+  if (pattern === 'probe') throw new Error('main thread compile');
+  return new RealRegExp(pattern, flags);
+};
+try {
+  fs.writeFileSync(file, JSON.stringify([probeRule]));
+  r12c = await recommend.testNeed('probe');
+} finally {
+  global.RegExp = RealRegExp;
+}
+check('自定义正则不在主线程编译', r12c.custom === true && r12c.result.robot.zh === '机器人P' &&
+  !recommend.status().rulesError,
+  'custom=' + r12c.custom + ' robot=' + r12c.result.robot.zh + ' rulesError=' +
+    JSON.stringify(recommend.status().rulesError || null));
+
 fs.writeFileSync(file, JSON.stringify([firstRule]));
 const r13 = await recommend.testNeed('alpha');
 check('规则规模修复后恢复自定义匹配', r13.custom === true && r13.result.robot.zh === '机器人A',

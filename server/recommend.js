@@ -68,7 +68,9 @@ function activeRules() {
           }
           const resultErr = ruleSchema.resultError(r.result);
           if (resultErr) throw new Error('第 ' + (i + 1) + ' 条 ' + resultErr);
-          return { test: new RegExp(r.test, 'i'), result: r.result };
+          /* 这里只保留 test 源串，不在主线程 new RegExp()；
+             编译和执行都交给 rule-worker，避免后台规则重载时把事件循环卡住。 */
+          return { test: r.test, result: r.result };
         });
       }
     }
@@ -107,6 +109,15 @@ function dropRuleWorker(w, err) {
   rejectRulePending(err);
 }
 
+/* worker 报告正则编译失败：把缓存改成显式错误，下一次 status/activeRules
+   能看到 rulesError，而不是继续把一份无法编译的规则当“自定义规则已生效”。 */
+function markRuleCompileError(sig, message) {
+  if (!sig || rulesCache.sig !== sig || !rulesCache.rules) return;
+  const msg = 'rules.json 无效：' + (message || '正则编译失败');
+  console.error('[recommend] ' + msg + '，使用内置规则');
+  rulesCache = { sig: sig, rules: null, error: msg };
+}
+
 function getRuleWorker() {
   if (ruleWorker) return ruleWorker;
   const w = new Worker(path.join(__dirname, 'rule-worker.js'));
@@ -116,6 +127,7 @@ function getRuleWorker() {
     if (!p) return;
     rulePending.delete(msg.id);
     clearTimeout(p.timer);
+    if (!msg.ok && msg.compile) markRuleCompileError(p.sig, msg.error);
     p.resolve(msg);
   });
   w.on('error', function (e) { dropRuleWorker(w, e); });
@@ -128,7 +140,7 @@ function getRuleWorker() {
   return w;
 }
 
-function runRulesInWorker(need, rules) {
+function runRulesInWorker(need, rules, sig) {
   return new Promise(function (resolve) {
     let w;
     try { w = getRuleWorker(); } catch (e) { resolve({ ok: false, error: e.message }); return; }
@@ -141,12 +153,12 @@ function runRulesInWorker(need, rules) {
       rejectRulePending(new Error('rule worker timeout'));
       resolve({ ok: false, timeout: true, error: '规则匹配超过 ' + RULE_TIMEOUT_MS + 'ms' });
     }, RULE_TIMEOUT_MS);
-    rulePending.set(id, { resolve: resolve, timer: timer });
+    rulePending.set(id, { resolve: resolve, timer: timer, sig: sig });
     try {
       w.postMessage({
         id: id,
         need: String(need || ''),
-        rules: rules.map(function (r) { return { test: r.test.source, result: r.result }; }),
+        rules: rules.map(function (r) { return { test: r.test, result: r.result }; }),
       });
     } catch (e) {
       clearTimeout(timer);
@@ -248,7 +260,7 @@ function builtInSolution(need) {
 async function isolatedRulesSolution(need) {
   const rules = activeRules();
   if (!rules) return { out: builtInSolution(need), degraded: false };
-  const r = await runRulesInWorker(need, rules);
+  const r = await runRulesInWorker(need, rules, rulesCache.sig);
   if (r.ok) return { out: solutionFrom(rules, r.hit), degraded: false };
   console.error('[recommend] 自定义规则匹配失败，回落内置规则：' + (r.error || 'unknown'));
   return { out: builtInSolution(need), degraded: true };
@@ -350,7 +362,7 @@ module.exports.testNeed = async function (need) {
   const rules = activeRules();
   let hit, total, out, timeout = false;
   if (rules) {
-    const r = await runRulesInWorker(s, rules);
+    const r = await runRulesInWorker(s, rules, rulesCache.sig);
     if (r.ok) {
       hit = r.hit; total = r.total; out = solutionFrom(rules, hit);
     } else {
@@ -361,7 +373,7 @@ module.exports.testNeed = async function (need) {
     hit = matchIndex(RULES, s); total = RULES.length; out = solutionFrom(RULES, hit);
   }
   return {
-    hit: hit, total: total, custom: !!rules, llm: !!LLM_API_KEY,
+    hit: hit, total: total, custom: !!rules && !rulesCache.error, llm: !!LLM_API_KEY,
     result: out, timeout: timeout, rulesError: rulesCache.error || null,
   };
 };

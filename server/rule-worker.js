@@ -9,7 +9,13 @@ parentPort.on('message', function (msg) {
   const id = msg && msg.id;
   try {
     const rules = Array.isArray(msg.rules) ? msg.rules : [];
-    const compiled = rules.map(function (r) { return new RegExp(String(r.test), 'i'); });
+    let compiled;
+    try {
+      compiled = rules.map(function (r) { return new RegExp(String(r.test), 'i'); });
+    } catch (e) {
+      parentPort.postMessage({ id: id, ok: false, compile: true, error: e.message });
+      return;
+    }
     const need = String(msg.need || '');
     let hit = -1;
     for (let i = 0; i < compiled.length; i++) {
