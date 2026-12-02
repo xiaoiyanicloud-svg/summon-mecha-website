@@ -10,14 +10,14 @@
    2. 内链与静态资源是否真实存在（杜绝 /en/trust.html 这类 404）
    3. 每个页面必须有 charset / viewport / title / lang
    4. <img> 必须有 alt；同一页面 id 不得重复
-   5. 每个本地 CSS/JS 引用的 ?v= 必须等于目标文件的内容哈希（改文件不换版本会红）
+   5. 每个本地 CSS/JS/图片/视频引用（HTML 与 CSS url()）的 ?v= 必须等于目标文件内容哈希
    6. 三语首页结构指纹一致（en/ja 是 index.html 的副本，禁止单边改结构）
    7. 禁止非标准属性 html{zoom}
    ═══════════════════════════════════════════════════════════ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { staleRefs } from './asset-version.mjs';
+import { staleCssRefs, staleRefs } from './asset-version.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP_DIR = /(^|[/\\])(node_modules|\.git|\.shots|_scaffold-backup|dist)([/\\]|$)/;
@@ -105,6 +105,17 @@ for (const f of htmls) {
     ?.map((t) => t.replace(/\s+/g, ' ')) || [];
 }
 pass(`页面检查：${htmls.length} 个 HTML`);
+
+/* CSS 里的 url() 同样吃一年 immutable 缓存：版本号必须是图片内容哈希。 */
+const cssFiles = files.filter((f) => f.endsWith('.css'));
+for (const f of cssFiles) {
+  const stale = staleCssRefs(fs.readFileSync(f, 'utf8'), f, ROOT);
+  if (stale.length) {
+    fail(`${rel(f)} CSS 资源版本号不是内容哈希：` +
+      stale.slice(0, 3).map((x) => `${x.url}=${x.actual}（应为 ${x.want || '存在文件'}）`).join('；'));
+  }
+}
+pass(`CSS 资源检查：${cssFiles.length} 个文件`);
 
 /* ── 6. 三语结构 ──
    这里只做"节点数"的量级对照（快、够用）；真正的逐节点对齐由 i18n-lock.mjs 负责。

@@ -48,13 +48,13 @@
 
 <!-- 首屏关键资源预载（hero 视频按 preload="none" 惰性策略由 JS 决定是否加载，不预载，
      避免与 LCP 图片争抢带宽） -->
-<link rel="preload" as="image" href="/assets/img/hero-mall.webp" fetchpriority="high" />
+<link rel="preload" as="image" href="/assets/img/hero-mall.webp?v=562301348423" fetchpriority="high" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffffff'/%3E%3Cpath d='M16 5.5 25.5 11v10L16 26.5 6.5 21V11z' fill='none' stroke='%230B0D11' stroke-width='1.6'/%3E%3Cpath d='M16 11.5 20.5 14v4L16 20.5 11.5 18v-4z' fill='%232F80FF'/%3E%3C/svg%3E" />
-<link rel="icon" type="image/png" sizes="any" href="/assets/img/logo-mark.png" />
-<link rel="apple-touch-icon" href="/assets/img/logo-mark.png" />
+<link rel="icon" type="image/png" sizes="any" href="/assets/img/logo-mark.png?v=b94c38a81d4a" />
+<link rel="apple-touch-icon" href="/assets/img/logo-mark.png?v=b94c38a81d4a" />
 <script src="/assets/js/flags.js?v=dc06e6f49fae"></script>
 <link rel="stylesheet" href="/assets/css/base.css?v=080b2f0596f6" />
-<link rel="stylesheet" href="/assets/css/site.css?v=c6d08b45ffdd" />
+<link rel="stylesheet" href="/assets/css/site.css?v=df2238b64c87" />
 <link rel="stylesheet" href="/assets/css/responsive.css?v=b1780f44f823" />
 <noscript><style>.reveal,.anim{opacity:1!important;transform:none!important}.faq__item p{display:block!important}</style></noscript>
 
@@ -601,7 +601,7 @@
   <div class="nav__inner">
     <a class="brand" href="#hero" aria-label="SUMMON MECHA">
       <span class="brand__mark brand__mark--img" aria-hidden="true">
-        <img src="/assets/img/logo-mark.png" alt="" width="60" height="34" decoding="async" />
+        <img src="/assets/img/logo-mark.png?v=b94c38a81d4a" alt="" width="60" height="34" decoding="async" />
       </span>
       <span class="brand__text">
         <span class="brand__en">SUMMON MECHA</span>
@@ -645,7 +645,7 @@
          ⚠️ 这里**不能加 loop**：播完要停在最后一帧停留 3 秒再重播，
          交给浏览器原生 loop 会立刻重播，停留无从谈起（逻辑在 main.js）。 -->
     <video class="hero__video" id="heroVideo" muted playsinline preload="none">
-      <source src="/assets/video/hero.mp4" type="video/mp4" />
+      <source src="/assets/video/hero.mp4?v=d7f91d481c5d" type="video/mp4" />
     </video>
 
     <!-- 真实部署场景轮播：慢速推拉 + 交叉淡入 -->
@@ -802,7 +802,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--retail"></div><div class="media__photo"><img src="/assets/img/sol-retail.webp" alt="商场机器人互动体验" loading="lazy" decoding="async"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--retail"></div><div class="media__photo"><img src="/assets/img/sol-retail.webp?v=171aed8b2bab" alt="商场机器人互动体验" loading="lazy" decoding="async"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.1.tag">商业零售 · Retail</span>
             <h3 data-i18n="sol.1.name">商场机器人互动体验</h3>
@@ -812,7 +812,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--hotel"></div><div class="media__photo"><img src="/assets/img/sol-hospitality.webp" alt="酒店智能接待服务机器人" loading="lazy" decoding="async"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--hotel"></div><div class="media__photo"><img src="/assets/img/sol-hospitality.webp?v=3ec3b7b316f4" alt="酒店智能接待服务机器人" loading="lazy" decoding="async"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.2.tag">酒店服务 · Hospitality</span>
             <h3 data-i18n="sol.2.name">酒店智能接待服务</h3>
@@ -822,7 +822,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--events"></div><div class="media__photo"><img src="/assets/img/sol-events.webp" alt="展会机器人导览" loading="lazy" decoding="async"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--events"></div><div class="media__photo"><img src="/assets/img/sol-events.webp?v=1e1a9bc73d61" alt="展会机器人导览" loading="lazy" decoding="async"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.3.tag">活动展会 · Events</span>
             <h3 data-i18n="sol.3.name">展会机器人导览</h3>
@@ -832,7 +832,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--tourism"></div><div class="media__photo"><img src="/assets/img/sol-tourism.webp" alt="文旅互动演艺机器人" loading="lazy" decoding="async"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--tourism"></div><div class="media__photo"><img src="/assets/img/sol-tourism.webp?v=2427c97784c6" alt="文旅互动演艺机器人" loading="lazy" decoding="async"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.4.tag">文旅娱乐 · Tourism</span>
             <h3 data-i18n="sol.4.name">文旅互动演艺</h3>
@@ -842,7 +842,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--edu"></div><div class="media__photo"><img src="/assets/img/sol-education.webp" alt="教育科研机器人平台" loading="lazy" decoding="async"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--edu"></div><div class="media__photo"><img src="/assets/img/sol-education.webp?v=5da5f0f7f47d" alt="教育科研机器人平台" loading="lazy" decoding="async"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.5.tag">教育科研 · Education</span>
             <h3 data-i18n="sol.5.name">教育与科研平台</h3>
@@ -852,7 +852,7 @@
         </article>
 
         <article class="ind reveal">
-          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--enterprise"></div><div class="media__photo"><img src="/assets/img/sol-enterprise.webp" alt="企业品牌科技展示机器人" loading="lazy" decoding="async"></div></div>
+          <div class="ind__media media"><span class="ind__type t-rent">租</span><div class="art art--enterprise"></div><div class="media__photo"><img src="/assets/img/sol-enterprise.webp?v=4aed1f197163" alt="企业品牌科技展示机器人" loading="lazy" decoding="async"></div></div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.6.tag">企业展示 · Enterprise</span>
             <h3 data-i18n="sol.6.name">企业品牌科技展示</h3>
@@ -864,7 +864,7 @@
         <article class="ind ind--robot reveal">
           <div class="ind__media media"><span class="ind__type t-sale">售</span>
             <div class="art art--humanoid"></div>
-            <div class="media__photo"><img src="/assets/img/eco-humanoid.webp" alt="人形机器人" loading="lazy" decoding="async"></div>
+            <div class="media__photo"><img src="/assets/img/eco-humanoid.webp?v=6955a736de64" alt="人形机器人" loading="lazy" decoding="async"></div>
           </div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.tag.robot">机器人矩阵 · Robots</span>
@@ -887,7 +887,7 @@
         <article class="ind ind--robot reveal">
           <div class="ind__media media"><span class="ind__type t-rent">租</span>
             <div class="art art--ai"></div>
-            <div class="media__photo"><img src="/assets/img/eco-ai.webp" alt="AI 互动机器人" loading="lazy" decoding="async"></div>
+            <div class="media__photo"><img src="/assets/img/eco-ai.webp?v=b22e91e5075a" alt="AI 互动机器人" loading="lazy" decoding="async"></div>
           </div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.tag.robot">机器人矩阵 · Robots</span>
@@ -900,7 +900,7 @@
         <article class="ind ind--robot reveal">
           <div class="ind__media media"><span class="ind__type t-sale">售</span>
             <div class="art art--industrial"></div>
-            <div class="media__photo"><img src="/assets/img/eco-industrial.webp" alt="工业机器人" loading="lazy" decoding="async"></div>
+            <div class="media__photo"><img src="/assets/img/eco-industrial.webp?v=7ec7d30a1555" alt="工业机器人" loading="lazy" decoding="async"></div>
           </div>
           <div class="ind__body">
             <span class="tag" data-i18n="sol.tag.robot">机器人矩阵 · Robots</span>

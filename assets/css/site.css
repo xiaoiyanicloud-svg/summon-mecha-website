@@ -171,10 +171,10 @@
 }
 .hero__scene.is-on{ opacity:1; }
 
-.hero__scene[data-scene="mall"] { background-image:url("../img/hero-mall.webp"); }
-.hero__scene[data-scene="hotel"]{ background-image:url("../img/hero-hotel.webp"); }
-.hero__scene[data-scene="expo"] { background-image:url("../img/hero-expo.webp"); }
-.hero__scene[data-scene="event"]{ background-image:url("../img/hero-event.jpg"); }
+.hero__scene[data-scene="mall"] { background-image:url("../img/hero-mall.webp?v=562301348423"); }
+.hero__scene[data-scene="hotel"]{ background-image:url("../img/hero-hotel.webp?v=3ec3b7b316f4"); }
+.hero__scene[data-scene="expo"] { background-image:url("../img/hero-expo.webp?v=967cd2a9d9ab"); }
+.hero__scene[data-scene="event"]{ background-image:url("../img/hero-event.jpg?v=a918459cd552"); }
 
 /* 每个场景推拉方向不同，避免看出是同一套动作 */
 .hero__reel .is-on[data-scene="mall"] { animation:kbA var(--dwell, 7s) var(--e-io) forwards; }

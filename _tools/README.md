@@ -15,7 +15,7 @@
 | `admin-ui-gate.mjs` | 后台 HTML 骨架与 CSS/JS 资源拆分、资源鉴权标记 |
 | `docs-gate.mjs` | README 目录树与 `_tools` 索引不漂移 |
 | `ci-gate.mjs` | CI 只跑 `npm test`，关键门禁不得从 package 消失 |
-| `asset-version.mjs` | CSS/JS 引用解析与 SHA256 内容哈希（LF 归一，`bump` / `check` 共用） |
+| `asset-version.mjs` | HTML/CSS 本地资源解析与 SHA256 内容哈希（LF 归一，`bump` / `check` 共用） |
 | `check.mjs` | HTML/资源/页面基础检查 |
 | `deploy-manifest.mjs` | Dockerfile COPY 清单覆盖所有公开页面 |
 | `package-static.mjs` | 生成/校验 `dist` 发布包 allowlist |
@@ -45,7 +45,7 @@
 | 文件 | 用途 |
 |---|---|
 | `archive-drill.mjs` | 30MB 归档演练，验证轮换/恢复边界 |
-| `bump.mjs` | 按目标文件 SHA256 重写 CSS/JS 版本参数，自动补缺失 |
+| `bump.mjs` | 按目标文件 SHA256 重写 HTML/CSS 资源版本，自动补缺失 |
 | `reset-admin.mjs` | 重置后台口令哈希（人工应急） |
 | `sync-products.mjs` | 从商品源同步 `products.json` |
 | `products.sample.json` | 商品库样例数据 |
