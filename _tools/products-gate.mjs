@@ -52,6 +52,7 @@ const sample = JSON.parse(fs.readFileSync(process.env.SAMPLE_FILE, 'utf8'));
 fs.writeFileSync(file, JSON.stringify(sample));
 fs.utimesSync(file, 1700000000, 1700000000);
 const first = p.load().products[0].name.zh;
+const v1 = p.version();
 const st = fs.statSync(file);
 const changed = JSON.parse(JSON.stringify(sample));
 changed.products[0].name.zh = changed.products[0].name.zh.replace('迎', '欢');
@@ -59,8 +60,9 @@ fs.writeFileSync(file, JSON.stringify(changed));
 fs.utimesSync(file, 1700000000, 1700000000);
 setTimeout(function () {
   const second = p.load().products[0].name.zh;
+  const v2 = p.version();
   const after = fs.statSync(file);
-  console.log(JSON.stringify({ first: first, second: second, expected: changed.products[0].name.zh,
+  console.log(JSON.stringify({ first: first, second: second, expected: changed.products[0].name.zh, v1: v1, v2: v2,
     mtimeSame: after.mtimeMs === st.mtimeMs, sizeSame: after.size === st.size }));
 }, 30);
 `;
@@ -76,7 +78,8 @@ setTimeout(function () {
   let parsed = null;
   try { parsed = JSON.parse(String(r.stdout || '').trim().split(/\r?\n/).pop()); } catch (e) { /* noop */ }
   check('同 mtime / 同 size 替换仍能刷新缓存',
-    r.status === 0 && parsed && parsed.mtimeSame && parsed.sizeSame && parsed.first !== parsed.second && parsed.second === parsed.expected,
+    r.status === 0 && parsed && parsed.mtimeSame && parsed.sizeSame && parsed.first !== parsed.second &&
+      parsed.second === parsed.expected && parsed.v1 !== parsed.v2,
     'status=' + r.status + ' parsed=' + JSON.stringify(parsed) + ' stderr=' + String(r.stderr || '').trim().slice(-120));
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* noop */ }
 }

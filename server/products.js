@@ -80,10 +80,12 @@ function load() {
   return cache.data;
 }
 
-/* 缓存 key 用的版本号：文件 version 字段或 mtime */
+/* 缓存 key 用的版本号：文件 version 字段 + 文件签名。
+   只用 mtime 会让“同 mtime 但 ctime/size 已变”的商品库在 recommend
+   的 10 分钟缓存里继续命中旧结果。 */
 function version() {
   load();
-  return cache.data ? String(cache.data.version || cache.mtimeMs) : '0';
+  return cache.data ? String((cache.data.version || cache.mtimeMs) + '|' + cache.sig) : '0';
 }
 
 function all() {
