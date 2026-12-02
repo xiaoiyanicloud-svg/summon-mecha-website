@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const store = require('./store');
 const products = require('./products');
+const config = require('./config');
 
 /* 管理后台可下发规则覆盖（data/rules.json），带 mtime 缓存 */
 let rulesCache = { mtime: 0, rules: null };
@@ -41,9 +42,9 @@ function activeRules() {
   } catch (e) { return null; }
 }
 
-const LLM_API_KEY = process.env.LLM_API_KEY || '';
-const LLM_BASE_URL = (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-const LLM_MODEL = process.env.LLM_MODEL || 'gpt-4o-mini';
+const LLM_API_KEY = config.LLM_API_KEY;
+const LLM_BASE_URL = config.LLM_BASE_URL;
+const LLM_MODEL = config.LLM_MODEL;
 
 /* ── 规则引擎：三语关键词 → 方案集。字段为 {zh,en,ja} ── */
 const RULES = [

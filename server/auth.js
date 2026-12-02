@@ -8,13 +8,14 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
+const config = require('./config');
 
 /* 口令：三级来源——data/admin.json（后台改密写入，scrypt+盐）优先，
    其次环境变量 ADMIN_PASSWORD，最后默认值（index.js 启动时打警告） */
 /* 口令文件必须跟着 DATA_DIR 走。
    原来写死 __dirname/data/admin.json：Docker 里把 ./server/data 挂成卷时，
    后台改的密码会写进镜像里的临时目录，一重新部署就回到默认口令 —— 而且没有任何报错。 */
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const DATA_DIR = config.DATA_DIR;
 const PW_FILE = path.join(DATA_DIR, 'admin.json');
 let pwCache = null;
 let pwLoaded = false;      // 已尝试读过（没文件也算读过）——避免每个请求都 ENOENT 一次
@@ -149,7 +150,7 @@ async function checkPassword(input) {
     }
     return ok;
   }
-  const ok = safeEqual(String(input), process.env.ADMIN_PASSWORD || 'summon2026');
+  const ok = safeEqual(String(input), config.ADMIN_PASSWORD || 'summon2026');
   /* 文件在但读不懂（半截 JSON / 手工改错）：用 env 口令登进来之后就地重写，
      否则每次登录都只能靠 env，且没人知道口令文件已经坏了。 */
   if (ok && pwBroken) {
@@ -177,7 +178,7 @@ function status() {
       n: algo === 'scrypt' ? (c.N || SCRYPT_LEGACY.N) : null,
     };
   }
-  if (process.env.ADMIN_PASSWORD) return { source: 'env', algo: 'env', updatedAt: null };
+  if (config.ADMIN_PASSWORD) return { source: 'env', algo: 'env', updatedAt: null };
   return { source: 'default', algo: 'default', updatedAt: null };
 }
 

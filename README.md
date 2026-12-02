@@ -449,6 +449,8 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 `CONTACT_RATE_MAX`(5/时/IP) / `RECOMMEND_RATE_MAX`(30/分/IP) /
 `LLM_API_KEY` `LLM_BASE_URL` `LLM_MODEL`（可选真实 AI）。
 
+所有服务端变量只在 `server/config.js` 读取并做类型/范围校验；`PORT=0`、`LEADS_FSYNC=maybe`、`CONTACT_RATE_MAX=abc` 这类值会直接让进程启动失败，不再静默回落到默认值。`docker-compose.yml` 已列全 24 个服务端键，`.env` 中的值会真正进容器；`config-gate.mjs` 负责三处对齐，并在 CI 里用非默认值跑一次 compose 容器校验。
+
 ### 安全与合规基线
 
 - 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy / HSTS / upgrade-insecure-requests）；**API 响应同样携带安全头**（2026-09-21）。
@@ -586,6 +588,7 @@ node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升
 node _tools/smoke.mjs            # 同上，默认也是临时实例；传 baseUrl 才打指定服务
 node _tools/smoke.mjs http://127.0.0.1:8788   # 打线上/本机常驻实例（会写一条 source=smoke 的测试线索）
 node _tools/deploy-manifest.mjs # Dockerfile COPY 必须覆盖全部公开页（含 en/ ja/）
+node _tools/config-gate.mjs      # 服务端 env 只能从 config.js 读；.env.example / compose 24+2 键对齐；5 个非法值必须启动失败
 node _tools/static-allowlist.mjs # 静态服务 allowlist 与磁盘公开页双向一致；根目录非公开文件不得放行
 node _tools/package-static.mjs --check # 静态发布包只许公开文件，不得混入 server/ 与 *.md
 node _tools/restore-test.mjs --self-test # 恢复校验：2 条记录 + merge + delete 必须折叠通过
@@ -722,11 +725,11 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ### 10.6 CI 门禁
 
-`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → static-allowlist.mjs → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → smoke.mjs**，
+`.github/workflows/ci.yml`：push / PR 到 `main` 时自动按顺序跑 **语法检查 → check.mjs → gen-doc-lang.mjs --check → i18n-lock.mjs --check → i18n-text.mjs --check → i18n-meta.mjs --check → url-gate.mjs → offsite-backup.mjs --self-test → config-gate.mjs → static-allowlist.mjs → hardening.mjs → store-regress.mjs → restore-test.mjs --self-test → restore-regress.mjs → auth-regress.mjs → smoke.mjs**，
 任一失败即红。本地等价命令：
 
 ```bash
-npm test          # 串行全量（含 URL 闭环、静态 allowlist、存储层与认证回归）
+npm test          # 串行全量（含 URL 闭环、配置门禁、静态 allowlist、存储层与认证回归）
 npm run test:store  # 只跑存储层回归（66 条断言，约 13 秒）
 npm run test:auth   # 只跑认证与限流回归（40 条断言，约 20 秒）
 npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）

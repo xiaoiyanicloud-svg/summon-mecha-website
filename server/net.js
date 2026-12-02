@@ -15,19 +15,11 @@
    旧实现取第一段 = 取攻击者自己填的字符串，换一个字符串就换一个"IP"，
    限频、审计、封禁全部失效（审计里实测 10 次伪造 XFF 全部 403、不触发 429）。
    多级代理（CDN → Nginx）用 TRUST_PROXY_HOPS 声明跳数。 */
-const TRUST_PROXY = /^(1|true|yes|on)$/i.test(String(process.env.TRUST_PROXY || ''));
-const TRUST_PROXY_HOPS = (function () {
-  const n = parseInt(process.env.TRUST_PROXY_HOPS || '1', 10);
-  return Number.isFinite(n) && n >= 1 && n <= 10 ? n : 1;
-})();
-/* 用哪个头取客户端 IP。默认 xff（Nginx/Caddy 直连场景）。
-   Cloudflare 场景必须显式设 cf：CF 会给 XFF 追加自己的边缘地址，
-   只配 HOPS=1 会把"所有访客"识别成同一台 CF 边缘节点（限频立刻全站生效）。
-   不自动猜头：任何"看到哪个用哪个"的写法，都等于允许攻击者用另一个头覆盖判定。 */
-const TRUST_PROXY_HEADER = (function () {
-  const v = String(process.env.TRUST_PROXY_HEADER || 'xff').toLowerCase();
-  return ['xff', 'cf', 'real'].indexOf(v) >= 0 ? v : 'xff';
-})();
+const config = require('./config');
+
+const TRUST_PROXY = config.TRUST_PROXY;
+const TRUST_PROXY_HOPS = config.TRUST_PROXY_HOPS;
+const TRUST_PROXY_HEADER = config.TRUST_PROXY_HEADER;
 
 function first(value) {
   if (typeof value !== 'string' || !value) return '';

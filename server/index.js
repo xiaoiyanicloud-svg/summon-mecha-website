@@ -18,10 +18,11 @@ const store = require('./store');
 const dochead = require('./dochead');
 const auth = require('./auth');
 const limits = require('./limits');
+const config = require('./config');
 const { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS, TRUST_PROXY_HEADER } = require('./net');
 const { isPublicStatic } = require('./public');
 
-const PORT = parseInt(process.env.PORT || '8788', 10);
+const PORT = config.PORT;
 const ROOT = path.resolve(__dirname, '..');
 
 /* 部署辅助目录一律不许经 HTTP 读出。
@@ -464,7 +465,7 @@ function route(req, res) {
     const stored = store.readJson('settings.json', {});
     const base = (stored && typeof stored === 'object' && !Array.isArray(stored)) ? stored : {};
     return send(res, 200, {
-      settings: Object.assign({}, base, { ai: { llmEnabled: !!process.env.LLM_API_KEY } }),
+      settings: Object.assign({}, base, { ai: { llmEnabled: !!config.LLM_API_KEY } }),
     });
   }
 
@@ -497,8 +498,8 @@ function route(req, res) {
 
   if (pathname === '/api/contact' && req.method === 'POST') {
     if (gate(res, 'c', req,
-        parseInt(process.env.CONTACT_RATE_MAX || '5', 10), 3600000,
-        parseInt(process.env.CONTACT_GLOBAL_MAX || '600', 10))) return;
+        config.CONTACT_RATE_MAX, 3600000,
+        config.CONTACT_GLOBAL_MAX)) return;
     return readJson(req, 16 * 1024)
       .then(function (body) { return handleContact(body, req); })
       .then(function (r) { send(res, r.status, r.body); })
@@ -511,7 +512,7 @@ function route(req, res) {
 
   /* D3: 前端错误上报（填补"后端挂了无感知"的反向盲区：前端 JS 故障可观测） */
   if (pathname === '/api/log' && req.method === 'POST') {
-    if (gate(res, 'log', req, 20, 60000, parseInt(process.env.LOG_GLOBAL_MAX || '300', 10))) return;
+    if (gate(res, 'log', req, 20, 60000, config.LOG_GLOBAL_MAX)) return;
     return readJson(req, 8 * 1024)
       .then(function (body) {
         const msgs = Array.isArray(body.msgs) ? body.msgs.slice(0, 10) : [];
@@ -535,8 +536,8 @@ function route(req, res) {
 
   if (pathname === '/api/recommend' && req.method === 'POST') {
     if (gate(res, 'r', req,
-        parseInt(process.env.RECOMMEND_RATE_MAX || '30', 10), 60000,
-        parseInt(process.env.RECOMMEND_GLOBAL_MAX || '900', 10))) return;
+        config.RECOMMEND_RATE_MAX, 60000,
+        config.RECOMMEND_GLOBAL_MAX)) return;
     return readJson(req, 4 * 1024)
       .then(function (body) { return handleRecommend(body); })
       .then(function (r) { send(res, 200, r); })
@@ -586,7 +587,7 @@ setInterval(function () { backupData(); }, 24 * 3600 * 1000).unref();
    计数同时暴露在 /api/health 的 fatals 字段上，监控能看到"它在硬撑"。 */
 let fatalCount = 0;
 let fatalFirstAt = 0;
-const FATAL_LIMIT = parseInt(process.env.FATAL_LIMIT || '5', 10);
+const FATAL_LIMIT = config.FATAL_LIMIT;
 const FATAL_WINDOW = 60 * 1000;
 
 function onFatal(kind, e) {
@@ -619,7 +620,7 @@ store.init();
 server.listen(PORT, function () {
   console.log('SUMMON MECHA server → http://localhost:' + PORT);
   console.log('管理后台         → http://localhost:' + PORT + '/admin');
-  if (!process.env.ADMIN_PASSWORD) {
+  if (!config.ADMIN_PASSWORD) {
     console.warn('⚠ 未设置 ADMIN_PASSWORD，管理后台使用默认口令 "summon2026" —— 公网部署前务必在 .env 中修改！');
   }
   if (!TRUST_PROXY) {
@@ -627,7 +628,7 @@ server.listen(PORT, function () {
       '但若跑在 Nginx / Vercel / Cloudflare 后面，请设 TRUST_PROXY=1，否则所有访客会被当成同一个 IP，限频会把全站锁死。');
   }
   console.log('线索文件         → ' + (store.leadsBytes() / 1048576).toFixed(2) + 'MB（上限 ' +
-    (parseInt(process.env.LEADS_MAX_BYTES || '', 10) > 0 ? (parseInt(process.env.LEADS_MAX_BYTES, 10) / 1048576).toFixed(0) : '64') +
+    (config.LEADS_MAX_BYTES / 1048576).toFixed(0) +
     'MB，超出自动归档到 server/data/archive/）');
 
   /* 端口已经可用之后再打快照，并再等 3 秒避开首个请求的冷解析。

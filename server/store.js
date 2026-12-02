@@ -9,19 +9,18 @@ const path = require('path');
 const crypto = require('crypto');
 const fsp = fs.promises;
 const { pipeline } = require('stream/promises');
+const config = require('./config');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const DATA_DIR = config.DATA_DIR;
 const LEADS_FILE = path.join(DATA_DIR, 'leads.jsonl');
 const RESTORE_JOURNAL = path.join(DATA_DIR, 'restore-journal.json');
 
 /* 线索文件体积上限（默认 64MB ≈ 15 万条）。
    这是最后一个没有上限的增长点：分布式换 IP + 换邮箱可以合法地把文件写到把磁盘占满，
    而磁盘满会连带把备份、日志、配置全写不进去。达到上限时把老文件整体归档到
-   data/archive/，新文件从空开始 —— 数据不丢，热路径有界。 */
-const LEADS_MAX_BYTES = (function () {
-  const n = parseInt(process.env.LEADS_MAX_BYTES || '', 10);
-  return Number.isFinite(n) && n > 0 ? n : 64 * 1024 * 1024;
-})();
+   data/archive/，新文件从空开始 —— 数据不丢，热路径有界。
+   非法值由 config.js 启动失败，不再静默回落默认值。 */
+const LEADS_MAX_BYTES = config.LEADS_MAX_BYTES;
 const ARCHIVE_DIR = path.join(DATA_DIR, 'archive');
 const ARCHIVE_KEEP = 12;
 
@@ -32,7 +31,7 @@ function ensureDir() { fs.mkdirSync(DATA_DIR, { recursive: true }); }
    整机掉电 / 内核崩溃会丢最后若干行 —— 而丢的正好是刚收到、还没进快照的那条线索。
    这里把「写 → fdatasync → 关」走全；rename 之后同步目录项。
    LEADS_FSYNC=0 只给一次性/CI 环境用：等于把 RPO 交还给运气，/api/health 会显示 off。 */
-const FSYNC = process.env.LEADS_FSYNC !== '0';
+const FSYNC = config.LEADS_FSYNC;
 
 function fsyncFile(file) {
   const fd = fs.openSync(file, 'r+');
@@ -79,11 +78,17 @@ let pruneWarned = false;
 /* 归档清理：**没有异地副本就不删**。
    归档是这台机器上唯一一份历史线索，删掉就真的没有了。OFFSITE_DIR 配好
    （NAS / 移动硬盘 / 云盘同步目录，见 _tools/offsite-backup.mjs）之后才允许按份数淘汰。 */
+function hasOffsiteDir() {
+  if (!config.OFFSITE_DIR) return false;
+  try { return fs.statSync(config.OFFSITE_DIR).isDirectory(); } catch (e) { return false; }
+}
+
 function pruneArchives(dir, keepN) {
-  if (!process.env.OFFSITE_DIR) {
+  let offsiteReady = hasOffsiteDir();
+  if (!offsiteReady) {
     if (!pruneWarned) {
       pruneWarned = true;
-      console.warn('[store] 未配置 OFFSITE_DIR，归档只增不删（否则历史线索只剩这一份，删了就没了）');
+      console.warn('[store] OFFSITE_DIR 未配置或当前不可访问，归档只增不删（否则历史线索只剩这一份，删了就没了）');
     }
     return;
   }
@@ -198,7 +203,7 @@ function rotateIfNeeded() {
     pruneArchives(ARCHIVE_DIR, ARCHIVE_KEEP);
     console.warn('[store] leads.jsonl 已达 ' + (size / 1048576).toFixed(1) + 'MB 上限，归档到 ' +
       path.relative(DATA_DIR, dst) + '（当前保留策略：' +
-      (process.env.OFFSITE_DIR ? '最多 ' + ARCHIVE_KEEP + ' 份' : '不删除，需配置 OFFSITE_DIR') + '）');
+      (hasOffsiteDir() ? '最多 ' + ARCHIVE_KEEP + ' 份' : '不删除，需配置可访问的 OFFSITE_DIR') + '）');
     return true;
   } catch (e) {
     console.error('[store] 归档失败，继续追加：', e.message);
@@ -670,6 +675,7 @@ let lastSnapshotAt = 0;
 let leadsAtSnapshot = -1;
 const SNAPSHOT_GAP = 6 * 3600 * 1000;   // 最短间隔 6 小时
 let snapshotRunning = false;             // 同一时刻只允许一份快照在写
+const SNAPSHOT_TOKEN = crypto.randomBytes(4).toString('hex');
 function isSnapshotRunning() { return snapshotRunning; }
 
 /* 异步版快照前的收尾：复制过程中可能有 append 落进来，副本最后一行可能是半截。
@@ -733,10 +739,10 @@ async function snapshotData() {
     const base = path.join(dir, 'snap-' + stamp);
     if (fs.existsSync(base)) return { dir: base, files: 0, skipped: true };
 
-    partial = base + '.' + process.pid + '.partial';
+    partial = base + '.' + process.pid + '.' + SNAPSHOT_TOKEN + '.partial';
     /* 上次崩溃留下的半份：直接丢掉，绝不能让它被当成完整快照同步出去。
-       带 pid 是为了两个进程（或测试里两个 store 实例）同分钟启动时各写各的，
-       不能共用一个 .partial 目录。 */
+       pid 区分跨进程，SNAPSHOT_TOKEN 区分同进程的两个 store 实例（测试会这样加载），
+       同分钟启动也必须各写各的，不能共用一个 .partial 目录。 */
     try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
     await fsp.mkdir(partial, { recursive: true });
     const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'admin.json', 'products.json'];

@@ -9,9 +9,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
+const config = require('./config');
 
-const NOTIFY_WEBHOOK_URL = process.env.NOTIFY_WEBHOOK_URL || '';
-const IP_SALT = process.env.IP_SALT || 'summon-mecha-default-salt';
+const NOTIFY_WEBHOOK_URL = config.NOTIFY_WEBHOOK_URL;
+const IP_SALT = config.IP_SALT || 'summon-mecha-default-salt';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 

@@ -24,12 +24,13 @@ const BASE = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-regress-'));
 
 const storePath = path.join(ROOT, 'server', 'store.js');
 const contactPath = path.join(ROOT, 'server', 'contact.js');
+const configPath = path.join(ROOT, 'server', 'config.js');
 
 /* 每个场景用独立的 DATA_DIR，并且必须把 store/contact 从 require 缓存里清掉 ——
    DATA_DIR 与 LEADS_MAX_BYTES 都是模块加载时求值的。 */
 function load(env) {
   for (const k of Object.keys(require.cache)) {
-    if (k === storePath || k === contactPath) delete require.cache[k];
+    if (k === storePath || k === contactPath || k === configPath) delete require.cache[k];
   }
   ['DATA_DIR', 'LEADS_MAX_BYTES', 'OFFSITE_DIR', 'LEADS_FSYNC'].forEach((k) => { delete process.env[k]; });
   Object.assign(process.env, env);

@@ -13,18 +13,16 @@ const recommend = require('./recommend');
 const ui = require('./admin-ui');
 const { clientIp } = require('./net');
 const limits = require('./limits');
+const config = require('./config');
 const DATA_DIR_LOG = require('./store').DATA_DIR;
 
-const LOGIN_RATE_MAX = parseInt(process.env.ADMIN_LOGIN_RATE_MAX || '8', 10);
-const LOGIN_GLOBAL_MAX = parseInt(process.env.ADMIN_LOGIN_GLOBAL_MAX || '200', 10);
+const LOGIN_RATE_MAX = config.ADMIN_LOGIN_RATE_MAX;
+const LOGIN_GLOBAL_MAX = config.ADMIN_LOGIN_GLOBAL_MAX;
 const LOGIN_WINDOW = 15 * 60 * 1000;
 /* 导入是唯一一个合理的大 body：15 万条线索导出约 22–34MB（字段多少决定），
    LEADS_MAX_BYTES 默认 64MB 的文件转成 JSON 数组还会再涨；旧 256KB 只能导回 1%。
-   默认 128MB；非法值回落到默认，不让配置错误把导入静默关死。 */
-const IMPORT_MAX_BYTES = (function () {
-  const n = parseInt(process.env.ADMIN_IMPORT_MAX_BYTES || '', 10);
-  return Number.isFinite(n) && n > 0 ? n : 128 * 1024 * 1024;
-})();
+   默认 128MB；非法值由 config.js 启动失败，不再静默回落。 */
+const IMPORT_MAX_BYTES = config.ADMIN_IMPORT_MAX_BYTES;
 
 /* 操作审计：登录已有记录；关键写操作统一走这里，追记到 admin-log.jsonl */
 function logAct(ip, action, detail) {
@@ -233,8 +231,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
        RSS 峰值 +48/+176/+252MB，30MB 时公开 health 被同步解析堵住 496ms
        （见 DRILL-2026-12-01-archive.md）。内存大的机器可调高。
        阈值可用 ADMIN_ARCHIVE_INLINE_MAX 调整（测试用小值验证降级分支）。 */
-    const envMax = parseInt(process.env.ADMIN_ARCHIVE_INLINE_MAX || '', 10);
-    const ARCHIVE_INLINE_MAX = Number.isFinite(envMax) && envMax > 0 ? envMax : 4 * 1024 * 1024;
+    const ARCHIVE_INLINE_MAX = config.ADMIN_ARCHIVE_INLINE_MAX;
     const archInfo = (function () { try { return store.archiveSummary(); } catch (e) { return { files: 0, bytes: 0 }; } })();
     const includeArchived = archInfo.bytes <= ARCHIVE_INLINE_MAX;
     let leads;
