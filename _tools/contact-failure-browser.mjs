@@ -169,9 +169,11 @@ try {
 
   check('失败后弹窗保持打开（输入不丢）', out.modalHidden === false, 'modalHidden=' + out.modalHidden);
   check('失败后显示表单级错误', out.errHidden === false, 'errHidden=' + out.errHidden);
-  check('错误文案明确写“提交失败”', /提交失败/.test(out.errText || ''), out.errText);
+  check('错误文案明确写失败', /提交失败|Submission failed|送信に失敗/.test(out.errText || ''), out.errText);
   check('错误文案给出邮箱兜底', /[^\s@]+@[^\s@]+\.[^\s@]+/.test(out.errText || ''), out.errText);
-  check('toast 不再显示成功文案', /提交失败/.test(out.toast || '') && !/已收到你的需求/.test(out.toast || ''), out.toast);
+  check('toast 不再显示成功文案',
+    /提交失败|Submission failed|送信に失敗/.test(out.toast || '') &&
+    !/已收到你的需求|Received\.|受け付けました/.test(out.toast || ''), out.toast);
   check('输入内容仍保留在表单', out.name === 'Failure Path' && out.message === 'KEEP-THIS-DRAFT', out.name + ' / ' + out.message);
 } finally {
   if (chrome) { try { chrome.kill(); } catch (e) { /* noop */ } }
