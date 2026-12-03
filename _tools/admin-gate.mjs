@@ -124,7 +124,7 @@ try {
   const js = await authed.text();
   check('登录后 /admin/app.js 可取',
     authed.status === 200 && /javascript/.test(authed.headers.get('content-type') || '') &&
-    js.includes('renderDash()') && js.length > 300,
+    js.includes("renderTab('dash')") && js.includes("import('./app-dash.js')") && js.length > 300,
     'status=' + authed.status + ' chars=' + js.length);
 } finally { cleanup(dir5, ctx5 && ctx5.child); }
 

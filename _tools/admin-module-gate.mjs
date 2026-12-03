@@ -2,7 +2,7 @@
 /* admin-module-gate.mjs — 后台客户端 ES module 依赖图门禁
    ─────────────────────────────────────────────────────────────
    1. 控制台 HTML 只加载 app.js 一个 module 入口；
-   2. app.js 显式 import core 与六个 tab 模块；
+   2. app.js 只静态 import core，六个 tab 模块按需动态 import；
    3. 每个 tab 模块显式 import core，并 export renderX；
    4. 客户端脚本不再挂 window.__ 函数，模块边界不靠全局变量；
    行为由 admin-browser.mjs（真实 Chrome）与 admin-inline-gate 兜底。
@@ -40,7 +40,11 @@ check('控制台只引用 /admin/app.js 入口', uiSrc.includes('/admin/app.js')
     .every(function (f) { return !uiSrc.includes('/admin/' + f); }));
 check('app.js 是 ES module（含 import）', /^import\s/m.test(appSrc));
 check('app.js import app-core.js', /from\s+['"]\.\/app-core\.js['"]/.test(appSrc));
-check('app.js import 六个 tab 模块', tabs.every(function (t) { return appSrc.includes("'./" + t[0] + "'") || appSrc.includes('"./' + t[0] + '"'); }));
+check('app.js 不静态 import 六个 tab 模块',
+  !/^import\s+[^;]*from\s+['"]\.\/app-(dash|leads|solutions|rules|logs|settings)\.js['"]/m.test(appSrc));
+check('app.js 动态 import 六个 tab 模块', tabs.every(function (t) {
+  return new RegExp("import\\(\\s*['\"]\\./" + t[0].replace('.', '\\.') + "['\"]\\s*\\)").test(appSrc);
+}));
 check('六个 tab 模块都 import app-core.js', tabSrcs.every(function (t) { return /from\s+['"]\.\/app-core\.js['"]/.test(t.src); }));
 check('六个 tab 模块都 export renderX', tabSrcs.every(function (t) { return new RegExp('export\\s+function\\s+' + t.render + '\\s*\\(').test(t.src); }));
 check('app.js 引用六个 renderX', tabs.every(function (t) { return appSrc.includes(t[1]); }),
@@ -53,4 +57,4 @@ if (failed) {
   console.error('✗ 后台客户端模块门禁失败：' + failed + ' 项');
   process.exit(1);
 }
-console.log('✅ 后台客户端模块门禁通过：1 个 module 入口 + ' + tabs.length + ' 个 tab 模块，依赖显式 import');
+console.log('✅ 后台客户端模块门禁通过：1 个 module 入口 + ' + tabs.length + ' 个 tab 模块按需动态 import');

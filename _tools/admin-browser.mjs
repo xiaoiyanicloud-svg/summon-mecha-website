@@ -55,6 +55,10 @@ function connect(wsUrl, events) {
       if (msg.method === 'Runtime.exceptionThrown') {
         events.exceptions.push(msg.params.exceptionDetails && msg.params.exceptionDetails.text || 'exception');
       }
+      if (msg.method === 'Network.requestWillBeSent') {
+        const req = msg.params && msg.params.request || {};
+        if (req.url && events.requests) events.requests.push(req.url);
+      }
       if (msg.method === 'Log.entryAdded') {
         const e = msg.params.entry || {};
         if (e.level === 'error' && /Content Security Policy|Refused to|Uncaught/i.test(e.text || '')) {
@@ -140,11 +144,12 @@ try {
   }
   if (!wsUrl) throw new Error('Chrome DevTools 未就绪');
 
-  const events = { exceptions: [], logs: [] };
+  const events = { exceptions: [], logs: [], requests: [] };
   const send = await connect(wsUrl, events);
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
+  await send('Network.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: "window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push({directive:e.violatedDirective,blocked:e.blockedURI,line:e.lineNumber});});",
   });
@@ -169,8 +174,12 @@ try {
   const loginStatus = loginResult.result && loginResult.result.result && loginResult.result.result.value;
   check('浏览器内登录返回 200', loginStatus === 200, 'status=' + loginStatus);
 
+  events.requests.length = 0;
   await send('Page.navigate', { url: BASE + '/admin' });
   await sleep(2200);
+  const countReq = function (file) {
+    return events.requests.filter(function (u) { return u.indexOf('/admin/' + file) >= 0; }).length;
+  };
   const admin = await send('Runtime.evaluate', {
     expression: "(function(){var s=document.querySelector('script[src=\"/admin/app.js\"]');return {title:document.title,shell:!!document.querySelector('.shell'),nav:document.querySelectorAll('.navitem').length,out:!!document.getElementById('out'),titleText:(document.getElementById('pagetitle')||{}).textContent||'',moduleType:s?s.getAttribute('type'):null,globalDash:typeof window.renderDash,globalApi:typeof window.api,csp:window.__csp||[]};})()",
     returnByValue: true,
@@ -183,6 +192,13 @@ try {
   check('控制台无 CSP violation', Array.isArray(av.csp) && av.csp.length === 0, JSON.stringify(av.csp));
   check('控制台无 CSP 日志', events.logs.length === 0, events.logs.join(' | '));
   check('控制台无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+  check('首屏只加载 core + 看板模块',
+    countReq('app-core.js') === 1 && countReq('app-dash.js') === 1 &&
+    ['app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+      .every(function (f) { return countReq(f) === 0; }),
+    ['core', 'dash', 'leads', 'solutions', 'rules', 'logs', 'settings']
+      .map(function (f) { return f + '=' + countReq(f === 'core' ? 'app-core.js' : f === 'dash' ? 'app-dash.js' : 'app-' + f + '.js'); }).join(' '));
+  const initialRequests = events.requests.slice();
 
   console.log('4) 线索表无内联事件，事件委托可用');
   const clickTab = await send('Runtime.evaluate', {
@@ -210,6 +226,9 @@ try {
   check('后台页面无内联事件属性', dv.attrs === 0, 'attrs=' + dv.attrs);
   check('状态变更走 /api/admin/leads/update', !!dv.upd && /\/api\/admin\/leads\/update/.test(dv.upd.url || '') && /"status":"won"/.test((dv.upd && dv.upd.body) || ''), JSON.stringify(dv.upd));
   check('委托操作后无 CSP violation', Array.isArray(dv.csp) && dv.csp.length === 0, JSON.stringify(dv.csp));
+  const leadsBefore = initialRequests.filter(function (u) { return u.indexOf('/admin/app-leads.js') >= 0; }).length;
+  check('点击线索前未加载 leads 模块', leadsBefore === 0, 'before=' + leadsBefore);
+  check('点击线索后才加载 leads 模块', countReq('app-leads.js') === 1, 'leads=' + countReq('app-leads.js'));
 
   console.log('5) 全部 tab 切换与渲染');
   for (const tab of ['dash', 'solutions', 'rules', 'logs', 'settings', 'leads']) {
@@ -227,12 +246,17 @@ try {
       JSON.stringify(v) + ' title=' + (v.title || ''));
   }
   check('全部 tab 切换后无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+  check('六个 tab 模块各只请求一次',
+    ['app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js', 'app-dash.js']
+      .every(function (f) { return countReq(f) === 1; }),
+    ['app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+      .map(function (f) { return f + '=' + countReq(f); }).join(' '));
 
   if (fail.length) {
     console.error('✗ 后台浏览器回归失败 ' + fail.length + ' 项');
     process.exitCode = 1;
   } else {
-    console.log('✅ 后台浏览器回归通过（ES module + CSP nonce + HSTS + 登录 + SPA 挂载）');
+    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + CSP nonce + HSTS + 登录 + SPA 挂载）');
   }
 } catch (e) {
   console.error('✗ 后台浏览器回归异常：' + (e && e.message));
