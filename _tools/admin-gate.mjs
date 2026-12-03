@@ -8,6 +8,7 @@
      production + 合法 admin.json → 启动成功（env 不是唯一来源）
      production + 损坏 admin.json + 无 env → 启动失败（不能回落到默认口令）
      development + 无任何口令 → 启动成功，保留本地默认口令
+     development + 登录 → HTML 资源带 ?v=、版本化缓存 immutable、裸 URL no-store
    ═══════════════════════════════════════════════════════════ */
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -114,6 +115,19 @@ try {
   check('development 默认口令可登录（仍是 200）', r.status === 200, 'status=' + r.status);
   const base = 'http://127.0.0.1:' + env.PORT;
   const cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  const loginHtml = await (await fetch(base + '/admin/login')).text();
+  const loginCss = (loginHtml.match(/href="([^"]*app\.css[^"]*)"/) || [])[1];
+  const loginJs = (loginHtml.match(/src="([^"]*login\.js[^"]*)"/) || [])[1];
+  check('登录页资源带内容版本',
+    !!loginCss && /[?&]v=[a-f0-9]+/.test(loginCss) && !!loginJs && /[?&]v=[a-f0-9]+/.test(loginJs),
+    (loginCss || '') + ' | ' + (loginJs || ''));
+  if (loginCss) {
+    const versionedCss = await fetch(base + loginCss);
+    const cache = versionedCss.headers.get('cache-control') || '';
+    check('版本化 CSS 可 immutable 缓存', versionedCss.status === 200 && /immutable/.test(cache), cache);
+  }
+  const rawCss = await fetch(base + '/admin/app.css');
+  check('裸 CSS URL 不缓存', /no-store/.test(rawCss.headers.get('cache-control') || ''), rawCss.headers.get('cache-control') || '');
   const pre = await fetch(base + '/admin/app.js');
   check('未登录 /admin/app.js 被拒', pre.status === 401, 'status=' + pre.status);
   const css = await fetch(base + '/admin/app.css');
@@ -124,8 +138,20 @@ try {
   const js = await authed.text();
   check('登录后 /admin/app.js 可取',
     authed.status === 200 && /javascript/.test(authed.headers.get('content-type') || '') &&
-    js.includes("renderTab('dash')") && js.includes("import('./app-dash.js')") && js.length > 300,
+    js.includes("renderTab('dash')") && js.includes("assetUrl('app-dash.js')") &&
+    js.includes('import.meta.url') && js.length > 300,
     'status=' + authed.status + ' chars=' + js.length);
+  const adminHtml = await (await fetch(base + '/admin', { headers: { cookie } })).text();
+  const appUrl = (adminHtml.match(/src="([^"]*app\.js[^"]*)"/) || [])[1];
+  check('控制台入口带内容版本', !!appUrl && /[?&]v=[a-f0-9]+/.test(appUrl), appUrl || '');
+  if (appUrl) {
+    const versionedApp = await fetch(base + appUrl, { headers: { cookie } });
+    const cache = versionedApp.headers.get('cache-control') || '';
+    check('版本化入口 private immutable 缓存',
+      versionedApp.status === 200 && /private/.test(cache) && /immutable/.test(cache), cache);
+  }
+  const rawApp = await fetch(base + '/admin/app.js', { headers: { cookie } });
+  check('裸入口 URL 不缓存', /no-store/.test(rawApp.headers.get('cache-control') || ''), rawApp.headers.get('cache-control') || '');
 } finally { cleanup(dir5, ctx5 && ctx5.child); }
 
 if (fail.length) {

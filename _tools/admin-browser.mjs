@@ -181,12 +181,13 @@ try {
     return events.requests.filter(function (u) { return u.indexOf('/admin/' + file) >= 0; }).length;
   };
   const admin = await send('Runtime.evaluate', {
-    expression: "(function(){var s=document.querySelector('script[src=\"/admin/app.js\"]');return {title:document.title,shell:!!document.querySelector('.shell'),nav:document.querySelectorAll('.navitem').length,out:!!document.getElementById('out'),titleText:(document.getElementById('pagetitle')||{}).textContent||'',moduleType:s?s.getAttribute('type'):null,globalDash:typeof window.renderDash,globalApi:typeof window.api,csp:window.__csp||[]};})()",
+    expression: "(function(){var s=document.querySelector('script[src^=\"/admin/app.js\"]');var c=document.querySelector('link[rel=\"stylesheet\"]');return {title:document.title,shell:!!document.querySelector('.shell'),nav:document.querySelectorAll('.navitem').length,out:!!document.getElementById('out'),titleText:(document.getElementById('pagetitle')||{}).textContent||'',moduleType:s?s.getAttribute('type'):null,versioned:!!(s&&/[?&]v=/.test(s.src)&&c&&/[?&]v=/.test(c.href)),globalDash:typeof window.renderDash,globalApi:typeof window.api,csp:window.__csp||[]};})()",
     returnByValue: true,
   });
   const av = admin.result && admin.result.result && admin.result.result.value || {};
   check('控制台 SPA 已挂载（.shell）', av.shell === true, JSON.stringify(av));
   check('控制台入口是 ES module', av.moduleType === 'module', JSON.stringify(av));
+  check('入口与样式 URL 带内容版本', av.versioned === true, JSON.stringify(av));
   check('模块不泄漏 renderDash/api 到 window', av.globalDash === 'undefined' && av.globalApi === 'undefined', JSON.stringify(av));
   check('侧边栏至少 1 个 tab', av.nav >= 1, 'nav=' + av.nav);
   check('控制台无 CSP violation', Array.isArray(av.csp) && av.csp.length === 0, JSON.stringify(av.csp));

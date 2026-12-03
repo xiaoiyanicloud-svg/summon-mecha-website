@@ -6,10 +6,12 @@
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
+const { assetUrl } = require('./admin-ui-assets');
+
 function page(inner, scriptSrcs, bare, nonce, module) {
   const nonceAttr = nonce ? ' nonce="' + nonce + '"' : '';
   const typeAttr = module ? ' type="module"' : '';
-  const styles = '<link rel="stylesheet" href="/admin/app.css">';
+  const styles = '<link rel="stylesheet" href="' + assetUrl('/admin/app.css') + '">';
   const list = Array.isArray(scriptSrcs) ? scriptSrcs : [scriptSrcs];
   const script = list.map(function (src) {
     return '<script' + nonceAttr + typeAttr + ' src="' + src + '"></script>';
@@ -32,7 +34,7 @@ function loginPage(nonce) {
     + '<button class="btn" id="go" style="width:100%">进入后台</button>'
     + '<p id="err" style="color:#d64545;margin-top:12px;min-height:20px"></p>'
     + '</div>',
-    '/admin/login.js',
+    assetUrl('/admin/login.js'),
     true,
     nonce
   );
@@ -64,7 +66,7 @@ function adminPage(nonce) {
     + '<div id="toast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1c1f26;color:#fff;padding:10px 20px;border-radius:8px;opacity:0;transition:opacity .3s;pointer-events:none"></div>'
     + '</main>',
     [
-      '/admin/app.js',
+      assetUrl('/admin/app.js'),
     ],
     false,
     nonce,
