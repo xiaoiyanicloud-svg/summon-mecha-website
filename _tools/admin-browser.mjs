@@ -110,6 +110,8 @@ try {
   const loginPage = await fetch(BASE + '/admin/login');
   const csp = loginPage.headers.get('content-security-policy') || '';
   check('GET /admin/login 带 CSP nonce', loginPage.status === 200 && /script-src[^;]*'nonce-[a-f0-9]+'/.test(csp), csp.slice(0, 80));
+  check('后台 CSP 关闭 script-src-attr', /script-src-attr\s+'none'/.test(csp) && !/script-src-attr[^;]*unsafe-inline/.test(csp), csp.slice(0, 160));
+  check('后台 CSP 的 script-src 不含 unsafe-inline', !/script-src[^;]*unsafe-inline/.test(csp), csp.slice(0, 160));
   check('GET /admin/login 带 HSTS', !!loginPage.headers.get('strict-transport-security'));
   check('GET /admin/login 带 X-Frame-Options', loginPage.headers.get('x-frame-options') === 'DENY');
   check('GET /admin/login 不缓存', /no-store/.test(loginPage.headers.get('cache-control') || ''));
@@ -180,21 +182,32 @@ try {
   check('控制台无 CSP 日志', events.logs.length === 0, events.logs.join(' | '));
   check('控制台无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
 
-  console.log('4) 线索表的 inline onclick 在 CSP 下仍能执行');
+  console.log('4) 线索表无内联事件，事件委托可用');
   const clickTab = await send('Runtime.evaluate', {
     expression: "(function(){var t=document.querySelector('[data-tab=\"leads\"]');if(t)t.click();return !!t;})()",
     returnByValue: true,
   });
   check('找到线索 tab 并点击', clickTab.result && clickTab.result.result && clickTab.result.result.value === true);
   await sleep(1200);
-  const inline = await send('Runtime.evaluate', {
-    expression: "(function(){var b=document.querySelector('button[onclick*=\"__del\"]');window.__delCalled=0;window.__del=function(){window.__delCalled++;};if(b)b.click();return {found:!!b,called:window.__delCalled,csp:window.__csp||[]};})()",
-    returnByValue: true,
+  const delegate = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var s=document.querySelector('select[data-lead-status]');
+      var d=document.querySelector('button[data-lead-del]');
+      var attrs=document.querySelectorAll('[onclick],[onchange],[oninput],[onkeydown],[onsubmit],[onload],[onerror]').length;
+      if(!s)return Promise.resolve({found:false,attrs:attrs,csp:window.__csp||[]});
+      var orig=window.fetch;window.__upd=null;
+      window.fetch=function(u,o){window.__upd={url:String(u),body:o&&o.body};return Promise.resolve({status:200,ok:true,json:function(){return Promise.resolve({});}});};
+      s.value='won';s.dispatchEvent(new Event('change',{bubbles:true}));
+      return new Promise(function(resolve){setTimeout(function(){window.fetch=orig;resolve({found:true,hasDel:!!d,attrs:attrs,upd:window.__upd,csp:window.__csp||[]});},300);});
+    })()`,
+    awaitPromise: true, returnByValue: true,
   });
-  const iv = inline.result && inline.result.result && inline.result.result.value || {};
-  check('线索表有 inline onclick 删除按钮', iv.found === true, JSON.stringify(iv));
-  check('inline onclick 确实执行（script-src-attr 生效）', iv.called === 1, 'called=' + iv.called);
-  check('点击后无新增 CSP violation', Array.isArray(iv.csp) && iv.csp.length === 0, JSON.stringify(iv.csp));
+  const dv = delegate.result && delegate.result.result && delegate.result.result.value || {};
+  check('线索表有委托状态选择器', dv.found === true, JSON.stringify(dv));
+  check('线索表有委托删除按钮', dv.hasDel === true, JSON.stringify(dv));
+  check('后台页面无内联事件属性', dv.attrs === 0, 'attrs=' + dv.attrs);
+  check('状态变更走 /api/admin/leads/update', !!dv.upd && /\/api\/admin\/leads\/update/.test(dv.upd.url || '') && /"status":"won"/.test((dv.upd && dv.upd.body) || ''), JSON.stringify(dv.upd));
+  check('委托操作后无 CSP violation', Array.isArray(dv.csp) && dv.csp.length === 0, JSON.stringify(dv.csp));
 
   console.log('5) 全部 tab 切换与渲染');
   for (const tab of ['dash', 'solutions', 'rules', 'logs', 'settings', 'leads']) {

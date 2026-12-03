@@ -24,15 +24,15 @@ const JSON_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
 };
 
-/* 后台是单文件 SPA：<script> 用每次响应生成的 nonce 放行；
-   历史代码里还有大量 onclick="..."，CSP3 用 script-src-attr 单独放行属性处理器，
-   不把它降级成全局 script-src 'unsafe-inline'。 */
+/* 后台是 SPA：<script> 用每次响应生成的 nonce 放行；
+   客户端已不再生成 onclick/onchange 等事件属性，事件统一走 addEventListener/委托，
+   因此 script-src-attr 显式关闭，不把属性处理器当成允许面。 */
 function adminHeaders(nonce) {
   return Object.assign({}, PUBLIC_HEADERS, {
     'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy':
       "default-src 'self'; script-src 'self' 'nonce-" + nonce + "'; " +
-      "script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+      "script-src-attr 'none'; style-src 'self' 'unsafe-inline'; " +
       "img-src 'self' data:; media-src 'none'; connect-src 'self'; " +
       "font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   });

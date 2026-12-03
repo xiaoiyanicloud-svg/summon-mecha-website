@@ -15,6 +15,21 @@ function renderLeads(){
   document.getElementById('lf').onchange=function(){leadFilter=this.value;leadPage=1;loadLeads();};
   document.getElementById('lr').onchange=function(){leadRange=this.value;leadPage=1;loadLeads();};
   document.getElementById('lq').addEventListener('keydown',function(e){if(e.key==='Enter'){leadQ=this.value;loadLeads();}});
+  /* 表格内不再生成 onclick/onchange 属性；事件统一委托到容器，
+     CSP 的 script-src-attr 才能收成 'none'。 */
+  el.onclick=function(ev){
+    var t=ev.target;
+    var del=t.closest?t.closest('[data-lead-del]'):null;
+    if(del){window.__del(del.getAttribute('data-lead-del'));return;}
+    var pg=t.closest?t.closest('[data-lead-page]'):null;
+    if(pg){window.__pg(+pg.getAttribute('data-lead-page'));return;}
+    var note=t.closest?t.closest('[data-lead-note]'):null;
+    if(note){window.__note(note.getAttribute('data-lead-note'));}
+  };
+  el.onchange=function(ev){
+    var s=ev.target.closest?ev.target.closest('[data-lead-status]'):null;
+    if(s)window.__st(s.getAttribute('data-lead-status'),s.value);
+  };
   loadLeads();
 }
 function loadLeads(){
@@ -31,12 +46,12 @@ function loadLeads(){
         var archBadge=l.archived?' <span style="color:#8a6d3b;font-size:11px">归档</span>':'';
         var statusCell=l.archived
           ?'<span style="color:#667085">'+(STATUS[l.status]||l.status||'—')+'</span>'
-          :'<select onchange="window.__st(\''+esc(l.id)+'\',this.value)" style="max-width:110px">'
+          :'<select data-lead-status="'+esc(l.id)+'" style="max-width:110px">'
             +Object.keys(STATUS).map(function(k){return '<option value="'+k+'"'+(l.status===k?' selected':'')+'>'+STATUS[k]+'</option>';}).join('')
             +'</select>';
         var actionCell=l.archived
           ?'<span style="color:#98a2b3;font-size:12px">只读</span>'
-          :'<button class="btn btn--danger" onclick="window.__del(\''+esc(l.id)+'\')">删除</button>';
+          :'<button class="btn btn--danger" data-lead-del="'+esc(l.id)+'">删除</button>';
         return '<tr id="row-'+l.id+'">'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc((l.receivedAt||'').slice(0,16).replace('T',' '))+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc(l.name)+spamBadge+archBadge+'</td>'
@@ -53,9 +68,9 @@ function loadLeads(){
         ?'<p style="color:#8a6d3b;font-size:12px;margin-top:10px">另有 '+r.archived+' 条历史线索在归档文件中（'+(r.archivedBytes/1048576).toFixed(1)+'MB，超过列表合并阈值 4MB），本次未列出；请用「导出 CSV」或归档恢复流程查看。</p>'
         :'')
       +(leadPages>1?'<div style="display:flex;gap:8px;justify-content:center;margin-top:12px;align-items:center">'
-        +'<button class="btn btn--ghost" '+(leadPage<=1?'disabled':'')+' onclick="window.__pg('+(leadPage-1)+')">‹ 上一页</button>'
+        +'<button class="btn btn--ghost" '+(leadPage<=1?'disabled':'')+' data-lead-page="'+(leadPage-1)+'">‹ 上一页</button>'
         +'<span style="color:#667085;font-size:13px">第 '+leadPage+' / '+leadPages+' 页 · 共 '+r.total+' 条</span>'
-        +'<button class="btn btn--ghost" '+(leadPage>=leadPages?'disabled':'')+' onclick="window.__pg('+(leadPage+1)+')">下一页 ›</button>'
+        +'<button class="btn btn--ghost" '+(leadPage>=leadPages?'disabled':'')+' data-lead-page="'+(leadPage+1)+'">下一页 ›</button>'
         +'</div>':'')
       +'</div>';
   }).catch(function(e){el.innerHTML='<p style="color:#d64545">'+esc(e.message)+'</p>';});
@@ -69,7 +84,7 @@ window.__exp=function(id){
     +'<div style="margin-bottom:8px"><b>完整需求：</b>'+esc(lead.message||'—')+'</div>'
     +'<div style="margin-bottom:8px"><b>来源：</b>'+esc(lead.source||'—')+' ｜ <b>引荐页：</b>'+esc(lead.referrer||'—')+(lead.dupCount?' ｜ <b>重复提交：</b>'+lead.dupCount+' 次':'')+'</div>'
     +'<div><b>跟进备注：</b><br><textarea id="note-'+id+'" rows="2" style="width:100%;margin-top:6px">'+esc(lead.note||'')+'</textarea>'
-    +'<button class="btn" style="margin-top:6px" onclick="window.__note(\''+id+'\')">保存备注</button></div></td>';
+    +'<button class="btn" style="margin-top:6px" data-lead-note="'+id+'">保存备注</button></div></td>';
   row1=document.getElementById('row-'+id);if(row1)row1.after(tr);
 };
 window.__note=function(id){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,note:document.getElementById('note-'+id).value})}).then(function(){toast('备注已保存');}).catch(function(e){toast(e.message);});};

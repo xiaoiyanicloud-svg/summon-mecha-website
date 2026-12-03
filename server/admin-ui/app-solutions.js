@@ -39,7 +39,7 @@ function drawSol(el,isCustom){
   }
   var h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:#f5f7fa;padding:8px 0;z-index:5">'
     +'<span style="color:#667085;font-size:13px">共 <b>'+solData.length+'</b> 张 · 保存后前台轮播立即更新 · 图片留空用内置视觉（只传 jpg 也可，前台自动兼容 webp）'
-    +(isCustom?' · <a href="javascript:void(0)" id="solreset">恢复内置 11 张</a>':' · 当前为内置默认')
+    +(isCustom?' · <button type="button" id="solreset" style="background:none;border:none;padding:0;color:#1B5FD9;cursor:pointer;font:inherit;text-decoration:underline">恢复内置 11 张</button>':' · 当前为内置默认')
     +'</span>'
     +'<span style="display:flex;gap:8px;align-items:center"><span id="solerr" style="color:#d64545;font-size:13px"></span>'
     +'<button class="btn btn--ghost" id="soladd">＋ 添加卡片</button>'

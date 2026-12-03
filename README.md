@@ -539,7 +539,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 
 - 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy / HSTS / upgrade-insecure-requests）；**API 响应同样携带安全头**（2026-09-21）。后台 `/admin/login`、`/admin` 与 `/api/admin/*` 也已覆盖：HSTS、`frame-ancestors 'none'`、每次响应独立 nonce；`admin-browser.mjs` 用真实 Chrome 验证无 CSP violation、无 JS 异常。
 - **Range/206 断点续传**（2026-09-21）：视频/大文件支持字节区间请求，拖动进度条与移动端按需拉流正常，单次默认最多 1MB。
-  CSP 的 `style-src 'unsafe-inline'` 是必需的——图片槽位把 `background-image` 写在 style 属性上。
+  CSP 的 `style-src 'unsafe-inline'` 是必需的——图片槽位把 `background-image` 写在 style 属性上；后台的 `script-src-attr` 已收为 `'none'`，客户端不再生成 `onclick`/`onchange` 属性，表格操作走事件委托。
 - 静态服务是 **allowlist**：15 个公开 HTML、`robots.txt` / `sitemap.xml` / `llms.txt`，以及 `assets/` 下白名单扩展名（css/js/图片/视频/字体）；`package.json`、`.github/`、`Dockerfile`、启动脚本、README 等根文件一律 404，路径穿越与反斜杠被拒。
 - 只收集姓名 / 邮箱 / 公司 / 需求四项；IP 只落哈希。对外接第三方（Webhook / LLM）
   都会把你填的内容发出去——上线前请过一遍隐私政策口径。
