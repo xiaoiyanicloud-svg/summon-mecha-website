@@ -60,6 +60,8 @@ const settingsSrc = tabSrcs.filter(function (t) { return t.file === 'app-setting
 check('app-settings.js 绑定修改口令按钮', /getElementById\('pwsave'\)\.onclick\s*=/.test(settingsSrc));
 check('app-settings.js 修改口令调用后端并回登录页',
   /\/api\/admin\/password/.test(settingsSrc) && /location\.href\s*=\s*['"]\/admin\/login['"]/.test(settingsSrc));
+check('app-settings.js 导入成功后整页重载', /location\.reload\(\)/.test(settingsSrc));
+check('app-settings.js 导入取消或失败清空文件输入', /input\.value\s*=\s*['"]{2}/.test(settingsSrc));
 check('app.js 引用六个 renderX', tabs.every(function (t) { return appSrc.includes(t[1]); }),
   tabs.filter(function (t) { return !appSrc.includes(t[1]); }).map(function (t) { return t[1]; }).join(',') || 'all');
 check('客户端脚本不再挂 window.__ 函数', clientSrcs.every(function (f) { return !/window\.__/.test(f.src); }),

@@ -102,6 +102,7 @@ server.stderr.on('data', (d) => { serverErr += d.toString(); });
 
 let chrome = null;
 let profile = '';
+let importPath = '';
 try {
   if (!(await waitFor(BASE + '/api/health'))) throw new Error('server 没有起来：' + serverErr.slice(0, 300));
   const seed = await fetch(BASE + '/api/contact', {
@@ -419,11 +420,79 @@ try {
   const slv = solSaved.result && solSaved.result.result && solSaved.result.result.value || {};
   check('方案保存落盘并提示成功', slv.name === 'BROWSER-SOL-SENTINEL' && /场景方案已保存/.test(slv.toast || '') && !slv.err, JSON.stringify(slv));
 
+  console.log('6c) 备份文件选择、取消与导入重载');
   await send('Runtime.evaluate', {
     expression: "(function(){var t=document.querySelector('[data-tab=\"settings\"]');if(t)t.click();return !!t;})()",
     returnByValue: true,
   });
   await sleep(700);
+  const exportResult = await send('Runtime.evaluate', {
+    expression: "fetch('/api/admin/export').then(function(r){return r.text();})",
+    awaitPromise: true, returnByValue: true,
+  });
+  const exportText = exportResult.result && exportResult.result.result && exportResult.result.result.value || '';
+  let importBackup = null;
+  try { importBackup = JSON.parse(exportText); } catch (e) { /* checked below */ }
+  check('后台导出可用于导入备份', !!(importBackup && importBackup.settings && importBackup.leads), 'bytes=' + String(exportText).length);
+  if (importBackup) {
+    importBackup.settings = importBackup.settings || {};
+    importBackup.settings.announcement = { enabled: true, text: 'BROWSER-IMPORT-SENTINEL' };
+    importPath = path.join(os.tmpdir(), 'sm-import-' + process.pid + '-' + Date.now() + '.json');
+    fs.writeFileSync(importPath, JSON.stringify(importBackup));
+  }
+  await send('DOM.enable');
+  const doc = await send('DOM.getDocument', { depth: -1 });
+  const fileInput = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#impfile' });
+  const fileNodeId = fileInput.result && fileInput.result.nodeId;
+  check('导入控件存在于设置页', !!fileNodeId, 'nodeId=' + fileNodeId);
+  await send('Runtime.evaluate', {
+    expression: "window.__importConfirm=false;window.__importConfirmMsg='';window.confirm=function(m){window.__importConfirm=true;window.__importConfirmMsg=String(m||'');return false;};",
+    returnByValue: true,
+  });
+  if (fileNodeId) await send('DOM.setFileInputFiles', { files: [importPath], nodeId: fileNodeId });
+  await sleep(600);
+  const cancelled = await send('Runtime.evaluate', {
+    expression: "fetch('/api/admin/settings').then(function(r){return r.json();}).then(function(j){return {confirm:!!window.__importConfirm,msg:window.__importConfirmMsg||'',input:(document.getElementById('impfile')||{}).value||'',text:j.settings&&j.settings.announcement&&j.settings.announcement.text};})",
+    awaitPromise: true, returnByValue: true,
+  });
+  const cv = cancelled.result && cancelled.result.result && cancelled.result.result.value || {};
+  check('导入前必须确认且取消不写数据', cv.confirm === true && /覆盖/.test(cv.msg || '') && cv.input === '' && cv.text === 'BROWSER-SETTINGS-SENTINEL', JSON.stringify(cv));
+  await send('Runtime.evaluate', {
+    expression: "window.__importConfirm=false;window.confirm=function(){window.__importConfirm=true;return true;};",
+    returnByValue: true,
+  });
+  if (fileNodeId) await send('DOM.setFileInputFiles', { files: [importPath], nodeId: fileNodeId });
+  await sleep(600);
+  const importing = await send('Runtime.evaluate', {
+    expression: "({confirm:!!window.__importConfirm,msg:(document.getElementById('impmsg')||{}).textContent||''})",
+    returnByValue: true,
+  });
+  const iv = importing.result && importing.result.result && importing.result.result.value || {};
+  check('确认后导入请求并显示完成提示', iv.confirm === true && /导入完成/.test(iv.msg || ''), JSON.stringify(iv));
+  await sleep(1500);
+  const reloaded = await send('Runtime.evaluate', {
+    expression: "({path:location.pathname,type:(performance.getEntriesByType('navigation')[0]||{}).type||'',shell:!!document.querySelector('.shell')})",
+    returnByValue: true,
+  });
+  const rlv = reloaded.result && reloaded.result.result && reloaded.result.result.value || {};
+  check('导入成功后整页重载', rlv.path === '/admin' && rlv.type === 'reload' && rlv.shell === true, JSON.stringify(rlv));
+  await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"settings\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  await sleep(800);
+  const importedUi = await send('Runtime.evaluate', {
+    expression: "({text:(document.getElementById('annText')||{}).value||'',err:(document.getElementById('annErr')||{}).textContent||''})",
+    returnByValue: true,
+  });
+  const iuv = importedUi.result && importedUi.result.result && importedUi.result.result.value || {};
+  check('重载后设置页显示导入值', iuv.text === 'BROWSER-IMPORT-SENTINEL' && !iuv.err, JSON.stringify(iuv));
+
+  await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"settings\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  await sleep(500);
   const pwEdit = await send('Runtime.evaluate', {
     expression: `(function(){
       var b=document.getElementById('pwsave'),o=document.getElementById('pwold'),n=document.getElementById('pwnew'),n2=document.getElementById('pwnew2');
@@ -482,7 +551,7 @@ try {
     console.error('✗ 后台浏览器回归失败 ' + fail.length + ' 项');
     process.exitCode = 1;
   } else {
-    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + tab 失败隔离/重试 + CSP nonce + HSTS + 登录 + SPA 挂载 + 配置写操作 + 公共首页 CSP/地图）');
+    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + tab 失败隔离/重试 + CSP nonce + HSTS + 登录 + SPA 挂载 + 配置写操作/备份导入 + 公共首页 CSP/地图）');
   }
 } catch (e) {
   console.error('✗ 后台浏览器回归异常：' + (e && e.message));
@@ -491,6 +560,7 @@ try {
   try { if (chrome) chrome.kill(); } catch (e) { /* noop */ }
   try { if (profile) fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* noop */ }
   try { server.kill(); } catch (e) { /* noop */ }
+  if (importPath) { try { fs.rmSync(importPath, { force: true }); } catch (e) { /* noop */ } }
   await sleep(150);
   try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch (e) { /* noop */ }
 }

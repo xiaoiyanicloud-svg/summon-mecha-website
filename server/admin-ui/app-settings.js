@@ -169,15 +169,24 @@ export function renderSettings(){
     };
     /* D4: 导入备份 */
     document.getElementById('impfile').onchange=function(){
-      var f=this.files[0]; if(!f) return;
+      var input=this;
+      var f=input.files[0]; if(!f) return;
       var msg=document.getElementById('impmsg');
       var rd=new FileReader();
+      rd.onerror=function(){msg.textContent='读取文件失败，请重新选择';input.value='';};
       rd.onload=function(){
-        var data; try{data=JSON.parse(rd.result);}catch(e){msg.textContent='文件不是合法 JSON：'+e.message;return;}
-        if(!confirm('导入将覆盖当前的线索/方案/规则/配置，确认继续？'))return;
+        var data; try{data=JSON.parse(rd.result);}catch(e){msg.textContent='文件不是合法 JSON：'+e.message;input.value='';return;}
+        if(!confirm('导入将覆盖当前的线索/方案/规则/配置，确认继续？')){input.value='';return;}
         api('/api/admin/import',{method:'POST',body:JSON.stringify(data)})
-          .then(function(r){msg.textContent='导入完成：'+JSON.stringify(r.counts);toast('数据已恢复');})
-          .catch(function(e){msg.textContent='导入失败：'+e.message;});
+          .then(function(r){
+            /* 导入会换掉 settings/rules/solutions/leads 四份数据；当前
+               tab 里的 cur/solData/规则快照仍是旧值，下一次保存会把旧值写回去。
+               低频人工操作，直接整页重载，确保所有 tab 都从新数据重建。 */
+            msg.textContent='导入完成：'+JSON.stringify(r.counts)+'，正在刷新…';
+            toast('数据已恢复，正在刷新');
+            setTimeout(function(){location.reload();},900);
+          })
+          .catch(function(e){msg.textContent='导入失败：'+e.message;input.value='';});
       };
       rd.readAsText(f);
     };
