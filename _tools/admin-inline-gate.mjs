@@ -25,6 +25,8 @@ const clientFiles = fs.readdirSync(path.join(ROOT, 'server', 'admin-ui'))
   .map((f) => ({ name: f, src: read('server/admin-ui/' + f) }));
 const eventAttr = /\bon(?:click|change|input|keydown|submit|load|error)\s*=\s*["']/i;
 const jsUrl = /\bjavascript\s*:/i;
+const styleAttr = /\bstyle\s*=/;
+const styleProp = /\.style\./;
 
 let failed = 0;
 function check(name, ok, detail) {
@@ -35,6 +37,12 @@ function check(name, ok, detail) {
 check('后台 CSP 显式关闭 script-src-attr', /script-src-attr\s+'none'/.test(adminCsp));
 check('后台 CSP 的 script-src 不含 unsafe-inline', !/script-src[^;]*unsafe-inline/.test(adminCsp));
 check('后台 CSP 的 script-src-attr 不含 unsafe-inline', !/script-src-attr[^;]*unsafe-inline/.test(adminCsp));
+check('后台 CSP 的 style-src 不含 unsafe-inline', !/style-src[^;]*unsafe-inline/.test(adminCsp));
+check('admin-ui.js 骨架无内联 style 属性', !styleAttr.test(uiSrc));
+check('客户端脚本均无内联 style 属性', clientFiles.every((f) => !styleAttr.test(f.src)),
+  clientFiles.filter((f) => styleAttr.test(f.src)).map((f) => f.name).join(',') || clientFiles.length + ' 个文件');
+check('客户端脚本均无 CSSOM style 写入', clientFiles.every((f) => !styleProp.test(f.src)),
+  clientFiles.filter((f) => styleProp.test(f.src)).map((f) => f.name).join(',') || clientFiles.length + ' 个文件');
 check('admin-ui.js 骨架无内联事件属性', !eventAttr.test(uiSrc));
 check('admin-ui.js 骨架无 javascript: URL', !jsUrl.test(uiSrc));
 check('客户端脚本均无内联事件属性', clientFiles.every((f) => !eventAttr.test(f.src)),

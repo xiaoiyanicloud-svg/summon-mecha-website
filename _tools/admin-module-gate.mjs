@@ -53,6 +53,9 @@ check('app.js 错误面板有非内联重试按钮', /data-retry-tab/.test(appSr
 check('app.js 重试请求带 retry 参数', /function assetUrl\(file,retry\)/.test(appSrc) && /attempts\[tab\]/.test(appSrc) && /LOADERS\[tab\]\(n>1\?n:0\)/.test(appSrc));
 check('六个 tab 模块都 import app-core.js', tabSrcs.every(function (t) { return /from\s+['"]\.\/app-core\.js['"]/.test(t.src); }));
 check('六个 tab 模块都 export renderX', tabSrcs.every(function (t) { return new RegExp('export\\s+function\\s+' + t.render + '\\s*\\(').test(t.src); }));
+const rulesSrc = tabSrcs.filter(function (t) { return t.file === 'app-rules.js'; })[0].src;
+check('app-rules.js 导入 toast（保存成功提示不抛 ReferenceError）',
+  /import\s*\{[^}]*\btoast\b[^}]*\}\s*from\s*['"]\.\/app-core\.js['"]/.test(rulesSrc));
 check('app.js 引用六个 renderX', tabs.every(function (t) { return appSrc.includes(t[1]); }),
   tabs.filter(function (t) { return !appSrc.includes(t[1]); }).map(function (t) { return t[1]; }).join(',') || 'all');
 check('客户端脚本不再挂 window.__ 函数', clientSrcs.every(function (f) { return !/window\.__/.test(f.src); }),

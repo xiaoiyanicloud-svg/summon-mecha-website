@@ -325,6 +325,12 @@ try {
       JSON.stringify(v) + ' title=' + (v.title || ''));
   }
   check('全部 tab 切换后无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+  const styleAttrs = await send('Runtime.evaluate', {
+    expression: "document.querySelectorAll('.main [style], #toast[style]').length",
+    returnByValue: true,
+  });
+  const styleCount = styleAttrs.result && styleAttrs.result.result && styleAttrs.result.result.value;
+  check('控制台渲染后无内联 style 属性', styleCount === 0, 'count=' + styleCount);
   const moduleCounts = ['app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
     .map(function (f) { return f + '=' + countReq(f); }).join(' ');
   check('失败模块外五个 tab 各只请求一次，方案模块含失败+重试',

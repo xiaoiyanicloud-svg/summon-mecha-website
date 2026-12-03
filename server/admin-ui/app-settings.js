@@ -1,12 +1,12 @@
 /* ── 安全：修改管理口令 ── */
 import { api, esc, toast } from './app-core.js';
-var PW_CARD='<div class="card" style="border-left:3px solid #2F80FF;margin-bottom:16px"><h3>🔐 安全 · 修改管理口令</h3>'
-  +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">'
-  +'<label style="flex:1;min-width:150px">旧口令<input type="password" id="pwold"/></label>'
-  +'<label style="flex:1;min-width:150px">新口令（至少 8 位）<input type="password" id="pwnew"/></label>'
-  +'<label style="flex:1;min-width:150px">确认新口令<input type="password" id="pwnew2"/></label>'
+var PW_CARD='<div class="card panel--info"><h3>🔐 安全 · 修改管理口令</h3>'
+  +'<div class="form-grid form-grid--end">'
+  +'<label class="form-field form-field--grow">旧口令<input type="password" id="pwold"/></label>'
+  +'<label class="form-field form-field--grow">新口令（至少 8 位）<input type="password" id="pwnew"/></label>'
+  +'<label class="form-field form-field--grow">确认新口令<input type="password" id="pwnew2"/></label>'
   +'<button class="btn" id="pwsave">修改口令</button></div>'
-  +'<div id="pwerr" style="color:#d64545;font-size:12px;margin-top:6px;min-height:16px"></div>'
+  +'<div id="pwerr" class="danger-small form-error"></div>'
   +'<div class="hint">修改成功后所有登录状态立即失效，需用新口令重新登录。口令以加盐哈希存于 data/admin.json，前端与配置文件均不可见明文。</div></div>';
 
 /* ── 信任资质结构化编辑（免 JSON） ── */
@@ -21,13 +21,12 @@ function trustRows(g){
   var grp=TRUST_GROUPS.filter(function(x){return x[0]===g;})[0];
   if(!TROWS[g]||!TROWS[g].length)return '<p class="hint">暂无条目，点右上「＋ 添加」。</p>';
   return TROWS[g].map(function(r,ri){
-    return '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:center">'
-      +grp[2].map(function(fd){return '<input style="'+(fd[0]==='bio'||fd[0]==='result'?'flex:3':'flex:1')+';min-width:110px" placeholder="'+fd[1]+'" value="'+esc(r[fd[0]]||'')+'" data-tg="'+g+'" data-ti="'+ri+'" data-tf="'+fd[0]+'"/>';}).join('')
-      +'<button class="btn btn--danger" data-tact="tdel" data-tg="'+g+'" data-ti="'+ri+'" style="flex:none">删</button></div>';
+    return '<div class="trust-row">'
+      +grp[2].map(function(fd){return '<input class="trust-input'+((fd[0]==='bio'||fd[0]==='result')?' trust-input--wide':'')+'" placeholder="'+fd[1]+'" value="'+esc(r[fd[0]]||'')+'" data-tg="'+g+'" data-ti="'+ri+'" data-tf="'+fd[0]+'"/>';}).join('')
+      +'<button class="btn btn--danger fixed-none" data-tact="tdel" data-tg="'+g+'" data-ti="'+ri+'">删</button></div>';
   }).join('');
 }
 function drawTrustGroup(g){
-  var grp=TRUST_GROUPS.filter(function(x){return x[0]===g;})[0];
   var box=document.getElementById('tbody-'+g);
   if(box)box.innerHTML=trustRows(g);
 }
@@ -48,61 +47,68 @@ export function renderSettings(){
     }
     function val(id){var n=document.getElementById(id);return n?n.value.trim():'';}
     function setv(id,v){var n=document.getElementById(id);if(n)n.value=v||'';}
-    function inp(id,ph,label){return '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#667085">'+label+'<input id="'+id+'" placeholder="'+ph+'" style="min-width:186px"/></label>';}
+    function inp(id,ph,label){return '<label class="form-field">'+label+'<input id="'+id+'" class="min-186" placeholder="'+ph+'"/></label>';}
     var T=(cur.trust&&typeof cur.trust==='object')?cur.trust:{};
     var TE=T.entity||{},TS=T.sla||{},TI=T.insurance||{},TT=(T.terms&&typeof T.terms==='object')?T.terms:{};
     function listJson(){
       return JSON.stringify({credential:T.credential||[],verify:T.verify||[],cases:cur.cases||[],team:cur.team||[]},null,2);
     }
-    el.innerHTML=PW_CARD+'<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px">'+'<div style="font-weight:600;margin-bottom:10px">站点公告条（官网顶部，即时生效）</div>'
-    +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
-    +'<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="annOn" style="width:auto"/> 启用</label>'
-    +'<input id="annText" placeholder="公告文案，如：新上方企业客户专享 9 折活动" style="flex:1;min-width:260px"/>'
-    +'<button class="btn" id="annSave">保存公告</button><span id="annErr" style="color:#d64545"></span></div></div>'
-    +'<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px">'+'<div style="font-weight:600;margin-bottom:10px">联系方式（官网页脚实时显示）</div>'+'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">'+'<input id="cemail" placeholder="邮箱，如 hello@summonmecha.com" style="flex:1;min-width:220px"/>'+'<input id="cphone" placeholder="电话，如 +86 21 1234 5678" style="flex:1;min-width:220px"/><input id="cicp" placeholder="ICP备案号，如 京ICP备2026000000号-1" style="flex:1;min-width:220px"/><input id="cps" placeholder="公安备案号，如 京公网安备11010000000000号" style="flex:1;min-width:220px"/>'+'<button class="btn" id="csave">保存联系方式</button></div>'+'<span id="cerr" style="color:#d64545"></span></div>'
-+'<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px">'
-+'<div style="font-weight:600;margin-bottom:4px">信任与资质（官网 trust / sla / terms 页实时显示）</div>'
-+'<div style="color:#667085;font-size:12px;margin-bottom:6px">留空的字段在官网上一律整行隐藏，不显示占位符、也不以估算值代替。</div>'
-+'<div style="color:#d64545;font-size:12px;margin-bottom:12px">⚠ SLA 数字是对外可追责的承诺，请确认能兑现再填 —— 填一个做不到的响应时限，比不填更伤信用。</div>'
-+'<div style="font-weight:600;font-size:13px;margin:12px 0 8px">公司主体</div>'
-+'<div style="display:flex;gap:10px;flex-wrap:wrap">'
-+inp('te_legalName','如 上海召唤机甲科技有限公司','公司全称')
-+inp('te_creditCode','如 91310000MA1FL2XXXX','统一社会信用代码')
-+inp('te_address','如 上海市浦东新区XX路XX号','注册地址')
-+inp('te_founded','如 2023-06-12','成立日期')
-+'</div>'
-+'<div style="font-weight:600;font-size:13px;margin:16px 0 8px">服务等级承诺（SLA）</div>'
-+'<div style="display:flex;gap:10px;flex-wrap:wrap">'
-+inp('ts_respond','如 2 小时内响应','故障响应时限')
-+inp('ts_uptime','如 99.0%','机器人可用率')
-+inp('ts_swap','如 24 小时内','备用机替换时限')
-+inp('ts_operator','如 每 3 台配 1 名','操作员配置')
-+inp('ts_penalty','如 合同总额的 5%','违约金比例')
-+'</div>'
-+'<div style="font-weight:600;font-size:13px;margin:16px 0 8px">保险</div>'
-+'<div style="display:flex;gap:10px;flex-wrap:wrap">'
-+inp('ti_carrier','如 中国人民财产保险股份有限公司','承保公司')
-+inp('ti_policyNo','保单号','保单号')
-+inp('ti_coverage','如 设备损坏 / 公众责任','承保范围')
-+inp('ti_limit','如 单次事故 500 万元','保额')
-+'</div>'
-+'<div style="font-weight:600;font-size:13px;margin:16px 0 8px">服务条款</div>'
-+'<div style="display:flex;gap:10px;flex-wrap:wrap">'
-+inp('tt_law','如 适用中华人民共和国法律 / 签约主体：上海召唤机甲科技有限公司','适用法律与签约主体')
-+'</div>'
-+'<div id="trustedit"></div>'
-+'<div style="margin-top:10px"><button class="btn" id="tsave">保存信任与资质</button> <span id="terr" style="color:#d64545;font-size:13px"></span></div>'
-+'</div>'
-    +'<div style="background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin-bottom:14px">'
-    +'<div style="font-weight:600;margin-bottom:10px">数据备份与迁移（D4）</div>'
-    +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
-    +'<a class="btn btn--ghost" style="text-decoration:none" href="/api/admin/export">导出全部数据（JSON）</a>'
-    +'<label class="btn btn--ghost" style="cursor:pointer;margin:0">导入备份<input type="file" id="impfile" accept=".json" style="display:none"/></label>'
-    +'<span id="impmsg" style="color:#667085;font-size:13px">导出含线索/方案/规则/配置，导入为覆盖式恢复</span>'
-    +'</div></div>'
-    +'<p style="color:#667085;margin-bottom:10px">通用扩展位：保存任意 JSON 对象（如公告、开关）。前端可经 GET /api/settings 读取。其中 contact.email / contact.phone 即上方表单写入的联系方式。</p>'
-      +'<textarea id="sjson" rows="12" style="font-family:Consolas,monospace;font-size:12px">'+esc(JSON.stringify(r.settings||{},null,2))+'</textarea>'
-      +'<div style="margin-top:10px"><button class="btn" id="ssave">保存</button> <span id="serr" style="color:#d64545"></span></div>';
+    el.innerHTML=PW_CARD
+      +'<div class="card"><div class="panel__title">站点公告条（官网顶部，即时生效）</div>'
+      +'<div class="form-grid form-grid--center form-grid--mb">'
+      +'<label class="checkbox-line"><input type="checkbox" id="annOn"/> 启用</label>'
+      +'<input id="annText" class="grow-260" placeholder="公告文案，如：新上方企业客户专享 9 折活动"/>'
+      +'<button class="btn" id="annSave">保存公告</button><span id="annErr" class="danger"></span></div></div>'
+      +'<div class="card"><div class="panel__title">联系方式（官网页脚实时显示）</div>'
+      +'<div class="form-grid form-grid--center form-grid--mb">'
+      +'<input id="cemail" class="grow-220" placeholder="邮箱，如 hello@summonmecha.com"/>'
+      +'<input id="cphone" class="grow-220" placeholder="电话，如 +86 21 1234 5678"/>'
+      +'<input id="cicp" class="grow-220" placeholder="ICP备案号，如 京ICP备2026000000号-1"/>'
+      +'<input id="cps" class="grow-220" placeholder="公安备案号，如 京公网安备11010000000000号"/>'
+      +'<button class="btn" id="csave">保存联系方式</button></div>'
+      +'<span id="cerr" class="danger"></span></div>'
+      +'<div class="card">'
+      +'<div class="panel__title">信任与资质（官网 trust / sla / terms 页实时显示）</div>'
+      +'<div class="panel__note">留空的字段在官网上一律整行隐藏，不显示占位符、也不以估算值代替。</div>'
+      +'<div class="panel__warning">⚠ SLA 数字是对外可追责的承诺，请确认能兑现再填 —— 填一个做不到的响应时限，比不填更伤信用。</div>'
+      +'<div class="panel__subtitle">公司主体</div>'
+      +'<div class="form-grid">'
+      +inp('te_legalName','如 上海召唤机甲科技有限公司','公司全称')
+      +inp('te_creditCode','如 91310000MA1FL2XXXX','统一社会信用代码')
+      +inp('te_address','如 上海市浦东新区XX路XX号','注册地址')
+      +inp('te_founded','如 2023-06-12','成立日期')
+      +'</div>'
+      +'<div class="panel__subtitle">服务等级承诺（SLA）</div>'
+      +'<div class="form-grid">'
+      +inp('ts_respond','如 2 小时内响应','故障响应时限')
+      +inp('ts_uptime','如 99.0%','机器人可用率')
+      +inp('ts_swap','如 24 小时内','备用机替换时限')
+      +inp('ts_operator','如 每 3 台配 1 名','操作员配置')
+      +inp('ts_penalty','如 合同总额的 5%','违约金比例')
+      +'</div>'
+      +'<div class="panel__subtitle">保险</div>'
+      +'<div class="form-grid">'
+      +inp('ti_carrier','如 中国人民财产保险股份有限公司','承保公司')
+      +inp('ti_policyNo','保单号','保单号')
+      +inp('ti_coverage','如 设备损坏 / 公众责任','承保范围')
+      +inp('ti_limit','如 单次事故 500 万元','保额')
+      +'</div>'
+      +'<div class="panel__subtitle">服务条款</div>'
+      +'<div class="form-grid">'
+      +inp('tt_law','如 适用中华人民共和国法律 / 签约主体：上海召唤机甲科技有限公司','适用法律与签约主体')
+      +'</div>'
+      +'<div id="trustedit"></div>'
+      +'<div class="mt-10"><button class="btn" id="tsave">保存信任与资质</button> <span id="terr" class="danger-small"></span></div>'
+      +'</div>'
+      +'<div class="card"><div class="panel__title">数据备份与迁移（D4）</div>'
+      +'<div class="form-grid form-grid--center">'
+      +'<a class="btn btn--ghost btn--bare" href="/api/admin/export">导出全部数据（JSON）</a>'
+      +'<label class="btn btn--ghost btn--file">导入备份<input type="file" id="impfile" class="file-input" accept=".json"/></label>'
+      +'<span id="impmsg" class="muted-small">导出含线索/方案/规则/配置，导入为覆盖式恢复</span>'
+      +'</div></div>'
+      +'<p class="muted-text mb-10">通用扩展位：保存任意 JSON 对象（如公告、开关）。前端可经 GET /api/settings 读取。其中 contact.email / contact.phone 即上方表单写入的联系方式。</p>'
+      +'<textarea id="sjson" rows="12" class="input-code">'+esc(JSON.stringify(r.settings||{},null,2))+'</textarea>'
+      +'<div class="mt-10"><button class="btn" id="ssave">保存</button> <span id="serr" class="danger"></span></div>';
     var ann=cur.announcement||{};
     document.getElementById('annOn').checked=!!ann.enabled;
     document.getElementById('annText').value=ann.text||'';
@@ -133,7 +139,7 @@ export function renderSettings(){
     TROWS.cases=(cur.cases&&cur.cases.length)?cur.cases.slice():[];
     TROWS.team=(cur.team&&cur.team.length)?cur.team.slice():[];
     document.getElementById('trustedit').innerHTML=TRUST_GROUPS.map(function(g){return '<div class="card"><h3>'+g[1]
-      +'<button class="btn btn--ghost" data-tact="tadd" data-tg="'+g[0]+'" style="float:right;padding:4px 10px">＋ 添加</button></h3>'
+      +'<button class="btn btn--ghost btn--float" data-tact="tadd" data-tg="'+g[0]+'">＋ 添加</button></h3>'
       +'<div id="tbody-'+g[0]+'">'+trustRows(g[0])+'</div></div>';}).join('');
     el.oninput=function(ev){var t=ev.target;if(t.dataset&&t.dataset.tg&&TROWS[t.dataset.tg]&&TROWS[t.dataset.tg][+t.dataset.ti])TROWS[t.dataset.tg][+t.dataset.ti][t.dataset.tf]=t.value;};
     el.onclick=function(ev){var b=ev.target.closest?ev.target.closest('[data-tact]'):null;if(!b)return;var g=b.dataset.tg;

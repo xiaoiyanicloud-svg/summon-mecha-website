@@ -8,13 +8,13 @@ export function renderLogs(){
     var rows=r.logs.map(function(l){
       var act=l.action?(NAME[l.action]||l.action):(l.ok?'登录成功':'登录失败（口令错误）');
       return '<tr>'
-        +'<td style="padding:8px 10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc((l.at||'').replace('T',' ').slice(0,19))+'</td>'
-        +'<td style="padding:8px 10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc(l.ip||'')+'</td>'
-        +'<td style="padding:8px 10px;border-bottom:1px solid #eef1f6">'+esc(act)+'</td>'
-        +'<td style="padding:8px 10px;border-bottom:1px solid #eef1f6;color:#667085">'+esc(l.detail||'')+'</td></tr>';
+        +'<td class="nowrap">'+esc((l.at||'').replace('T',' ').slice(0,19))+'</td>'
+        +'<td class="nowrap">'+esc(l.ip||'')+'</td>'
+        +'<td>'+esc(act)+'</td>'
+        +'<td class="cell-muted">'+esc(l.detail||'')+'</td></tr>';
     }).join('');
-    el.innerHTML='<div class="card" style="padding:0;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'
-      +'<tr style="text-align:left;color:#667085;background:#f8fafc"><th style="padding:8px 10px">时间</th><th style="padding:8px 10px">IP</th><th style="padding:8px 10px">事件</th><th style="padding:8px 10px">详情</th></tr>'
-      +(rows||'<tr><td colspan="4" style="padding:16px" class="hint">暂无日志</td></tr>')+'</table></div>';
-  }).catch(function(e){el.innerHTML='<p style="color:#d64545">'+esc(e.message)+'</p>';});
+    el.innerHTML='<div class="panel panel--flush"><table class="table table--compact table--borderless">'
+      +'<tr><th>时间</th><th>IP</th><th>事件</th><th>详情</th></tr>'
+      +(rows||'<tr><td colspan="4" class="empty-cell hint">暂无日志</td></tr>')+'</table></div>';
+  }).catch(function(e){el.innerHTML='<p class="danger">'+esc(e.message)+'</p>';});
 }

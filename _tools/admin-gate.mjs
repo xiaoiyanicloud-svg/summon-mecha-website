@@ -146,7 +146,11 @@ try {
     js.includes("renderTab('dash')") && /assetUrl\('app-dash\.js'/.test(js) &&
     js.includes('import.meta.url') && js.length > 300,
     'status=' + authed.status + ' chars=' + js.length);
-  const adminHtml = await (await fetch(base + '/admin', { headers: { cookie } })).text();
+  const adminRes = await fetch(base + '/admin', { headers: { cookie } });
+  const adminHtml = await adminRes.text();
+  const consoleCsp = adminRes.headers.get('content-security-policy') || '';
+  check('控制台 CSP 的 style-src 不含 unsafe-inline',
+    /style-src 'self'(?:;|$)/.test(consoleCsp) && !/style-src[^;]*unsafe-inline/.test(consoleCsp), consoleCsp.slice(0, 180));
   check('控制台 HTML 带 app-core importmap',
     /type="importmap"/.test(adminHtml) && /\/admin\/app-core\.js\?v=[a-f0-9]+/.test(adminHtml),
     (adminHtml.match(/<script type="importmap"[^>]*>.*?<\/script>/) || [''])[0].slice(0, 160));
