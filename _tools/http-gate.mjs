@@ -102,7 +102,7 @@ function fakeRes() {
     check('index.js 不再内联 ' + name, !new RegExp('^function\\s+' + name + '\\s*\\(', 'm').test(indexSrc));
   }
   check('index.js 行数不超过 340', indexSrc.split(/\r?\n/).length <= 340, indexSrc.split(/\r?\n/).length + ' 行');
-  check('admin.js 使用共享 body 读取', /httpBody\.readJsonBody/.test(fs.readFileSync(path.join(ROOT, 'server', 'admin.js'), 'utf8')));
+  check('admin 公共层使用共享 body 读取', /httpBody\.readJsonBody/.test(fs.readFileSync(path.join(ROOT, 'server', 'admin-shared.js'), 'utf8')));
   check('static.js 不反向依赖 index.js', !/require\(['"]\.\/index['"]\)/.test(fs.readFileSync(path.join(ROOT, 'server', 'static.js'), 'utf8')));
 
   if (failed) {

@@ -64,7 +64,11 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── http.js                 # 公共 JSON/HTML 响应、304、JSON body 读取
 │   ├── static.js               # allowlist 静态服务、HTML 变体缓存、gzip/ETag、Range
 │   ├── public.js               # 公开静态文件的 allowlist 判定
-│   ├── admin.js                # 后台路由 / 登录 / 线索管理 / UI 资源
+│   ├── admin.js                # 后台入口：UI / 登录 / 会话门 / 按域分发
+│   ├── admin-shared.js         # 后台公共层：响应 / UI 资源 / 规则校验 / body
+│   ├── admin-leads.js          # 线索域：看板 / 列表 / 更新 / 删除 / CSV
+│   ├── admin-data.js           # 数据域：全量导出 / 导入恢复
+│   ├── admin-config.js         # 配置域：方案 / 规则 / 配置 / 改密 / 日志
 │   ├── admin-ui.js             # 后台 HTML 骨架
 │   ├── admin-ui/               # 后台 CSS / 登录脚本 / 按 tab 拆分的控制台脚本
 │   │   ├── app.css
@@ -510,7 +514,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则 |
 | 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
 
-数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。`products.json` 缺失 / `null` / `{products:[]}` 视为无商品库；存在但 JSON 损坏、字段不完整或超过上限时，启动日志明确警告，`/api/recommend` 返回 500，静态页与线索提交仍可用，不再静默降级。商品库按后台实际落盘的 pretty JSON 计算硬上限：文件 4MB、1000 条、`id` 128 字符、三语 `name` 各 200 字符、`scenarios` 50 项且单条 2000 字符、`qty` 100 字符、`scene/deploy/delivery` 三语各 2000 字符；后台导入、`sync-products` 和运行时读取共用同一份 `product-schema`，后台导出遇到超限/损坏商品库返回 500，不会把整份超大文件塞回导出包。`rules.json` 有硬上限：文件 256KB（按后台实际落盘的 pretty JSON 字节计算，不是 compact 字节）、50 条规则、单条 `test` 500 字符、`result` 四字段三语文本且每个字段 2000 字符；后台保存和导入在写盘前拒绝，运行时超限或结构不合法回落内置 4 条并在后台显示 `rulesError`。`settings.json` 同样按 pretty 落盘字节限制 256KB，后台 PUT/导入/公开 GET 共用 `server/settings.js` 的读写契约；超限或损坏时公开 `GET /api/settings` 返回 500，不再把整份超大文件读进内存后照常返回。自定义规则超时/worker 异常的降级结果只缓存 30 秒，避免一次冷启动超时被 10 分钟结果缓存钉死。运行时 `activeRules()` 只缓存 `test` 源串，正则编译与匹配都在 `rule-worker.js` 中执行；主线程不在规则重载时编译，worker 编译失败会回写 `rulesError` 并回落内置规则。后台保存/导入的规则语法校验也改由一次性 worker 编译，主线程不 `new RegExp`；推荐 worker 对同一文件签名复用已编译的 RegExp。规则 PUT 的 HTTP body 上限为 320KB（256KB 文件 + 64KB JSON 包装/排版余量），避免合法文件先被 413 拦掉。新增后台能力时在 `server/admin.js` 加路由，页面骨架改 `server/admin-ui.js`，样式改 `server/admin-ui/app.css`，控制台行为按 tab 改 `server/admin-ui/app-*.js`；入口 `app.js` 只保留 tab 切换和首屏渲染，`admin-ui.js` 按顺序装载 core/dash/leads/solutions/rules/logs/settings/entry 八个脚本。CSS、登录脚本、控制台脚本由 `/admin/*.css|js` 以 `no-store` + `noindex` 提供；`app-core.js` 到 `app.js` 的八个控制台脚本都只允许已登录会话读取。
+数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。`products.json` 缺失 / `null` / `{products:[]}` 视为无商品库；存在但 JSON 损坏、字段不完整或超过上限时，启动日志明确警告，`/api/recommend` 返回 500，静态页与线索提交仍可用，不再静默降级。商品库按后台实际落盘的 pretty JSON 计算硬上限：文件 4MB、1000 条、`id` 128 字符、三语 `name` 各 200 字符、`scenarios` 50 项且单条 2000 字符、`qty` 100 字符、`scene/deploy/delivery` 三语各 2000 字符；后台导入、`sync-products` 和运行时读取共用同一份 `product-schema`，后台导出遇到超限/损坏商品库返回 500，不会把整份超大文件塞回导出包。`rules.json` 有硬上限：文件 256KB（按后台实际落盘的 pretty JSON 字节计算，不是 compact 字节）、50 条规则、单条 `test` 500 字符、`result` 四字段三语文本且每个字段 2000 字符；后台保存和导入在写盘前拒绝，运行时超限或结构不合法回落内置 4 条并在后台显示 `rulesError`。`settings.json` 同样按 pretty 落盘字节限制 256KB，后台 PUT/导入/公开 GET 共用 `server/settings.js` 的读写契约；超限或损坏时公开 `GET /api/settings` 返回 500，不再把整份超大文件读进内存后照常返回。自定义规则超时/worker 异常的降级结果只缓存 30 秒，避免一次冷启动超时被 10 分钟结果缓存钉死。运行时 `activeRules()` 只缓存 `test` 源串，正则编译与匹配都在 `rule-worker.js` 中执行；主线程不在规则重载时编译，worker 编译失败会回写 `rulesError` 并回落内置规则。后台保存/导入的规则语法校验也改由一次性 worker 编译，主线程不 `new RegExp`；推荐 worker 对同一文件签名复用已编译的 RegExp。规则 PUT 的 HTTP body 上限为 320KB（256KB 文件 + 64KB JSON 包装/排版余量），避免合法文件先被 413 拦掉。新增后台能力时按域改 `server/admin-leads.js` / `admin-data.js` / `admin-config.js`，公共响应/规则校验改 `admin-shared.js`，入口 `admin.js` 只做登录、会话门和按域分发；页面骨架改 `server/admin-ui.js`，样式改 `server/admin-ui/app.css`，控制台行为按 tab 改 `server/admin-ui/app-*.js`；入口 `app.js` 只保留 tab 切换和首屏渲染，`admin-ui.js` 按顺序装载 core/dash/leads/solutions/rules/logs/settings/entry 八个脚本。CSS、登录脚本、控制台脚本由 `/admin/*.css|js` 以 `no-store` + `noindex` 提供；`app-core.js` 到 `app.js` 的八个控制台脚本都只允许已登录会话读取。
 
 **方案卡的两个字段容易漏**（`solutions.json` / `solutions-default.json`）：
 
