@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.resolve(process.env.SITE_ROOT || path.dirname(fileURLToPath(import.meta.url)), process.env.SITE_ROOT ? '.' : '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = [];
 function check(name, cond, detail) {
@@ -157,9 +157,10 @@ try {
     f.dispatchEvent(new Event('input', { bubbles: true }));
     f.querySelector('button[type=submit]').click();
     await new Promise(function (r) { setTimeout(r, 900); });
+    var errEl = document.querySelector('#formErr');
     return {
-      errHidden: document.querySelector('#formErr').hidden,
-      errText: document.querySelector('#formErr').textContent,
+      errHidden: errEl ? errEl.hidden : null,
+      errText: errEl ? errEl.textContent : '',
       modalHidden: document.querySelector('#modal').hidden,
       toast: document.querySelector('#toast').textContent,
       name: f.querySelector('[name=name]').value,
