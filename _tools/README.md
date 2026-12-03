@@ -34,7 +34,7 @@
 | `public-style-gate.mjs` | 公共 CSP `style-src 'self'`、15 页无内联样式、404 走公共 CSS、后台 unsafe-inline 残余显式化 |
 | `hardening.mjs` | 安全头、路径、限频、畸形输入回归（80 项） |
 | `html-cache-gate.mjs` | HTML ETag / 变体缓存签名 |
-| `store-regress.mjs` | 线索写入、归档、快照、恢复、轮换回归（67 项） |
+| `store-regress.mjs` | 线索写入、归档、快照、恢复、轮换回归（68 项） |
 | `restore-test.mjs` | 快照/恢复自测 |
 | `restore-regress.mjs` | 3000 条热线索的恢复回归 |
 | `auth-regress.mjs` | 口令哈希、Cookie、登录桶回归 |

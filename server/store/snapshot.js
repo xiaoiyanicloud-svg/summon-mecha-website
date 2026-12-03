@@ -17,10 +17,12 @@ function createSnapshot(options) {
   const listArchives = options.listArchives;
   const leadCount = options.leadCount;
 
-  /* 只备份 leads.jsonl 是不够的：口令哈希、规则、方案卡、扩展配置都在同一目录，
-     恢复时缺一份就等于回到半旧状态。这里把 DATA_DIR 下的关键文件整体拷进
+  /* 只备份 leads.jsonl 是不够的：规则、方案卡、扩展配置都在同一目录，
+     恢复时缺一份就等于回到半旧状态。这里把 DATA_DIR 下的关键数据文件拷进
      backup/snap-<时间>/，保留最近 28 份。
-     注意：这是"同盘备份"，防误删和逻辑损坏，不防磁盘/整机故障 ——
+     注意：admin.json 是口令哈希，不放进数据快照——恢复数据不应回滚认证；
+     旧快照可能仍含 admin.json，恢复时不要覆盖当前 DATA_DIR/admin.json。
+     这是"同盘备份"，防误删和逻辑损坏，不防磁盘/整机故障 ——
      真正的异地备份见 README「备份出机器」。 */
   const SNAPSHOT_KEEP = 28;
 
@@ -140,7 +142,7 @@ function createSnapshot(options) {
          同分钟启动也必须各写各的，不能共用一个 .partial 目录。 */
       try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
       await fsp.mkdir(partial, { recursive: true });
-      const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'admin.json', 'products.json'];
+      const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'products.json'];
       const copiedNames = [];
       let copied = 0;
       for (const f of files) {

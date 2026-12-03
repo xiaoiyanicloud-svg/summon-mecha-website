@@ -203,9 +203,12 @@ await (async function testSnapshotManifest() {
   fs.mkdirSync(path.join(d, 'archive'), { recursive: true });
   fs.writeFileSync(path.join(d, 'archive', 'leads-2026-01-01T00-00-00.jsonl'), JSON.stringify(lead(1)) + '\n');
   const { store } = load({ DATA_DIR: d });
+  /* admin.json 是口令哈希，不是业务数据；快照恢复不应回滚认证。 */
+  store.writeJson('admin.json', { algo: 'scrypt', salt: '00', hash: '00' });
   const r = await store.snapshotData();
   const manifest = path.join(r.dir, 'archive-manifest.json');
   check('快照目录里有 archive-manifest.json', fs.existsSync(manifest));
+  check('快照不复制 admin.json（口令哈希不进数据备份）', !fs.existsSync(path.join(r.dir, 'admin.json')));
   if (fs.existsSync(manifest)) {
     const m = JSON.parse(fs.readFileSync(manifest, 'utf8'));
     check('清单里记了归档文件名与大小', m.archives.length === 1 && m.archives[0].bytes > 0,

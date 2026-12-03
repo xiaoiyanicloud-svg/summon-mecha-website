@@ -673,7 +673,7 @@ node _tools/syntax-check.mjs     # 语法检查：assets/js/*.js、server/*.js�
 node _tools/ci-gate.mjs          # CI 只跑 npm test，关键门禁不得从 package.json 消失
 node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临时数据目录），79 项断言
 node _tools/html-cache-gate.mjs  # 临时改 i18n.js 标题：同进程标题、ETag 必须变，旧 ETag 不得命中 304
-node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，67 条断言
+node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，68 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
 node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动；env/admin.json 登录；development 随机初始口令且旧默认口令 403
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
@@ -769,8 +769,8 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 ### 10.5 备份与恢复演练
 
 - 服务启动时 + 每 6 小时（且确实有新线索时）把 `leads.jsonl`、`settings.json`、`rules.json`、
-  `solutions.json`、`admin.json`、`products.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
-  **快照里的 `admin.json` 是口令哈希；从旧快照恢复时不要覆盖当前 `DATA_DIR/admin.json`，否则会把旧口令（甚至历史默认口令）带回。2026-12-03 本机实测 28 份快照中有 11 份仍匹配旧默认口令，尚未改写这些备份。**
+  `solutions.json`、`products.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
+  **快照不包含 `admin.json`：口令哈希不随数据备份，恢复数据不应回滚认证。旧快照可能仍含历史 `admin.json`，从旧快照恢复时不要覆盖当前 `DATA_DIR/admin.json`；2026-12-03 本机实测 28 份旧快照中有 11 份仍匹配旧默认口令，尚未改写这些备份。**
   有归档时额外写 `archive-manifest.json` 记下当时存在的归档文件与大小（归档正文不逐份复制，
   否则 12 × 64MB × 28 份会把盘吃光）。
 - **快照先写 `snap-<时间>.partial/`，最后写 `snapshot.json`（complete:true）再整体 rename。**
@@ -832,7 +832,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 ```bash
 npm test          # 串行全量（含 URL 闭环、配置门禁、静态 allowlist、后台口令边界与真实浏览器、存储层与认证回归）
-npm run test:store  # 只跑存储层回归（67 条断言，约 13 秒）
+npm run test:store  # 只跑存储层回归（68 条断言，约 13 秒）
 npm run test:auth   # 只跑认证与限流回归（40 条断言，约 20 秒）
 npm run url:gate    # 只跑 URL 闭环（379 项，含临时服务，约 1 秒）
 ```
