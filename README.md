@@ -770,7 +770,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 - 服务启动时 + 每 6 小时（且确实有新线索时）把 `leads.jsonl`、`settings.json`、`rules.json`、
   `solutions.json`、`admin.json`、`products.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
-  **快照里的 `admin.json` 是口令哈希；从旧快照恢复时不要覆盖当前 `DATA_DIR/admin.json`，否则会把旧口令（甚至历史默认口令）带回。**
+  **快照里的 `admin.json` 是口令哈希；从旧快照恢复时不要覆盖当前 `DATA_DIR/admin.json`，否则会把旧口令（甚至历史默认口令）带回。2026-12-03 本机实测 28 份快照中有 11 份仍匹配旧默认口令，尚未改写这些备份。**
   有归档时额外写 `archive-manifest.json` 记下当时存在的归档文件与大小（归档正文不逐份复制，
   否则 12 × 64MB × 28 份会把盘吃光）。
 - **快照先写 `snap-<时间>.partial/`，最后写 `snapshot.json`（complete:true）再整体 rename。**
