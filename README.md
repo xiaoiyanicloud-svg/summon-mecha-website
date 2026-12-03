@@ -210,9 +210,9 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 当前 `assets/video/hero.mp4` 是**从 Figure AI《Introducing Figure 03》里切好的 15.02s 片**
 （源片 8–23s）。**接入方式：**
 
-- `hero.mp4` **本身就是一个循环片**，所以 `assets/js/main.js` 里的
-  `VID_SEGMENT = { start: 0, end: 15 }` 是覆盖整片，不再是"从长片里截一段"。
-  换素材时把新片覆盖到 `hero.mp4`，再把 `end` 改成新片时长即可。
+- `assets/js/main.js` 里的 `VID_SEGMENT = { start: 9, end: 15 }` 只取后 6 秒可见镜头：
+  源片 0–9s 是过曝白，叠白蒙版后首屏几乎空白，已跳过。
+  换素材时把新片覆盖到 `hero.mp4`，再按新片可见区间改 `start` / `end` 即可。
 - 规格：1280×720 / 23.976fps / H.264 Main / **无音轨** / 557KB / 360 帧。
 - 播放时底层场景轮播会停止、进度条隐藏（否则进度条指向一个没在跑的东西）。
 
@@ -227,19 +227,17 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
   到时 seek 回 `start` 再 `play()`。若用户已点场景按钮接管（`is-off`）
   或已滚出视口，则不再自动起播。
 
-实测时间线（每 500ms 采样，`duration=15.015`）：`ct` 递增到 15.02 → `paused=true`
-保持约 3 秒（`ct` 恒为 15.02）→ `ct` 回到 0.04 继续播放。
+实测时间线（每 500ms 采样，`duration=15.015`，`start=9`）：`ct` 从 9 递增到 15.02 → `paused=true`
+保持约 3 秒（`ct` 恒为 15.02）→ `ct` 回到 9.0 继续播放。
 
-#### ⚠️ 前 9 秒在页面上是空白的（已知，选择保留）
+#### ✅ 前 9 秒空白已跳过（2026-12-03）
 
 源片 **8–17s 本身就是一段过曝白的"幽灵"镜头**（白底白影，机器人只有极淡的轮廓），
 再叠上 Hero 的白色蒙版 `.hero__grade`，页面上就什么都不剩了。
-即这 15 秒里有约 9 秒首屏看起来像"视频没加载出来"，只有后 6 秒（源片 17–23s）机器人可见。
+原实现从 0s 起播，导致 15 秒里有约 9 秒首屏像"视频没加载出来"；
+现在 `VID_SEGMENT.start=9`，只播后 6 秒（源片 17–23s）机器人可见的镜头，空白段不再出现。
 
-实测截图：`.shots/clip03-src11.png`（空白）、`.shots/clip12-src20.png`（可见）。
-
-这是**明确知情后保留的取舍**（2026-09-13 确认）。若要改观，只需把源片区间换成 17.5–23s
-（6s，全程可见）。
+历史截图：`.shots/clip03-src11.png`（空白）、`.shots/clip12-src20.png`（可见）。
 
 #### ⚠️ 整体被白色蒙版冲淡（未解决）
 
@@ -592,6 +590,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 - 每个值都可以是字符串，也可以是 `{zh,en,ja}` 三语对象（`assets/js/trust.js` 的 `pick()` 两种都认）。
 - 数组里整条字段全空的条目会被跳过，不产生空卡片；`data-f-wrap` 行在值为空时连标签一起隐藏。
 - **`GET /api/settings` 是公开无鉴权的** —— 不要往里放密钥、内网地址或私有链接。
+- 2026-12-03 生产已配置 `trust.entity` 与三条官方核验入口（国家企业信用信息公示系统、信用中国、工信部备案系统）；`credential` / `cases` / `team` 仍为空，页面按“空值隐藏”处理，等真实证书、案例和团队材料再填，不造数据。
 - CSP 限制：`img-src 'self' data:`、无 `frame-src`、`connect-src 'self'`。
   第三方核验标记图必须下载进 `assets/img/` 自托管；不能引外链图、不能嵌 iframe。
   纯 `<a href="https://…">` 出站链接不受影响。
@@ -770,7 +769,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 - 服务启动时 + 每 6 小时（且确实有新线索时）把 `leads.jsonl`、`settings.json`、`rules.json`、
   `solutions.json`、`products.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
-  **快照不包含 `admin.json`：口令哈希不随数据备份，恢复数据不应回滚认证。旧快照可能仍含历史 `admin.json`，从旧快照恢复时不要覆盖当前 `DATA_DIR/admin.json`；2026-12-03 本机实测 28 份旧快照中有 11 份仍匹配旧默认口令，尚未改写这些备份。** 恢复后若 `DATA_DIR` 没有 `admin.json`，用 `ADMIN_PASSWORD` 启动，或执行 `npm run admin:reset -- --password '...'` 重新设置；不要从旧快照复制口令文件。
+  **快照不包含 `admin.json`：口令哈希不随数据备份，恢复数据不应回滚认证。2026-12-03 已把历史快照中的 `admin.json` 全部移除（27 份，含 11 份仍匹配旧默认口令的旧 hash），当前 `DATA_DIR/backup` 内没有任何口令哈希；从更早的外部/离线副本恢复时仍不要复制 `admin.json`。** 恢复后若 `DATA_DIR` 没有 `admin.json`，用 `ADMIN_PASSWORD` 启动，或执行 `npm run admin:reset -- --password '...'` 重新设置；不要从旧快照复制口令文件。
   有归档时额外写 `archive-manifest.json` 记下当时存在的归档文件与大小（归档正文不逐份复制，
   否则 12 × 64MB × 28 份会把盘吃光）。
 - **快照先写 `snap-<时间>.partial/`，最后写 `snapshot.json`（complete:true）再整体 rename。**

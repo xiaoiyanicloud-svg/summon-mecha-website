@@ -245,9 +245,10 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   var heroVideo = $('#heroVideo');
 
   /* 素材是品牌宣传片，不是循环背景片：只用其中一段最有代表性的镜头。
-     当前 hero.mp4 已是切好的 15.02s 片（Figure 03，源片 8–23s），
-     所以这里覆盖整片，改这两个数就能换镜头段（单位：秒）。 */
-  var VID_SEGMENT = { start: 0, end: 15 };
+     当前 hero.mp4 已是切好的 15.02s 片（Figure 03，源片 8–23s）。
+     源片前 9 秒本身过曝白，再叠 Hero 白蒙版后首屏几乎空白；
+     从 9s 起播，保留后 6 秒机器人可见的镜头。改这两个数就能换镜头段（单位：秒）。 */
+  var VID_SEGMENT = { start: 9, end: 15 };
 
   /* 播完停在最后一帧的停留时长（需求：3 秒），停完再从头重播。
      注意 <video> 上不能有 loop 属性，否则浏览器立刻重播，停留不会发生。 */
