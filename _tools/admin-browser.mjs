@@ -463,11 +463,18 @@ try {
   });
   if (fileNodeId) await send('DOM.setFileInputFiles', { files: [importPath], nodeId: fileNodeId });
   await sleep(600);
-  const importing = await send('Runtime.evaluate', {
-    expression: "({confirm:!!window.__importConfirm,msg:(document.getElementById('impmsg')||{}).textContent||''})",
-    returnByValue: true,
-  });
-  const iv = importing.result && importing.result.result && importing.result.result.value || {};
+  /* 导入 POST 的响应时间在 CI 上会抖动；900ms 后页面会 reload，
+     所以这里轮询“导入完成”提示，而不是用固定 600ms 去赌响应已回来。 */
+  let iv = {};
+  for (let i = 0; i < 20; i++) {
+    const importing = await send('Runtime.evaluate', {
+      expression: "({confirm:!!window.__importConfirm,msg:(document.getElementById('impmsg')||{}).textContent||''})",
+      returnByValue: true,
+    });
+    iv = importing.result && importing.result.result && importing.result.result.value || {};
+    if (/导入完成/.test(iv.msg || '')) break;
+    await sleep(50);
+  }
   check('确认后导入请求并显示完成提示', iv.confirm === true && /导入完成/.test(iv.msg || ''), JSON.stringify(iv));
   await sleep(1500);
   const reloaded = await send('Runtime.evaluate', {
