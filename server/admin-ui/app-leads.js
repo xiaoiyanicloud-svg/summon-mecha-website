@@ -24,6 +24,8 @@ export function renderLeads(){
     if(del){leadDelete(del.getAttribute('data-lead-del'));return;}
     var pg=t.closest?t.closest('[data-lead-page]'):null;
     if(pg){leadPageGo(+pg.getAttribute('data-lead-page'));return;}
+    var exp=t.closest?t.closest('[data-lead-expand]'):null;
+    if(exp){leadExpand(exp.getAttribute('data-lead-expand'));return;}
     var note=t.closest?t.closest('[data-lead-note]'):null;
     if(note){leadNote(note.getAttribute('data-lead-note'));}
   };
@@ -51,9 +53,9 @@ function loadLeads(){
             +Object.keys(STATUS).map(function(k){return '<option value="'+k+'"'+(l.status===k?' selected':'')+'>'+STATUS[k]+'</option>';}).join('')
             +'</select>';
         var actionCell=l.archived
-          ?'<span style="color:#98a2b3;font-size:12px">只读</span>'
-          :'<button class="btn btn--danger" data-lead-del="'+esc(l.id)+'">删除</button>';
-        return '<tr id="row-'+l.id+'">'
+          ?'<button class="btn btn--ghost" data-lead-expand="'+esc(l.id)+'">详情</button> <span style="color:#98a2b3;font-size:12px">只读</span>'
+          :'<button class="btn btn--ghost" data-lead-expand="'+esc(l.id)+'">详情</button> <button class="btn btn--danger" data-lead-del="'+esc(l.id)+'">删除</button>';
+        return '<tr id="row-'+esc(l.id)+'">'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc((l.receivedAt||'').slice(0,16).replace('T',' '))+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6;white-space:nowrap">'+esc(l.name)+spamBadge+archBadge+'</td>'
         +'<td style="padding:10px;border-bottom:1px solid #eef1f6">'+esc(l.email)+'</td>'
@@ -84,11 +86,11 @@ function leadExpand(id){
   tr.innerHTML='<td colspan="9" style="padding:14px;background:#f8fafc;border-bottom:1px solid #eef1f6">'
     +'<div style="margin-bottom:8px"><b>完整需求：</b>'+esc(lead.message||'—')+'</div>'
     +'<div style="margin-bottom:8px"><b>来源：</b>'+esc(lead.source||'—')+' ｜ <b>引荐页：</b>'+esc(lead.referrer||'—')+(lead.dupCount?' ｜ <b>重复提交：</b>'+lead.dupCount+' 次':'')+'</div>'
-    +'<div><b>跟进备注：</b><br><textarea id="note-'+id+'" rows="2" style="width:100%;margin-top:6px">'+esc(lead.note||'')+'</textarea>'
-    +'<button class="btn" style="margin-top:6px" data-lead-note="'+id+'">保存备注</button></div></td>';
+    +'<div><b>跟进备注：</b><br><textarea id="note-'+esc(id)+'" rows="2" style="width:100%;margin-top:6px">'+esc(lead.note||'')+'</textarea>'
+    +'<button class="btn" style="margin-top:6px" data-lead-note="'+esc(id)+'">保存备注</button></div></td>';
   var row1=document.getElementById('row-'+id);if(row1)row1.after(tr);
 }
-function leadNote(id){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,note:document.getElementById('note-'+id).value})}).then(function(){toast('备注已保存');}).catch(function(e){toast(e.message);});}
+function leadNote(id){var note=document.getElementById('note-'+id).value;api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,note:note})}).then(function(){leadCache.forEach(function(l){if(l.id===id)l.note=note;});toast('备注已保存');}).catch(function(e){toast(e.message);});}
 function leadPageGo(p){leadPage=Math.max(1,p);loadLeads();}
 function leadStatus(id,status){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,status:status})}).then(function(){toast('状态已更新');}).catch(function(e){toast(e.message);});}
 function leadDelete(id){if(!confirm('确认删除这条线索？不可恢复。'))return;api('/api/admin/leads/delete',{method:'POST',body:JSON.stringify({id:id})}).then(function(){toast('已删除');loadLeads();}).catch(function(e){toast(e.message);});}

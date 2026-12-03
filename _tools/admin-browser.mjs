@@ -106,7 +106,7 @@ try {
   if (!(await waitFor(BASE + '/api/health'))) throw new Error('server 没有起来：' + serverErr.slice(0, 300));
   const seed = await fetch(BASE + '/api/contact', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'BrowserLead', email: 'browser@example.com', company: 'Browser Co', message: 'browser smoke', kind: 'client', lang: 'zh', elapsedMs: 3000 }),
+    body: JSON.stringify({ name: 'BrowserLead', email: 'browser@example.com', company: 'Browser Co', message: 'browser smoke FULL-DETAIL-SENTINEL', kind: 'client', lang: 'zh', elapsedMs: 3000 }),
   });
   if (seed.status !== 202) throw new Error('seed 线索失败：' + seed.status);
 
@@ -232,6 +232,41 @@ try {
   check('后台页面无内联事件属性', dv.attrs === 0, 'attrs=' + dv.attrs);
   check('状态变更走 /api/admin/leads/update', !!dv.upd && /\/api\/admin\/leads\/update/.test(dv.upd.url || '') && /"status":"won"/.test((dv.upd && dv.upd.body) || ''), JSON.stringify(dv.upd));
   check('委托操作后无 CSP violation', Array.isArray(dv.csp) && dv.csp.length === 0, JSON.stringify(dv.csp));
+
+  console.log('4b) 线索详情与备注');
+  const detailOpen = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var b=document.querySelector('[data-lead-expand]');
+      if(!b)return {found:false};
+      var id=b.getAttribute('data-lead-expand');
+      b.click();
+      var row=document.getElementById('det-'+id);
+      return {found:true,id:id,detail:!!row,text:row?row.textContent:'',note:!!document.getElementById('note-'+id)};
+    })()`,
+    returnByValue: true,
+  });
+  const dov = detailOpen.result && detailOpen.result.result && detailOpen.result.result.value || {};
+  check('线索表有委托详情按钮', dov.found === true, JSON.stringify(dov));
+  check('点击详情展开完整需求', dov.detail === true && /FULL-DETAIL-SENTINEL/.test(dov.text || ''), JSON.stringify(dov));
+  check('详情包含备注输入', dov.note === true, JSON.stringify(dov));
+  const noteSave = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var b=document.querySelector('[data-lead-expand]');
+      if(!b)return Promise.resolve({found:false});
+      var id=b.getAttribute('data-lead-expand');
+      var ta=document.getElementById('note-'+id);
+      var save=document.querySelector('[data-lead-note]');
+      if(!ta||!save)return Promise.resolve({found:false});
+      ta.value='BROWSER-NOTE-SENTINEL';
+      var orig=window.fetch;window.__upd=null;
+      window.fetch=function(u,o){window.__upd={url:String(u),body:o&&o.body};return Promise.resolve({status:200,ok:true,json:function(){return Promise.resolve({});}});};
+      save.click();
+      return new Promise(function(resolve){setTimeout(function(){window.fetch=orig;resolve({found:true,upd:window.__upd});},300);});
+    })()`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const nv = noteSave.result && noteSave.result.result && noteSave.result.result.value || {};
+  check('备注保存走 /api/admin/leads/update', nv.found === true && !!nv.upd && /\/api\/admin\/leads\/update/.test(nv.upd.url || '') && /"note":"BROWSER-NOTE-SENTINEL"/.test((nv.upd && nv.upd.body) || ''), JSON.stringify(nv.upd));
   const leadsBefore = initialRequests.filter(function (u) { return u.indexOf('/admin/app-leads.js') >= 0; }).length;
   check('点击线索前未加载 leads 模块', leadsBefore === 0, 'before=' + leadsBefore);
   check('点击线索后才加载 leads 模块', countReq('app-leads.js') === 1, 'leads=' + countReq('app-leads.js'));

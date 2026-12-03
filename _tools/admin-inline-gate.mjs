@@ -2,7 +2,7 @@
 /* admin-inline-gate.mjs — 后台客户端内联事件与 CSP 收口门禁
    ─────────────────────────────────────────────────────────────
    1. 后台 HTML 骨架和客户端脚本不得再生成 onclick/onchange 等事件属性；
-   2. 线索表改用 data-* + 事件委托，状态/删除/分页/备注都走同一容器；
+   2. 线索表改用 data-* + 事件委托，详情/状态/删除/分页/备注都走同一容器；
    3. 后台 CSP 关闭 script-src-attr，不再为属性处理器保留 unsafe-inline；
    4. 不允许 javascript: URL，避免用伪协议绕过脚本边界。
    行为由 admin-browser.mjs（真实 Chrome）兜底。
@@ -41,6 +41,7 @@ check('客户端脚本均无 javascript: URL', clientFiles.every((f) => !jsUrl.t
 check('线索表按 data-lead-status 委托状态变更', /data-lead-status/.test(leadsSrc));
 check('线索表按 data-lead-del 委托删除', /data-lead-del/.test(leadsSrc));
 check('线索表按 data-lead-page 委托分页', /data-lead-page/.test(leadsSrc));
+check('线索表按 data-lead-expand 委托详情', /data-lead-expand/.test(leadsSrc) && /if\(exp\)\{leadExpand\(exp\.getAttribute/.test(leadsSrc));
 check('线索表按 data-lead-note 委托备注', /data-lead-note/.test(leadsSrc));
 check('线索容器安装 click 委托', /el\.onclick\s*=\s*function/.test(leadsSrc));
 check('线索容器安装 change 委托', /el\.onchange\s*=\s*function/.test(leadsSrc));
