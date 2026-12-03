@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const uiSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui.js'), 'utf8');
+const appSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui', 'app.js'), 'utf8');
 const sharedSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-shared.js'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
 const assets = ['app.css', 'login.js', 'app-core.js', 'app-dash.js', 'app-leads.js',
@@ -34,8 +35,9 @@ check('admin-ui.js 不再输出 <style>', !/<style[\s>]/i.test(uiSrc));
 check('admin-ui.js 行数不超过 120', uiSrc.split(/\r?\n/).length <= 120, uiSrc.split(/\r?\n/).length + ' 行');
 check('登录页引用 /admin/login.js', /\/admin\/login\.js/.test(uiSrc));
 check('控制台引用 /admin/app.js', /\/admin\/app\.js/.test(uiSrc));
-check('控制台按 tab 装载全部客户端脚本', appScripts.every(function (p) { return uiSrc.includes(p); }),
-  appScripts.filter(function (p) { return !uiSrc.includes(p); }).join(',') || appScripts.length + ' 个');
+check('控制台只装载 app.js 入口模块', uiSrc.includes('/admin/app.js') &&
+  appScripts.filter(function (p) { return p !== '/admin/app.js'; }).every(function (p) { return !uiSrc.includes(p); }));
+check('app.js 是 ES module 入口', /^import\s/m.test(appSrc) && /from\s+['"]\.\/app-core\.js['"]/.test(appSrc));
 check('页面引用 /admin/app.css', /\/admin\/app\.css/.test(uiSrc));
 check('admin-ui/app.js 入口不超过 120 行',
   fs.readFileSync(path.join(ROOT, 'server', 'admin-ui', 'app.js'), 'utf8').split(/\r?\n/).length <= 120);

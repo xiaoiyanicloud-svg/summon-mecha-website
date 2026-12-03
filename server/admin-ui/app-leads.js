@@ -1,7 +1,8 @@
 /* ── 线索管理 ── */
-var leadFilter='all',leadQ='',leadRange='all',leadPage=1,leadPages=1;
+import { api, esc, toast } from './app-core.js';
+var leadFilter='all',leadQ='',leadRange='all',leadPage=1,leadPages=1,leadCache=[];
 var STATUS={new:'新','contacted':'已联系',won:'已成交',closed:'已关闭'};
-function renderLeads(){
+export function renderLeads(){
   var el=document.getElementById('tab-leads');
   el.innerHTML='<div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap">'
     +'<input id="lq" placeholder="搜索姓名/邮箱/公司/需求…" style="flex:2;min-width:200px" value="'+esc(leadQ)+'"/>'
@@ -20,15 +21,15 @@ function renderLeads(){
   el.onclick=function(ev){
     var t=ev.target;
     var del=t.closest?t.closest('[data-lead-del]'):null;
-    if(del){window.__del(del.getAttribute('data-lead-del'));return;}
+    if(del){leadDelete(del.getAttribute('data-lead-del'));return;}
     var pg=t.closest?t.closest('[data-lead-page]'):null;
-    if(pg){window.__pg(+pg.getAttribute('data-lead-page'));return;}
+    if(pg){leadPageGo(+pg.getAttribute('data-lead-page'));return;}
     var note=t.closest?t.closest('[data-lead-note]'):null;
-    if(note){window.__note(note.getAttribute('data-lead-note'));}
+    if(note){leadNote(note.getAttribute('data-lead-note'));}
   };
   el.onchange=function(ev){
     var s=ev.target.closest?ev.target.closest('[data-lead-status]'):null;
-    if(s)window.__st(s.getAttribute('data-lead-status'),s.value);
+    if(s)leadStatus(s.getAttribute('data-lead-status'),s.value);
   };
   loadLeads();
 }
@@ -37,7 +38,7 @@ function loadLeads(){
   api('/api/admin/leads?filter='+leadFilter+'&range='+leadRange+'&page='+leadPage+'&q='+encodeURIComponent(leadQ)).then(function(r){
     leadPage=r.page||1;leadPages=r.pages||1;
     if(!r.leads.length){el.innerHTML='<p style="color:#667085;padding:20px 0">没有符合条件的线索。</p>';return;}
-    window.solLeadCache=r.leads;
+    leadCache=r.leads;
     el.innerHTML='<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e3e8f0;border-radius:12px;font-size:13px">'
       +'<tr style="text-align:left;color:#667085;background:#f8fafc">'
       +['时间','姓名','邮箱','公司','需求','类型','语言','状态','操作'].map(function(h){return '<th style="padding:10px;border-bottom:1px solid #e3e8f0;white-space:nowrap">'+h+'</th>';}).join('')+'</tr>'
@@ -75,19 +76,19 @@ function loadLeads(){
       +'</div>';
   }).catch(function(e){el.innerHTML='<p style="color:#d64545">'+esc(e.message)+'</p>';});
 }
-window.__exp=function(id){
+function leadExpand(id){
   var row=document.getElementById('det-'+id);
   if(row){row.remove();return;}
-  var lead=solLeadCache.filter(function(l){return l.id===id;})[0];if(!lead)return;
+  var lead=leadCache.filter(function(l){return l.id===id;})[0];if(!lead)return;
   var tr=document.createElement('tr');tr.id='det-'+id;
   tr.innerHTML='<td colspan="9" style="padding:14px;background:#f8fafc;border-bottom:1px solid #eef1f6">'
     +'<div style="margin-bottom:8px"><b>完整需求：</b>'+esc(lead.message||'—')+'</div>'
     +'<div style="margin-bottom:8px"><b>来源：</b>'+esc(lead.source||'—')+' ｜ <b>引荐页：</b>'+esc(lead.referrer||'—')+(lead.dupCount?' ｜ <b>重复提交：</b>'+lead.dupCount+' 次':'')+'</div>'
     +'<div><b>跟进备注：</b><br><textarea id="note-'+id+'" rows="2" style="width:100%;margin-top:6px">'+esc(lead.note||'')+'</textarea>'
     +'<button class="btn" style="margin-top:6px" data-lead-note="'+id+'">保存备注</button></div></td>';
-  row1=document.getElementById('row-'+id);if(row1)row1.after(tr);
-};
-window.__note=function(id){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,note:document.getElementById('note-'+id).value})}).then(function(){toast('备注已保存');}).catch(function(e){toast(e.message);});};
-window.__pg=function(p){leadPage=Math.max(1,p);loadLeads();};
-window.__st=function(id,status){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,status:status})}).then(function(){toast('状态已更新');}).catch(function(e){toast(e.message);});};
-window.__del=function(id){if(!confirm('确认删除这条线索？不可恢复。'))return;api('/api/admin/leads/delete',{method:'POST',body:JSON.stringify({id:id})}).then(function(){toast('已删除');loadLeads();}).catch(function(e){toast(e.message);});};
+  var row1=document.getElementById('row-'+id);if(row1)row1.after(tr);
+}
+function leadNote(id){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,note:document.getElementById('note-'+id).value})}).then(function(){toast('备注已保存');}).catch(function(e){toast(e.message);});}
+function leadPageGo(p){leadPage=Math.max(1,p);loadLeads();}
+function leadStatus(id,status){api('/api/admin/leads/update',{method:'POST',body:JSON.stringify({id:id,status:status})}).then(function(){toast('状态已更新');}).catch(function(e){toast(e.message);});}
+function leadDelete(id){if(!confirm('确认删除这条线索？不可恢复。'))return;api('/api/admin/leads/delete',{method:'POST',body:JSON.stringify({id:id})}).then(function(){toast('已删除');loadLeads();}).catch(function(e){toast(e.message);});}

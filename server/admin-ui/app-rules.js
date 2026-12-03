@@ -1,5 +1,6 @@
 /* ── 推荐规则 ── */
-function renderRules(){
+import { api, esc } from './app-core.js';
+export function renderRules(){
   var el=document.getElementById('tab-rules');
   el.innerHTML='<p class="hint">加载中…</p>';
   api('/api/admin/rules').then(function(r){

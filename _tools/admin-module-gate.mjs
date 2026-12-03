@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+/* admin-module-gate.mjs — 后台客户端 ES module 依赖图门禁
+   ─────────────────────────────────────────────────────────────
+   1. 控制台 HTML 只加载 app.js 一个 module 入口；
+   2. app.js 显式 import core 与六个 tab 模块；
+   3. 每个 tab 模块显式 import core，并 export renderX；
+   4. 客户端脚本不再挂 window.__ 函数，模块边界不靠全局变量；
+   行为由 admin-browser.mjs（真实 Chrome）与 admin-inline-gate 兜底。
+*/
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const uiSrc = read('server/admin-ui.js');
+const appSrc = read('server/admin-ui/app.js');
+const tabs = [
+  ['app-dash.js', 'renderDash'],
+  ['app-leads.js', 'renderLeads'],
+  ['app-solutions.js', 'renderSolutions'],
+  ['app-rules.js', 'renderRules'],
+  ['app-logs.js', 'renderLogs'],
+  ['app-settings.js', 'renderSettings'],
+];
+const tabSrcs = tabs.map(function (t) { return { file: t[0], render: t[1], src: read('server/admin-ui/' + t[0]) }; });
+const clientSrcs = fs.readdirSync(path.join(ROOT, 'server', 'admin-ui'))
+  .filter(function (f) { return f.endsWith('.js'); })
+  .map(function (f) { return { file: f, src: read('server/admin-ui/' + f) }; });
+
+let failed = 0;
+function check(name, ok, detail) {
+  console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail ? '  — ' + detail : ''));
+  if (!ok) failed++;
+}
+
+check('后台控制台脚本带 type="module"', /type="module"/.test(uiSrc));
+check('控制台只引用 /admin/app.js 入口', uiSrc.includes('/admin/app.js') &&
+  ['app-core.js', 'app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+    .every(function (f) { return !uiSrc.includes('/admin/' + f); }));
+check('app.js 是 ES module（含 import）', /^import\s/m.test(appSrc));
+check('app.js import app-core.js', /from\s+['"]\.\/app-core\.js['"]/.test(appSrc));
+check('app.js import 六个 tab 模块', tabs.every(function (t) { return appSrc.includes("'./" + t[0] + "'") || appSrc.includes('"./' + t[0] + '"'); }));
+check('六个 tab 模块都 import app-core.js', tabSrcs.every(function (t) { return /from\s+['"]\.\/app-core\.js['"]/.test(t.src); }));
+check('六个 tab 模块都 export renderX', tabSrcs.every(function (t) { return new RegExp('export\\s+function\\s+' + t.render + '\\s*\\(').test(t.src); }));
+check('app.js 引用六个 renderX', tabs.every(function (t) { return appSrc.includes(t[1]); }),
+  tabs.filter(function (t) { return !appSrc.includes(t[1]); }).map(function (t) { return t[1]; }).join(',') || 'all');
+check('客户端脚本不再挂 window.__ 函数', clientSrcs.every(function (f) { return !/window\.__/.test(f.src); }),
+  clientSrcs.filter(function (f) { return /window\.__/.test(f.src); }).map(function (f) { return f.file; }).join(',') || clientSrcs.length + ' 个文件');
+check('客户端脚本不再挂 window.solLeadCache', clientSrcs.every(function (f) { return !/window\.solLeadCache/.test(f.src); }));
+
+if (failed) {
+  console.error('✗ 后台客户端模块门禁失败：' + failed + ' 项');
+  process.exit(1);
+}
+console.log('✅ 后台客户端模块门禁通过：1 个 module 入口 + ' + tabs.length + ' 个 tab 模块，依赖显式 import');

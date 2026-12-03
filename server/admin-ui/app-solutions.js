@@ -1,7 +1,8 @@
 /* ── 场景方案 ── */
+import { api, esc, toast } from './app-core.js';
 var ARTS=['custom','retail','hotel','events','tourism','edu','enterprise','humanoid','service','ai','industrial'];
 var solData=[],solDirty=false;
-function renderSolutions(){
+export function renderSolutions(){
   var el=document.getElementById('tab-solutions');
   el.innerHTML='<p style="color:#667085">加载中…</p>';
   api('/api/admin/solutions').then(function(r){

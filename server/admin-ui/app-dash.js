@@ -1,8 +1,9 @@
 /* ── 数据看板 ── */
+import { api, esc } from './app-core.js';
 function card(label,val,accent){return '<div style="flex:1;background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:18px">'
   +'<div style="font-size:30px;font-weight:700;color:'+(accent||'#1c1f26')+'">'+esc(val)+'</div>'
   +'<div style="color:#667085;font-size:13px">'+esc(label)+'</div></div>';}
-function renderDash(){
+export function renderDash(){
   var el=document.getElementById('tab-dash');
   el.innerHTML='<p style="color:#667085">加载中…</p>';
   api('/api/admin/summary').then(function(s){

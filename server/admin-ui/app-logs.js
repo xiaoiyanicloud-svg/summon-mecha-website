@@ -1,5 +1,6 @@
 /* ── 操作日志 ── */
-function renderLogs(){
+import { api, esc } from './app-core.js';
+export function renderLogs(){
   var el=document.getElementById('tab-logs');
   el.innerHTML='<p class="hint">加载中…</p>';
   api('/api/admin/logs').then(function(r){

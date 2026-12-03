@@ -1,4 +1,11 @@
-/* 后台控制台入口：按 tab 装载各模块，脚本顺序由 admin-ui.js 保证。 */
+/* 后台控制台入口：ES module 图，依赖由 import 显式声明。 */
+import { api } from './app-core.js';
+import { renderDash } from './app-dash.js';
+import { renderLeads } from './app-leads.js';
+import { renderSolutions } from './app-solutions.js';
+import { renderRules } from './app-rules.js';
+import { renderLogs } from './app-logs.js';
+import { renderSettings } from './app-settings.js';
 
 /* ── 标签页 ── */
 var TITLES={dash:'数据看板',leads:'线索管理',solutions:'场景方案',rules:'推荐规则',logs:'操作日志',settings:'扩展配置'};

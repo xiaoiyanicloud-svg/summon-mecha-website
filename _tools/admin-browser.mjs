@@ -172,11 +172,13 @@ try {
   await send('Page.navigate', { url: BASE + '/admin' });
   await sleep(2200);
   const admin = await send('Runtime.evaluate', {
-    expression: "({title:document.title,shell:!!document.querySelector('.shell'),nav:document.querySelectorAll('.navitem').length,out:!!document.getElementById('out'),titleText:(document.getElementById('pagetitle')||{}).textContent||'',csp:window.__csp||[]})",
+    expression: "(function(){var s=document.querySelector('script[src=\"/admin/app.js\"]');return {title:document.title,shell:!!document.querySelector('.shell'),nav:document.querySelectorAll('.navitem').length,out:!!document.getElementById('out'),titleText:(document.getElementById('pagetitle')||{}).textContent||'',moduleType:s?s.getAttribute('type'):null,globalDash:typeof window.renderDash,globalApi:typeof window.api,csp:window.__csp||[]};})()",
     returnByValue: true,
   });
   const av = admin.result && admin.result.result && admin.result.result.value || {};
   check('控制台 SPA 已挂载（.shell）', av.shell === true, JSON.stringify(av));
+  check('控制台入口是 ES module', av.moduleType === 'module', JSON.stringify(av));
+  check('模块不泄漏 renderDash/api 到 window', av.globalDash === 'undefined' && av.globalApi === 'undefined', JSON.stringify(av));
   check('侧边栏至少 1 个 tab', av.nav >= 1, 'nav=' + av.nav);
   check('控制台无 CSP violation', Array.isArray(av.csp) && av.csp.length === 0, JSON.stringify(av.csp));
   check('控制台无 CSP 日志', events.logs.length === 0, events.logs.join(' | '));
@@ -230,7 +232,7 @@ try {
     console.error('✗ 后台浏览器回归失败 ' + fail.length + ' 项');
     process.exitCode = 1;
   } else {
-    console.log('✅ 后台浏览器回归通过（CSP nonce + HSTS + 登录 + SPA 挂载）');
+    console.log('✅ 后台浏览器回归通过（ES module + CSP nonce + HSTS + 登录 + SPA 挂载）');
   }
 } catch (e) {
   console.error('✗ 后台浏览器回归异常：' + (e && e.message));

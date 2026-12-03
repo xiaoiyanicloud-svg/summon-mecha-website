@@ -1,4 +1,5 @@
 /* ── 安全：修改管理口令 ── */
+import { api, esc, toast } from './app-core.js';
 var PW_CARD='<div class="card" style="border-left:3px solid #2F80FF;margin-bottom:16px"><h3>🔐 安全 · 修改管理口令</h3>'
   +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">'
   +'<label style="flex:1;min-width:150px">旧口令<input type="password" id="pwold"/></label>'
@@ -32,7 +33,7 @@ function drawTrustGroup(g){
 }
 
 /* ── 扩展配置 ── */
-function renderSettings(){
+export function renderSettings(){
   var el=document.getElementById('tab-settings');
   api('/api/admin/settings').then(function(r){
     /* cur 是本地快照：每次保存成功后就地更新。
