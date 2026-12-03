@@ -17,12 +17,19 @@ var TRUST_GROUPS=[
   ['team','核心团队',[['name','姓名'],['role','职务'],['bio','履历']]]
 ];
 var TROWS={};
+/* 三语字段在后台只编辑中文；英文/日文已由运营/翻译写入时不能被
+   [object Object] 覆盖。首屏显示中文，输入时只改 .zh。 */
+function trustCell(r,f){
+  var v=r[f];
+  if(f==='label'&&v&&typeof v==='object')return v.zh||v.en||v.ja||'';
+  return v||'';
+}
 function trustRows(g){
   var grp=TRUST_GROUPS.filter(function(x){return x[0]===g;})[0];
   if(!TROWS[g]||!TROWS[g].length)return '<p class="hint">暂无条目，点右上「＋ 添加」。</p>';
   return TROWS[g].map(function(r,ri){
     return '<div class="trust-row">'
-      +grp[2].map(function(fd){return '<input class="trust-input'+((fd[0]==='bio'||fd[0]==='result')?' trust-input--wide':'')+'" placeholder="'+fd[1]+'" value="'+esc(r[fd[0]]||'')+'" data-tg="'+g+'" data-ti="'+ri+'" data-tf="'+fd[0]+'"/>';}).join('')
+      +grp[2].map(function(fd){return '<input class="trust-input'+((fd[0]==='bio'||fd[0]==='result')?' trust-input--wide':'')+'" placeholder="'+fd[1]+'" value="'+esc(trustCell(r,fd[0]))+'" data-tg="'+g+'" data-ti="'+ri+'" data-tf="'+fd[0]+'"/>';}).join('')
       +'<button class="btn btn--danger fixed-none" data-tact="tdel" data-tg="'+g+'" data-ti="'+ri+'">删</button></div>';
   }).join('');
 }
@@ -141,9 +148,9 @@ export function renderSettings(){
     document.getElementById('trustedit').innerHTML=TRUST_GROUPS.map(function(g){return '<div class="card"><h3>'+g[1]
       +'<button class="btn btn--ghost btn--float" data-tact="tadd" data-tg="'+g[0]+'">＋ 添加</button></h3>'
       +'<div id="tbody-'+g[0]+'">'+trustRows(g[0])+'</div></div>';}).join('');
-    el.oninput=function(ev){var t=ev.target;if(t.dataset&&t.dataset.tg&&TROWS[t.dataset.tg]&&TROWS[t.dataset.tg][+t.dataset.ti])TROWS[t.dataset.tg][+t.dataset.ti][t.dataset.tf]=t.value;};
+    el.oninput=function(ev){var t=ev.target;if(t.dataset&&t.dataset.tg&&TROWS[t.dataset.tg]&&TROWS[t.dataset.tg][+t.dataset.ti]){var row=TROWS[t.dataset.tg][+t.dataset.ti];var f=t.dataset.tf;if(f==='label'&&row.label&&typeof row.label==='object')row.label.zh=t.value;else row[f]=t.value;}};
     el.onclick=function(ev){var b=ev.target.closest?ev.target.closest('[data-tact]'):null;if(!b)return;var g=b.dataset.tg;
-      if(b.dataset.tact==='tadd'){if(!TROWS[g])TROWS[g]=[];TROWS[g].push({});}
+      if(b.dataset.tact==='tadd'){if(!TROWS[g])TROWS[g]=[];TROWS[g].push(g==='verify'?{label:{zh:'',en:'',ja:''},url:''}:{});}
       else{TROWS[g].splice(+b.dataset.ti,1);}
       drawTrustGroup(g);};
     document.getElementById('tsave').onclick=function(){
