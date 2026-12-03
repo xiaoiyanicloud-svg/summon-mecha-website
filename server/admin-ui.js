@@ -34,12 +34,12 @@ function coreImportMap(nonce) {
 /* ── 登录页 ── */
 function loginPage(nonce) {
   return page(
-    '<div class="wrap" style="max-width:400px;margin-top:12vh;text-align:center">'
-    + '<h1 style="font-size:22px;margin-bottom:6px">SUMMON MECHA</h1>'
-    + '<p style="color:#667085;margin-bottom:24px">管理后台 · 请输入口令</p>'
-    + '<input type="password" id="pw" placeholder="管理口令" style="text-align:center;margin-bottom:12px"/>'
-    + '<button class="btn" id="go" style="width:100%">进入后台</button>'
-    + '<p id="err" style="color:#d64545;margin-top:12px;min-height:20px"></p>'
+    '<div class="login-wrap">'
+    + '<h1 class="login-title">SUMMON MECHA</h1>'
+    + '<p class="login-hint">管理后台 · 请输入口令</p>'
+    + '<input type="password" id="pw" class="login-input" placeholder="管理口令"/>'
+    + '<button class="btn login-btn" id="go">进入后台</button>'
+    + '<p id="err" class="login-err"></p>'
     + '</div>',
     assetUrl('/admin/login.js'),
     true,
@@ -64,13 +64,13 @@ function adminPage(nonce) {
     + '</aside>'
     + '<main class="main">'
     + '<h1 id="pagetitle">数据看板</h1>'
-    + '<section id="tab-dash"></section>'
-    + '<section id="tab-leads" style="display:none"></section>'
-    + '<section id="tab-solutions" style="display:none"></section>'
-    + '<section id="tab-rules" style="display:none"></section>'
-    + '<section id="tab-logs" style="display:none"></section>'
-    + '<section id="tab-settings" style="display:none"></section>'
-    + '<div id="toast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1c1f26;color:#fff;padding:10px 20px;border-radius:8px;opacity:0;transition:opacity .3s;pointer-events:none"></div>'
+    + '<section id="tab-dash" class="tab-pane tab-pane--active"></section>'
+    + '<section id="tab-leads" class="tab-pane"></section>'
+    + '<section id="tab-solutions" class="tab-pane"></section>'
+    + '<section id="tab-rules" class="tab-pane"></section>'
+    + '<section id="tab-logs" class="tab-pane"></section>'
+    + '<section id="tab-settings" class="tab-pane"></section>'
+    + '<div id="toast" class="toast"></div>'
     + '</main>',
     [
       assetUrl('/admin/app.js'),

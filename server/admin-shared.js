@@ -35,12 +35,12 @@ function send(res, status, body, headers) {
   return true;
 }
 
-function html(res, page, nonce) {
+function html(res, page, nonce, opts) {
   httpBody.send(res, 200, page, Object.assign({
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Robots-Tag': 'noindex, nofollow, noarchive',
-  }, security.adminHeaders(nonce)));
+  }, security.adminHeaders(nonce, opts)));
   return true;
 }
 

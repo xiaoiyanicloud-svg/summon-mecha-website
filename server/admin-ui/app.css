@@ -29,6 +29,16 @@ textarea{resize:vertical}
 .tab-error{background:#fff;border:1px solid #eecaca;border-radius:12px;padding:18px}
 .tab-error h3{font-size:14px;color:#b42318;margin-bottom:8px}
 .tab-error p{color:#667085;font-size:13px;margin-bottom:12px;word-break:break-word}
+/* ── 登录页 / 骨架：不依赖内联 style，登录页可用 style-src 'self' ── */
+.login-wrap{max-width:400px;margin-top:12vh;text-align:center}
+.login-title{font-size:22px;margin-bottom:6px}
+.login-hint{color:#667085;margin-bottom:24px}
+.login-input{text-align:center;margin-bottom:12px}
+.login-btn{width:100%}
+.login-err{color:#d64545;margin-top:12px;min-height:20px}
+.tab-pane{display:none}
+.tab-pane--active{display:block}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1c1f26;color:#fff;padding:10px 20px;border-radius:8px;opacity:0;transition:opacity .3s;pointer-events:none}
 @media (max-width:860px){
   .shell{flex-direction:column}
   .side{width:100%;height:auto;position:static;flex-direction:column}

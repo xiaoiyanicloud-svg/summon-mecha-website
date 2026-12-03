@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const uiSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui.js'), 'utf8');
+const uiCss = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui', 'app.css'), 'utf8');
 const appSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui', 'app.js'), 'utf8');
 const sharedSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-shared.js'), 'utf8');
 const assetsSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui-assets.js'), 'utf8');
@@ -34,6 +35,9 @@ function check(name, ok, detail) {
 check('admin-ui.js 不再内联 BASE_CSS', !/BASE_CSS/.test(uiSrc));
 check('admin-ui.js 不再内联 ADMIN_JS', !/ADMIN_JS/.test(uiSrc));
 check('admin-ui.js 不再输出 <style>', !/<style[\s>]/i.test(uiSrc));
+check('admin-ui.js 不再输出内联 style 属性', !/\bstyle\s*=/.test(uiSrc));
+check('登录/骨架样式有 class 承载',
+  /\.login-wrap\{/.test(uiCss) && /\.login-input\{/.test(uiCss) && /\.tab-pane\{/.test(uiCss) && /\.toast\{/.test(uiCss));
 check('admin-ui.js 行数不超过 120', uiSrc.split(/\r?\n/).length <= 120, uiSrc.split(/\r?\n/).length + ' 行');
 check('登录页引用 /admin/login.js', /\/admin\/login\.js/.test(uiSrc));
 check('控制台引用 /admin/app.js', /\/admin\/app\.js/.test(uiSrc));

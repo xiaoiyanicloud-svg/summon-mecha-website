@@ -115,9 +115,14 @@ try {
   check('development 默认口令可登录（仍是 200）', r.status === 200, 'status=' + r.status);
   const base = 'http://127.0.0.1:' + env.PORT;
   const cookie = (r.headers.get('set-cookie') || '').split(';')[0];
-  const loginHtml = await (await fetch(base + '/admin/login')).text();
+  const loginRes = await fetch(base + '/admin/login');
+  const loginHtml = await loginRes.text();
+  const loginCsp = loginRes.headers.get('content-security-policy') || '';
   const loginCss = (loginHtml.match(/href="([^"]*app\.css[^"]*)"/) || [])[1];
   const loginJs = (loginHtml.match(/src="([^"]*login\.js[^"]*)"/) || [])[1];
+  check('登录页 CSP 的 style-src 不含 unsafe-inline',
+    /style-src 'self'(?:;|$)/.test(loginCsp) && !/style-src[^;]*unsafe-inline/.test(loginCsp), loginCsp.slice(0, 180));
+  check('登录页 HTML 无内联 style 属性', !/\bstyle\s*=/.test(loginHtml), 'chars=' + loginHtml.length);
   check('登录页资源带内容版本',
     !!loginCss && /[?&]v=[a-f0-9]+/.test(loginCss) && !!loginJs && /[?&]v=[a-f0-9]+/.test(loginJs),
     (loginCss || '') + ' | ' + (loginJs || ''));

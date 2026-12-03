@@ -18,7 +18,8 @@ const securitySrc = read('server/security.js');
 const staticSrc = read('server/static.js');
 const siteCss = read('assets/css/site.css');
 const publicBlock = (securitySrc.match(/const PUBLIC_HEADERS = \{([\s\S]*?)\n\};/) || [])[1] || '';
-const adminBlock = (securitySrc.match(/function adminHeaders\(nonce\) \{([\s\S]*?)\n\}/) || [])[1] || '';
+const adminBlock = (securitySrc.match(/function adminHeaders\(nonce(?:,\s*opts)?\) \{([\s\S]*?)\n\}/) || [])[1] || '';
+const strictStyle = (adminBlock.match(/strictStyle\s*\?\s*"([^"]*)"/) || [])[1] || '';
 
 let failed = 0;
 function check(name, ok, detail) {
@@ -28,7 +29,9 @@ function check(name, ok, detail) {
 
 check('公共 CSP 的 style-src 收为 self',
   /style-src 'self'/.test(publicBlock) && !/style-src[^;]*unsafe-inline/.test(publicBlock));
-check('后台 CSP 仍显式保留 style-src unsafe-inline（P2-46 残余）',
+check('后台登录 CSP 的 style-src 收为 self',
+  /style-src 'self';/.test(strictStyle) && !/unsafe-inline/.test(strictStyle));
+check('后台控制台 CSP 仍显式保留 style-src unsafe-inline（P2-46 残余）',
   /style-src 'self' 'unsafe-inline'/.test(adminBlock));
 
 const pages = [];

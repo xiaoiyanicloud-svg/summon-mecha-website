@@ -113,7 +113,11 @@ try {
   console.log('1) 后台响应头');
   const loginPage = await fetch(BASE + '/admin/login');
   const csp = loginPage.headers.get('content-security-policy') || '';
+  const loginSource = await loginPage.text();
   check('GET /admin/login 带 CSP nonce', loginPage.status === 200 && /script-src[^;]*'nonce-[a-f0-9]+'/.test(csp), csp.slice(0, 80));
+  check('登录页 CSP 的 style-src 不含 unsafe-inline',
+    /style-src 'self'(?:;|$)/.test(csp) && !/style-src[^;]*unsafe-inline/.test(csp), csp.slice(0, 160));
+  check('登录页 HTML 无内联 style 属性', !/\bstyle\s*=/.test(loginSource), 'chars=' + loginSource.length);
   check('后台 CSP 关闭 script-src-attr', /script-src-attr\s+'none'/.test(csp) && !/script-src-attr[^;]*unsafe-inline/.test(csp), csp.slice(0, 160));
   check('后台 CSP 的 script-src 不含 unsafe-inline', !/script-src[^;]*unsafe-inline/.test(csp), csp.slice(0, 160));
   check('GET /admin/login 带 HSTS', !!loginPage.headers.get('strict-transport-security'));

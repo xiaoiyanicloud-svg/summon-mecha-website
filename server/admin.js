@@ -61,7 +61,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
 
   if (pathname === '/admin/login') {
     const nonce = crypto.randomBytes(16).toString('hex');
-    return html(res, ui.loginPage(nonce), nonce);
+    return html(res, ui.loginPage(nonce), nonce, { login: true });
   }
 
   /* ── 以下全部要会话 ── */
