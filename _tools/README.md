@@ -31,14 +31,15 @@
 | `offsite-backup.mjs` | 异地备份与 `--self-test` |
 | `config-gate.mjs` | 环境变量、`.env.example`、compose 三处对齐 |
 | `static-allowlist.mjs` | 公开静态文件 allowlist |
-| `hardening.mjs` | 安全头、路径、限频、畸形输入回归（79 项） |
+| `public-style-gate.mjs` | 公共 CSP `style-src 'self'`、15 页无内联样式、404 走公共 CSS、后台 unsafe-inline 残余显式化 |
+| `hardening.mjs` | 安全头、路径、限频、畸形输入回归（80 项） |
 | `html-cache-gate.mjs` | HTML ETag / 变体缓存签名 |
 | `store-regress.mjs` | 线索写入、归档、快照、恢复、轮换回归（67 项） |
 | `restore-test.mjs` | 快照/恢复自测 |
 | `restore-regress.mjs` | 3000 条热线索的恢复回归 |
 | `auth-regress.mjs` | 口令哈希、Cookie、登录桶回归 |
 | `admin-gate.mjs` | 后台口令生产边界 + UI 资源鉴权 + 版本化资源缓存行为 |
-| `admin-browser.mjs` | 真实 Chrome：ES module、入口/样式/app-core 内容版本、首屏懒加载、tab 失败隔离/重试、CSP nonce、script-src-attr=none、登录、SPA、线索事件委托 |
+| `admin-browser.mjs` | 真实 Chrome：ES module、入口/样式/app-core 内容版本、首屏懒加载、tab 失败隔离/重试、CSP nonce、script-src-attr=none、登录、SPA、线索事件委托、公共首页 CSP/地图延迟 |
 | `admin-routes.mjs` | 后台 45 项路由回归（含导入规则/商品字段校验、商品 4MB/1000 条上限、rules result 单字段 2000 字符、非法正则 worker 拒绝、pretty 落盘字节与 body 余量、settings 256KB 上限、导出拒绝超限商品库） |
 | `import-tx-regress.mjs` | 导入事务 journal/恢复 11 项 |
 | `product-schema-regress.mjs` | 商品 schema 单一真相 23 项（三语/四字段/id/qty/scenarios/dailyRate；1000 条 / 4MB / 单字段长度上限） |

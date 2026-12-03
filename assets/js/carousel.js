@@ -9,12 +9,8 @@
   if (!track) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  /* 自带所需样式：外部 CSS 即便是旧缓存也能正常自动滑动 */
-  var st = document.createElement('style');
-  st.textContent =
-    '.carousel__track.is-auto{scroll-behavior:auto;scroll-snap-type:none}' +
-    '.carousel__track.is-auto .ind{pointer-events:none}';
-  document.head.appendChild(st);
+  /* 自动滑动所需的两条样式已放进 site.css；不再运行时注入 <style>，
+     否则会被 PUBLIC_HEADERS 的 style-src 'self' 拦掉。 */
 
   var SPEED = 60;            // px/秒
   var RESUME = 3000;         // 停手后恢复延时 ms

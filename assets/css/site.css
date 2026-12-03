@@ -1837,3 +1837,14 @@ a:focus-visible,button:focus-visible,[role="button"]:focus-visible{ outline:2px 
 
 /* 语言切换为真实链接（T-A）：可爬取的语言版本 URL */
 a.lang__btn{ text-decoration:none; display:inline-block; }
+
+/* ── 404 兜底页：公共 CSP 下不再内联样式 ── */
+body.error-404{font-family:system-ui,sans-serif;background:#f5f7fa;color:#1c1f26;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
+.error-404 .error-card{text-align:center}
+.error-404 h1{font-size:64px;margin:0;color:#2F80FF}
+.error-404 p{color:#667085;margin:12px 0 24px}
+.error-404 a{display:inline-block;padding:10px 24px;background:#2F80FF;color:#fff;border-radius:8px;text-decoration:none}
+
+/* ── 方案轮播：原先由 carousel.js 运行时注入，现纳入静态 CSS ── */
+.carousel__track.is-auto{scroll-behavior:auto;scroll-snap-type:none}
+.carousel__track.is-auto .ind{pointer-events:none}

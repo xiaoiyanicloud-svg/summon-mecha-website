@@ -10,8 +10,8 @@ const { PUBLIC_HEADERS } = require('./security');
 
 function send(res, status, body, headers) {
   /* JSON 接口与 HTML 页面必须用两套 CSP。
-     default-src 'none' 只适合纯数据响应；一旦 HTML（比如 404 兜底页）套上它，
-     页内 <style> 会被拦掉，用户看到的是无样式的裸文本。这里按 Content-Type 分流。 */
+     default-src 'none' 只适合纯数据响应；HTML 404 也走 PUBLIC_HEADERS，
+     样式已移到 /assets/css/base.css + site.css，不再靠页内 <style>。 */
   const isHtml = /^text\/html/i.test(String((headers && headers['Content-Type']) || ''));
   const h = Object.assign(
     { 'Content-Type': 'application/json; charset=utf-8' },

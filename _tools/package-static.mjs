@@ -28,7 +28,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHECK = process.argv.includes('--check');
 const MARKER = '.package-static.json';
 const ROOT_FILES = ['robots.txt', 'sitemap.xml', 'llms.txt'];
-const REQUIRED_ASSETS = ['assets/css/site.css', 'assets/js/i18n.js', 'assets/js/main.js', 'assets/img/logo-mark.png'];
+const REQUIRED_ASSETS = ['assets/css/site.css', 'assets/css/noscript.css', 'assets/js/i18n.js', 'assets/js/main.js', 'assets/img/logo-mark.png'];
 const FORBIDDEN_DIRS = new Set(['server', '_tools', '_scaffold-backup', '.github', '.git', '.shots', 'node_modules']);
 
 function relOf(abs) {

@@ -34,6 +34,7 @@ for (const gate of [
   '_tools/admin-module-gate.mjs',
   '_tools/admin-inline-gate.mjs',
   '_tools/docs-gate.mjs',
+  '_tools/public-style-gate.mjs',
   '_tools/repo-hygiene.mjs --strict',
   '_tools/admin-routes.mjs',
   '_tools/instance-gate.mjs',

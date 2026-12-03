@@ -328,11 +328,32 @@ try {
       .every(function (f) { return countReq(f) === 1; }) && countReq('app-solutions.js') >= 2,
     moduleCounts);
 
+  console.log('7) 公共首页 CSP 与地图延迟');
+  const homeRes = await fetch(BASE + '/');
+  const homeCsp = homeRes.headers.get('content-security-policy') || '';
+  check('公共首页 CSP 的 style-src 收为 self', /style-src 'self'/.test(homeCsp) && !/style-src[^;]*unsafe-inline/.test(homeCsp), homeCsp.slice(0, 140));
+  check('公共首页仍允许 self 脚本', /script-src 'self'/.test(homeCsp), homeCsp.slice(0, 100));
+
+  events.exceptions.length = 0;
+  events.logs.length = 0;
+  await send('Page.navigate', { url: BASE + '/' });
+  await sleep(1800);
+  const pub = await send('Runtime.evaluate', {
+    expression: "(function(){var b=document.querySelector('#mapHost .wm-band');var h=document.querySelector('#mapHost .wm-hub');var a=document.querySelector('#mapHost .wm-arc');return {svg:!!document.querySelector('#mapHost svg'),bands:document.querySelectorAll('#mapHost .wm-band').length,hubs:document.querySelectorAll('#mapHost .wm-hub').length,arcs:document.querySelectorAll('#mapHost .wm-arc').length,bd:b?getComputedStyle(b).getPropertyValue('--bd').trim():'',ad:h?getComputedStyle(h).getPropertyValue('--ad').trim():'',arcAd:a?getComputedStyle(a).getPropertyValue('--ad').trim():'',csp:window.__csp||[]};})()",
+    returnByValue: true,
+  });
+  const pv = pub.result && pub.result.result && pub.result.result.value || {};
+  check('公共首页地图 SVG 已挂载', pv.svg === true && pv.bands > 0 && pv.hubs > 0 && pv.arcs > 0, JSON.stringify(pv));
+  check('地图 band/hub/arc 的延迟变量已写入', /ms$/.test(pv.bd || '') && /ms$/.test(pv.ad || '') && /ms$/.test(pv.arcAd || ''), JSON.stringify({ bd: pv.bd, ad: pv.ad, arcAd: pv.arcAd }));
+  check('公共首页无 CSP violation', Array.isArray(pv.csp) && pv.csp.length === 0, JSON.stringify(pv.csp));
+  check('公共首页无 CSP 日志', events.logs.length === 0, events.logs.join(' | '));
+  check('公共首页无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+
   if (fail.length) {
     console.error('✗ 后台浏览器回归失败 ' + fail.length + ' 项');
     process.exitCode = 1;
   } else {
-    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + tab 失败隔离/重试 + CSP nonce + HSTS + 登录 + SPA 挂载）');
+    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + tab 失败隔离/重试 + CSP nonce + HSTS + 登录 + SPA 挂载 + 公共首页 CSP/地图）');
   }
 } catch (e) {
   console.error('✗ 后台浏览器回归异常：' + (e && e.message));

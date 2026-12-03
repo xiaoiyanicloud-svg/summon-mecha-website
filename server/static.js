@@ -42,15 +42,13 @@ const MIME = {
 
 const GZIP_TYPES = /^text\/|application\/json|application\/xml|image\/svg/;
 
-/* HTML 404 兜底页 */
+/* HTML 404 兜底页：样式走公共 CSS，避免为错误页单独保留 style-src 'unsafe-inline' */
 const HTML_404 = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
   + '<meta name="robots" content="noindex">'
   + '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
-  + '<title>404 · SUMMON MECHA</title><style>'
-  + 'body{font-family:system-ui,sans-serif;background:#f5f7fa;color:#1c1f26;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}'
-  + '.c{text-align:center}h1{font-size:64px;margin:0;color:#2F80FF}p{color:#667085;margin:12px 0 24px}'
-  + 'a{display:inline-block;padding:10px 24px;background:#2F80FF;color:#fff;border-radius:8px;text-decoration:none}'
-  + '</style></head><body><div class="c"><h1>404</h1><p>页面不存在或已移动</p>'
+  + '<title>404 · SUMMON MECHA</title>'
+  + '<link rel="stylesheet" href="/assets/css/base.css"><link rel="stylesheet" href="/assets/css/site.css">'
+  + '</head><body class="error-404"><div class="error-card"><h1>404</h1><p>页面不存在或已移动</p>'
   + '<a href="/">返回首页</a></div></body></html>';
 
 /* 只有这四个文档页需要按语言改写头部（正文本来就靠 JS 切三语）。

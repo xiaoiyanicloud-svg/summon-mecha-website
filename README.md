@@ -113,8 +113,9 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 ├── assets/
 │   ├── css/
 │   │   ├── base.css            # 设计令牌 / 重置 / 排版 / 按钮 / 动效基元
-│   │   ├── site.css            # 导航 / Hero / 各板块 / 页脚 / 弹窗
-│   │   └── responsive.css      # 断点：1440 / 1280 / 1024 / 900 / 720 / 520
+│   │   ├── site.css            # 导航 / Hero / 各板块 / 页脚 / 弹窗 / 404
+│   │   ├── responsive.css      # 断点：1440 / 1280 / 1024 / 900 / 720 / 520
+│   │   └── noscript.css        # 无 JS 兜底：reveal 可见、FAQ 展开
 │   │
 │   ├── js/
 │   │   ├── carousel.js         # 场景方案 11 卡自动轮播 + 手动接管

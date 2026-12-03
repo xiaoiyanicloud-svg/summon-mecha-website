@@ -9,11 +9,14 @@
 */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const securitySrc = read('server/security.js');
+const { adminHeaders } = require('../server/security');
+const adminCsp = adminHeaders('gate-nonce')['Content-Security-Policy'];
 const uiSrc = read('server/admin-ui.js');
 const leadsSrc = read('server/admin-ui/app-leads.js');
 const solutionsSrc = read('server/admin-ui/app-solutions.js');
@@ -29,9 +32,9 @@ function check(name, ok, detail) {
   if (!ok) failed++;
 }
 
-check('后台 CSP 显式关闭 script-src-attr', /script-src-attr\s+'none'/.test(securitySrc));
-check('后台 CSP 的 script-src 不含 unsafe-inline', !/script-src[^;]*unsafe-inline/.test(securitySrc));
-check('后台 CSP 的 script-src-attr 不含 unsafe-inline', !/script-src-attr[^;]*unsafe-inline/.test(securitySrc));
+check('后台 CSP 显式关闭 script-src-attr', /script-src-attr\s+'none'/.test(adminCsp));
+check('后台 CSP 的 script-src 不含 unsafe-inline', !/script-src[^;]*unsafe-inline/.test(adminCsp));
+check('后台 CSP 的 script-src-attr 不含 unsafe-inline', !/script-src-attr[^;]*unsafe-inline/.test(adminCsp));
 check('admin-ui.js 骨架无内联事件属性', !eventAttr.test(uiSrc));
 check('admin-ui.js 骨架无 javascript: URL', !jsUrl.test(uiSrc));
 check('客户端脚本均无内联事件属性', clientFiles.every((f) => !eventAttr.test(f.src)),

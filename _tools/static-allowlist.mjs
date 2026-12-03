@@ -63,7 +63,7 @@ for (const e of fs.readdirSync(ROOT, { withFileTypes: true })) {
 check('根目录非公开文件不被放行', leaked.length === 0, leaked.join(','));
 
 /* 4. assets / 元文件可达；敏感路径与穿越不可达 */
-const mustAllow = ['/assets/css/site.css', '/assets/js/main.js', '/assets/img/logo-mark.png', '/assets/img/logo.svg'];
+const mustAllow = ['/assets/css/site.css', '/assets/css/noscript.css', '/assets/js/main.js', '/assets/img/logo-mark.png', '/assets/img/logo.svg'];
 const mustDeny = [
   '/package.json', '/.github/workflows/ci.yml', '/启动本地预览.cmd', '/Dockerfile',
   '/docker-compose.yml', '/README.md', '/assets/video/README.md',

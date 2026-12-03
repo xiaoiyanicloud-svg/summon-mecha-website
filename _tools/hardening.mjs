@@ -142,7 +142,8 @@ if (!(await waitUp())) {
   const body = await r.text();
   check('HTML 404 状态', r.status === 404, 'HTTP ' + r.status);
   check('HTML 404 的 CSP 不是 default-src none', !/default-src 'none'/.test(csp), csp.slice(0, 60));
-  check('HTML 404 的 CSP 允许内联样式', /style-src[^;]*'unsafe-inline'/.test(csp));
+  check('HTML 404 的 CSP 不含 unsafe-inline', !/style-src[^;]*'unsafe-inline'/.test(csp), csp.slice(0, 120));
+  check('HTML 404 链接公共样式', body.includes('/assets/css/site.css') && body.includes('class="error-404"'));
   check('HTML 404 返回了完整页面', body.includes('<!DOCTYPE html>') && body.includes('返回首页'));
 
   const api = await fetch(BASE + '/api/nope');

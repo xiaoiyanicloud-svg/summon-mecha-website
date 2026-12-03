@@ -355,7 +355,7 @@
     for (b = 0; b < BANDS; b++) {
       if (!bands[b].length) continue;
       out.push(
-        '<g class="wm-band" style="--bd:' + (b * 62) + 'ms">' + bands[b].join('') + '</g>'
+        '<g class="wm-band" data-bd="' + (b * 62) + '">' + bands[b].join('') + '</g>'
       );
     }
 
@@ -368,7 +368,7 @@
       var big = h.tier === 1;
       var isCountry = h.kind === 'country';
 
-      out.push('<g class="wm-hub" style="--ad:' + delayMs + 'ms">');
+      out.push('<g class="wm-hub" data-ad="' + delayMs + '">');
       if (!isCountry) {
         if (big && h.halo !== false) {
           out.push('<circle class="wm-hub-halo" cx="' + hx.toFixed(1) + '" cy="' + hy.toFixed(1) + '" r="7"/>');
@@ -406,7 +406,7 @@
 
       out.push(
         '<path id="arc' + i + '" class="wm-arc" d="' + d + '" pathLength="1"' +
-        ' style="--ad:' + (delay * 1000).toFixed(0) + 'ms"/>'
+        ' data-ad="' + (delay * 1000).toFixed(0) + '"/>'
       );
       out.push(
         '<circle class="wm-spark" r="2.2">' +
@@ -445,6 +445,15 @@
     var host = document.getElementById('mapHost');
     if (!host) return;
     host.innerHTML = build();
+
+    /* CSP style-src 'self' 下不能把延迟变量拼进内联 style 属性；
+       改用 data-* 携带延迟，插入 DOM 后用 CSSOM 写变量，动画时序不变。 */
+    var delayed = host.querySelectorAll('[data-bd],[data-ad]');
+    for (var d = 0; d < delayed.length; d++) {
+      var node = delayed[d];
+      if (node.hasAttribute('data-bd')) node.style.setProperty('--bd', node.getAttribute('data-bd') + 'ms');
+      if (node.hasAttribute('data-ad')) node.style.setProperty('--ad', node.getAttribute('data-ad') + 'ms');
+    }
 
     document.addEventListener('langchange', refresh);
 
