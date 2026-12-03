@@ -454,7 +454,7 @@ CDN 国家头（`CF-IPCountry` / `X-Vercel-IP-Country` / `X-Country-Code`，无 
 **静态托管整站 + 提供 3 个 API**。
 
 ```bash
-node server/index.js                      # 默认端口 8788；development 无口令时用默认口令
+node server/index.js                      # 默认端口 8788；development 无口令时生成一次性随机口令并只打印一次
 node --env-file=.env server/index.js      # 带配置启动（复制 .env.example 改名 .env）
 docker compose up -d                      # 先在 .env 配 ADMIN_PASSWORD；production 无口令会拒绝启动
 # 或：docker build -t summonmecha . && docker run -p 8788:8788 -e ADMIN_PASSWORD='强口令' summonmecha
@@ -675,7 +675,7 @@ node _tools/hardening.mjs        # 自己拉起临时实例（随机端口 + 临
 node _tools/html-cache-gate.mjs  # 临时改 i18n.js 标题：同进程标题、ETag 必须变，旧 ETag 不得命中 304
 node _tools/store-regress.mjs    # 存储层：合并补丁 / 撕裂行隔离 / 归档可见性 / 15 万条导出视图 / 快照导入互斥 / 保留守卫 / 写放大 / fsync / 快照不挡事件循环 / 轮换边界补丁 / 复制并发 / 删除墓碑 / 恢复 journal，67 条断言
 node _tools/auth-regress.mjs     # 认证与限流：sha256 与旧档 scrypt 升级 / XFF 语义 / IPv6 /64 聚合 / 双桶 / 恢复通道 / CF 头，40 条断言
-node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动，env/admin.json/development 分别通过
+node _tools/admin-gate.mjs       # 后台口令边界：production 无口令/坏文件拒绝启动；env/admin.json 登录；development 随机初始口令且旧默认口令 403
 node _tools/admin-browser.mjs    # 真实 Chrome：后台 CSP nonce、HSTS、登录、SPA 挂载与零 JS 异常；无 Chrome 自动跳过
 node _tools/admin-routes.mjs    # 后台低频路由：settings / solutions / rules / import / logs 真登录、真写、真读，45 项
 node _tools/product-schema-regress.mjs # 商品 schema：三语 / 四字段 / 唯一 id / qty / scenarios / dailyRate / 4MB·1000 条·字段长度上限，23 项
@@ -770,6 +770,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 - 服务启动时 + 每 6 小时（且确实有新线索时）把 `leads.jsonl`、`settings.json`、`rules.json`、
   `solutions.json`、`admin.json`、`products.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
+  **快照里的 `admin.json` 是口令哈希；从旧快照恢复时不要覆盖当前 `DATA_DIR/admin.json`，否则会把旧口令（甚至历史默认口令）带回。**
   有归档时额外写 `archive-manifest.json` 记下当时存在的归档文件与大小（归档正文不逐份复制，
   否则 12 × 64MB × 28 份会把盘吃光）。
 - **快照先写 `snap-<时间>.partial/`，最后写 `snapshot.json`（complete:true）再整体 rename。**
@@ -1070,9 +1071,9 @@ N=65536 为 226ms / 538ms / 256MB。取 32768，再高对后台登录口不划�
 | 换 IP 刷联系表单 | 每 IP 5 次/小时，换 IP 即重置 | 每 IP 桶 + 全局 600 次/小时；AI 匹配与前端日志同理 |
 | IPv6 换地址 | 按单个地址计桶，一个 /64 里随便换就等于无限次 | 限频键把 IPv6 截到 **/64**（同段共享一个桶）；IPv4-mapped 按 IPv4 计；不同 /64 仍是独立桶 |
 | scrypt 的代价 | `scryptSync` 单次 74ms **占住事件循环**，8 并发登录 ≈ 600ms 全站停摆 | 改 `crypto.scrypt`（libuv 线程池）；N=32768 下实测 8 并发登录总耗时 290ms，期间 health 最大 17ms |
-| 调 scrypt 参数 | `admin.json` 只存 salt/hash，换档后旧哈希按新参数验，**正确口令也会 403** | `N/r/p` 随 hash 存盘；旧档按旧 N 验、成功即重算升级；`/api/health.auth.n` 暴露当前档 |
-| 存量弱哈希 | 旧 sha256 只在"改密"时才变 scrypt，可能永远不升级 | 登录成功即就地升级（写盘走 tmp+fsync+rename）；`/api/health.auth.algo` 暴露 `sha256`/`env`/`default` |
-| 被锁在门外 | 只能删 admin.json 重启，回到默认口令 | `npm run admin:reset -- --password '...'`（先备份旧文件）；全局桶锁死时回环地址仍可登录 |
+| 调 scrypt 参数 | `admin.json` 只存 salt/hash，换档后旧哈希按新参数验，**正确口令也会 403** | `N/r/p` 随 hash 存盘；旧档按旧 N 验、成功即重算升级；登录后 `/api/admin/auth` 暴露当前档 |
+| 存量弱哈希 | 旧 sha256 只在"改密"时才变 scrypt，可能永远不升级 | 登录成功即就地升级（写盘走 tmp+fsync+rename）；`/api/admin/auth` 暴露 `sha256`/`env`/`file` |
+| 被锁在门外 | 只能删 admin.json 重启，回到默认口令 | `npm run admin:reset -- --password '...'`（先备份旧文件）；不再有默认口令可回退 |
 
 **已知的可用性赌注（写进底稿，不藏）**
 
