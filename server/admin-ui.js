@@ -8,7 +8,7 @@
 
 const { assetUrl } = require('./admin-ui-assets');
 
-function page(inner, scriptSrcs, bare, nonce, module) {
+function page(inner, scriptSrcs, bare, nonce, module, headExtra) {
   const nonceAttr = nonce ? ' nonce="' + nonce + '"' : '';
   const typeAttr = module ? ' type="module"' : '';
   const styles = '<link rel="stylesheet" href="' + assetUrl('/admin/app.css') + '">';
@@ -19,9 +19,16 @@ function page(inner, scriptSrcs, bare, nonce, module) {
   const head = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"/>'
     + '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
     + '<meta name="robots" content="noindex,nofollow"/>'
-    + '<title>管理后台 · SUMMON MECHA</title>' + styles + '</head>';
+    + '<title>管理后台 · SUMMON MECHA</title>' + styles + (headExtra || '') + '</head>';
   if (bare) return head + '<body>' + inner + script + '</body></html>';
   return head + '<body><div class="shell">' + inner + script + '</div></body></html>';
+}
+
+function coreImportMap(nonce) {
+  const nonceAttr = nonce ? ' nonce="' + nonce + '"' : '';
+  return '<script type="importmap"' + nonceAttr + '>'
+    + JSON.stringify({ imports: { '/admin/app-core.js': assetUrl('/admin/app-core.js') } })
+    + '</script>';
 }
 
 /* ── 登录页 ── */
@@ -70,7 +77,8 @@ function adminPage(nonce) {
     ],
     false,
     nonce,
-    true
+    true,
+    coreImportMap(nonce)
   );
 }
 

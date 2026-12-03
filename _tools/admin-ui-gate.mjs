@@ -4,7 +4,8 @@
    1. admin-ui.js 只做 HTML 骨架，不再内联 CSS/600 行脚本；
    2. CSS/登录脚本/控制台脚本必须是独立文件；
    3. admin.js 必须提供 /admin/app.css、/admin/login.js、/admin/app.js，且 HTML 使用内容版本；
-   4. index.js 的 /admin/ 前缀必须进后台路由，否则资源会被静态 404。
+   4. app-core.js 通过 importmap 映射到版本化 URL，避免静态 import 的裸 URL；
+   5. index.js 的 /admin/ 前缀必须进后台路由，否则资源会被静态 404。
    行为仍由 admin-browser.mjs（真实 Chrome）和 admin-gate.mjs 兜底。
 */
 import fs from 'node:fs';
@@ -40,7 +41,11 @@ check('admin-ui.js 使用 assetUrl 生成版本化 URL',
   /require\('\.\/admin-ui-assets'\)/.test(uiSrc) &&
   /assetUrl\('\/admin\/app\.css'\)/.test(uiSrc) &&
   /assetUrl\('\/admin\/login\.js'\)/.test(uiSrc) &&
-  /assetUrl\('\/admin\/app\.js'\)/.test(uiSrc));
+  /assetUrl\('\/admin\/app\.js'\)/.test(uiSrc) &&
+  /assetUrl\('\/admin\/app-core\.js'\)/.test(uiSrc));
+check('控制台用 importmap 版本化 app-core',
+  /type="importmap"/.test(uiSrc) && /coreImportMap/.test(uiSrc) &&
+  /'\/admin\/app-core\.js': assetUrl\('\/admin\/app-core\.js'\)/.test(uiSrc));
 check('admin-ui.js 不输出未版本化 href/src',
   !/href="\/admin\/app\.css"/.test(uiSrc) && !/src="\/admin\/app\.js"/.test(uiSrc) && !/src="\/admin\/login\.js"/.test(uiSrc));
 check('admin-ui-assets.js 提供内容版本与 assetUrl',
@@ -49,7 +54,9 @@ check('admin-ui-assets.js 提供内容版本与 assetUrl',
 check('admin-ui-assets.js 版本化缓存与裸 URL 不缓存',
   /immutable/.test(assetsSrc) && /requestVersion\(req\)/.test(assetsSrc) && /no-store/.test(assetsSrc));
 check('控制台只装载 app.js 入口模块', uiSrc.includes('/admin/app.js') &&
-  appScripts.filter(function (p) { return p !== '/admin/app.js'; }).every(function (p) { return !uiSrc.includes(p); }));
+  appScripts.filter(function (p) { return p !== '/admin/app.js' && p !== '/admin/app-core.js'; })
+    .every(function (p) { return !uiSrc.includes(p); }) &&
+  !/src="\/admin\/app-core\.js"/.test(uiSrc));
 check('app.js 是 ES module 入口', /^import\s/m.test(appSrc) && /from\s+['"]\.\/app-core\.js['"]/.test(appSrc));
 check('页面引用 /admin/app.css', /\/admin\/app\.css/.test(uiSrc));
 check('admin-ui/app.js 入口不超过 120 行',

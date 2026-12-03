@@ -142,6 +142,9 @@ try {
     js.includes('import.meta.url') && js.length > 300,
     'status=' + authed.status + ' chars=' + js.length);
   const adminHtml = await (await fetch(base + '/admin', { headers: { cookie } })).text();
+  check('控制台 HTML 带 app-core importmap',
+    /type="importmap"/.test(adminHtml) && /\/admin\/app-core\.js\?v=[a-f0-9]+/.test(adminHtml),
+    (adminHtml.match(/<script type="importmap"[^>]*>.*?<\/script>/) || [''])[0].slice(0, 160));
   const appUrl = (adminHtml.match(/src="([^"]*app\.js[^"]*)"/) || [])[1];
   check('控制台入口带内容版本', !!appUrl && /[?&]v=[a-f0-9]+/.test(appUrl), appUrl || '');
   if (appUrl) {

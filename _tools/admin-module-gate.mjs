@@ -37,8 +37,9 @@ function check(name, ok, detail) {
 
 check('后台控制台脚本带 type="module"', /type="module"/.test(uiSrc));
 check('控制台只引用 /admin/app.js 入口', uiSrc.includes('/admin/app.js') &&
-  ['app-core.js', 'app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
-    .every(function (f) { return !uiSrc.includes('/admin/' + f); }));
+  ['app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+    .every(function (f) { return !uiSrc.includes('/admin/' + f); }) &&
+  !/src="\/admin\/app-core\.js"/.test(uiSrc));
 check('app.js 是 ES module（含 import）', /^import\s/m.test(appSrc));
 check('app.js import app-core.js', /from\s+['"]\.\/app-core\.js['"]/.test(appSrc));
 check('app.js 不静态 import 六个 tab 模块',

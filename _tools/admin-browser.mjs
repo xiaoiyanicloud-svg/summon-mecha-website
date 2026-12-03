@@ -199,6 +199,11 @@ try {
       .every(function (f) { return countReq(f) === 0; }),
     ['core', 'dash', 'leads', 'solutions', 'rules', 'logs', 'settings']
       .map(function (f) { return f + '=' + countReq(f === 'core' ? 'app-core.js' : f === 'dash' ? 'app-dash.js' : 'app-' + f + '.js'); }).join(' '));
+  const coreVersioned = events.requests.some(function (u) {
+    return u.indexOf('/admin/app-core.js') >= 0 && /[?&]v=/.test(u);
+  });
+  check('app-core 静态 import 走版本化 URL', coreVersioned,
+    events.requests.filter(function (u) { return u.indexOf('/admin/app-core.js') >= 0; }).join(' | '));
   const initialRequests = events.requests.slice();
 
   console.log('4) 线索表无内联事件，事件委托可用');
