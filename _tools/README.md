@@ -13,7 +13,7 @@
 | `store-module-gate.mjs` | store 子模块边界、导出面、`store.js` 行数上限 |
 | `http-gate.mjs` | 公共 JSON/HTML 发送、body 超限、CSP 分流、Range |
 | `admin-ui-gate.mjs` | 后台 HTML 骨架、按 tab 拆分的控制台脚本、资源鉴权标记 |
-| `admin-route-gate.mjs` | 后台入口按线索/数据/配置域拆分、公共层收敛、行数上限 |
+| `admin-route-gate.mjs` | 后台入口按线索/数据/配置域拆分、公共层/UI 资源/规则校验分层、行数上限 |
 | `admin-module-gate.mjs` | 后台客户端 ES module 入口与依赖图、tab 模块 import/export、无 window 全局函数 |
 | `admin-inline-gate.mjs` | 后台无内联事件属性/javascript: URL，CSP 关闭 script-src-attr，线索事件委托完整 |
 | `docs-gate.mjs` | README 目录树与 `_tools` 索引不漂移 |

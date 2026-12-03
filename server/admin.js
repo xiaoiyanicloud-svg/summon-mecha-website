@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════════════
    SUMMON MECHA — server/admin.js
-   管理后台入口：UI 资源、登录、会话门、按域分发。
-   公共响应/校验见 admin-shared.js；线索/数据/配置路由分别见
-   admin-leads.js / admin-data.js / admin-config.js。
+   管理后台入口：登录、会话门、按域分发；UI 资源委托 admin-ui-assets.js。
+   公共响应/body 见 admin-shared.js；规则校验见 admin-rules.js；
+   线索/数据/配置路由分别见 admin-leads.js / admin-data.js / admin-config.js。
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -13,7 +13,8 @@ const auth = require('./auth');
 const store = require('./store');
 const ui = require('./admin-ui');
 const { clientIp } = require('./net');
-const { send, html, serveUiAsset, loginGate, sameOrigin, logAct } = require('./admin-shared');
+const { send, html, loginGate, sameOrigin, logAct } = require('./admin-shared');
+const { serveUiAsset } = require('./admin-ui-assets');
 const leads = require('./admin-leads');
 const data = require('./admin-data');
 const config = require('./admin-config');

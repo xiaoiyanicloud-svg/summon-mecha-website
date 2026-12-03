@@ -15,6 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const uiSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui.js'), 'utf8');
 const appSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui', 'app.js'), 'utf8');
 const sharedSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-shared.js'), 'utf8');
+const assetsSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui-assets.js'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
 const assets = ['app.css', 'login.js', 'app-core.js', 'app-dash.js', 'app-leads.js',
   'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js', 'app.js'];
@@ -50,13 +51,13 @@ for (const file of assets) {
 }
 
 for (const assetPath of assets.map(function (f) { return '/admin/' + f; })) {
-  check('admin-shared.js 提供 ' + assetPath, sharedSrc.includes(assetPath));
+  check('admin-ui-assets.js 提供 ' + assetPath, assetsSrc.includes(assetPath));
 }
-check('UI 资源走 PUBLIC_HEADERS', /security\.PUBLIC_HEADERS/.test(sharedSrc));
+check('UI 资源走 PUBLIC_HEADERS', /security\.PUBLIC_HEADERS/.test(assetsSrc));
 for (const script of appScripts) {
   const escaped = script.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   check(script + ' 资源标记为需要会话',
-    new RegExp("'" + escaped + "':\\s*\\{[^}]*auth:\\s*true").test(sharedSrc));
+    new RegExp("'" + escaped + "':\\s*\\{[^}]*auth:\\s*true").test(assetsSrc));
 }
 check('后台公共层复用共享 http.send', /httpBody\.send\(/.test(sharedSrc));
 check('index.js 将 /admin/ 前缀交给后台', /pathname\.startsWith\('\/admin\/'\)/.test(indexSrc));

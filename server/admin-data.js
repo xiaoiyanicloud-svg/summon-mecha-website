@@ -7,7 +7,8 @@
 const store = require('./store');
 const settings = require('./settings');
 const products = require('./products');
-const { send, logAct, readBody, validateRules, IMPORT_MAX_BYTES } = require('./admin-shared');
+const { send, logAct, readBody, IMPORT_MAX_BYTES } = require('./admin-shared');
+const { validateRules } = require('./admin-rules');
 
 async function handle(req, res, pathname, ip) {
   /* D4: 全量导出（数据迁移 / 备份） */

@@ -9,7 +9,8 @@ const settings = require('./settings');
 const content = require('./content');
 const recommend = require('./recommend');
 const auth = require('./auth');
-const { send, logAct, readBody, validateRules, RULE_BODY_MAX_BYTES } = require('./admin-shared');
+const { send, logAct, readBody, RULE_BODY_MAX_BYTES } = require('./admin-shared');
+const { validateRules } = require('./admin-rules');
 const DATA_DIR_LOG = store.DATA_DIR;
 
 async function handle(req, res, pathname, ip, token) {
