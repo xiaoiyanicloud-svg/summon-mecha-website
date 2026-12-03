@@ -338,6 +338,125 @@ try {
       .every(function (f) { return countReq(f) === 1; }) && countReq('app-solutions.js') >= 2,
     moduleCounts);
 
+  console.log('6b) 配置写操作真实闭环');
+  await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"rules\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  await sleep(700);
+  const ruleEdit = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var inp=document.querySelector('input[data-rule="0"][data-rf="test"]');
+      var b=document.getElementById('rsave');
+      if(!inp||!b)return {found:false};
+      inp.value='BROWSER-RULE-SENTINEL|hotel';
+      inp.dispatchEvent(new Event('input',{bubbles:true}));
+      b.click();
+      return {found:true,handler:typeof b.onclick};
+    })()`,
+    returnByValue: true,
+  });
+  const rev = ruleEdit.result && ruleEdit.result.result && ruleEdit.result.result.value || {};
+  check('规则保存按钮有事件处理器', rev.found === true && rev.handler === 'function', JSON.stringify(rev));
+  await sleep(1000);
+  const ruleSaved = await send('Runtime.evaluate', {
+    expression: `fetch('/api/admin/rules').then(function(r){return r.json();}).then(function(j){return {toast:(document.getElementById('toast')||{}).textContent||'',err:(document.getElementById('rerr')||{}).textContent||'',first:j.rules&&j.rules[0]&&j.rules[0].test};})`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const rsv = ruleSaved.result && ruleSaved.result.result && ruleSaved.result.result.value || {};
+  check('规则保存落盘并提示成功',
+    /BROWSER-RULE-SENTINEL/.test(rsv.first || '') && /规则已保存/.test(rsv.toast || '') && !rsv.err,
+    JSON.stringify(rsv));
+
+  await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"settings\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  await sleep(700);
+  const annEdit = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var on=document.getElementById('annOn'),text=document.getElementById('annText'),b=document.getElementById('annSave');
+      if(!on||!text||!b)return {found:false};
+      on.checked=true;text.value='BROWSER-SETTINGS-SENTINEL';b.click();
+      return {found:true,handler:typeof b.onclick};
+    })()`,
+    returnByValue: true,
+  });
+  const aev = annEdit.result && annEdit.result.result && annEdit.result.result.value || {};
+  check('设置保存按钮有事件处理器', aev.found === true && aev.handler === 'function', JSON.stringify(aev));
+  await sleep(800);
+  const settingsSaved = await send('Runtime.evaluate', {
+    expression: `fetch('/api/admin/settings').then(function(r){return r.json();}).then(function(j){return {toast:(document.getElementById('toast')||{}).textContent||'',text:j.settings&&j.settings.announcement&&j.settings.announcement.text};})`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const ssv = settingsSaved.result && settingsSaved.result.result && settingsSaved.result.result.value || {};
+  check('设置保存落盘并提示成功', ssv.text === 'BROWSER-SETTINGS-SENTINEL' && /公告已更新/.test(ssv.toast || ''), JSON.stringify(ssv));
+
+  await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"solutions\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  await sleep(900);
+  const solEdit = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var inp=document.querySelector('input[data-sol="0"][data-f="name"][data-lg="zh"]');
+      var b=document.getElementById('solsave');
+      if(!inp||!b)return {found:false};
+      inp.value='BROWSER-SOL-SENTINEL';
+      inp.dispatchEvent(new Event('input',{bubbles:true}));
+      b.click();
+      return {found:true,handler:typeof b.onclick};
+    })()`,
+    returnByValue: true,
+  });
+  const sev = solEdit.result && solEdit.result.result && solEdit.result.result.value || {};
+  check('方案保存按钮有事件处理器', sev.found === true && sev.handler === 'function', JSON.stringify(sev));
+  await sleep(1000);
+  const solSaved = await send('Runtime.evaluate', {
+    expression: `fetch('/api/admin/solutions').then(function(r){return r.json();}).then(function(j){return {toast:(document.getElementById('toast')||{}).textContent||'',name:j.solutions&&j.solutions[0]&&j.solutions[0].name&&j.solutions[0].name.zh,err:(document.getElementById('solerr')||{}).textContent||''};})`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const slv = solSaved.result && solSaved.result.result && solSaved.result.result.value || {};
+  check('方案保存落盘并提示成功', slv.name === 'BROWSER-SOL-SENTINEL' && /场景方案已保存/.test(slv.toast || '') && !slv.err, JSON.stringify(slv));
+
+  await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"settings\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  await sleep(700);
+  const pwEdit = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var b=document.getElementById('pwsave'),o=document.getElementById('pwold'),n=document.getElementById('pwnew'),n2=document.getElementById('pwnew2');
+      if(!b||!o||!n||!n2)return {found:false};
+      o.value='${PASSWORD}';n.value='BrowserPass-67890';n2.value='BrowserPass-67890';
+      b.click();
+      return {found:true,handler:typeof b.onclick};
+    })()`,
+    returnByValue: true,
+  });
+  const pev = pwEdit.result && pwEdit.result.result && pwEdit.result.result.value || {};
+  check('修改口令按钮有事件处理器', pev.found === true && pev.handler === 'function', JSON.stringify(pev));
+  await sleep(1200);
+  const pwState = await send('Runtime.evaluate', {
+    expression: "({path:location.pathname,toast:(document.getElementById('toast')||{}).textContent||'',err:(document.getElementById('pwerr')||{}).textContent||''})",
+    returnByValue: true,
+  });
+  const psv = pwState.result && pwState.result.result && pwState.result.result.value || {};
+  check('修改口令成功后回到登录页', psv.path === '/admin/login', JSON.stringify(psv));
+  const newLogin = await send('Runtime.evaluate', {
+    expression: `fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'BrowserPass-67890'})}).then(function(r){return r.status;})`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const nlv = newLogin.result && newLogin.result.result && newLogin.result.result.value;
+  check('新口令可以重新登录', nlv === 200, 'status=' + nlv);
+  const writeCsp = await send('Runtime.evaluate', {
+    expression: "({csp:window.__csp||[],exceptions:0})",
+    returnByValue: true,
+  });
+  const wcv = writeCsp.result && writeCsp.result.result && writeCsp.result.result.value || {};
+  check('配置写操作无 CSP violation', Array.isArray(wcv.csp) && wcv.csp.length === 0, JSON.stringify(wcv.csp));
+  check('配置写操作无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+
   console.log('7) 公共首页 CSP 与地图延迟');
   const homeRes = await fetch(BASE + '/');
   const homeCsp = homeRes.headers.get('content-security-policy') || '';
@@ -363,7 +482,7 @@ try {
     console.error('✗ 后台浏览器回归失败 ' + fail.length + ' 项');
     process.exitCode = 1;
   } else {
-    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + tab 失败隔离/重试 + CSP nonce + HSTS + 登录 + SPA 挂载 + 公共首页 CSP/地图）');
+    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + tab 失败隔离/重试 + CSP nonce + HSTS + 登录 + SPA 挂载 + 配置写操作 + 公共首页 CSP/地图）');
   }
 } catch (e) {
   console.error('✗ 后台浏览器回归异常：' + (e && e.message));

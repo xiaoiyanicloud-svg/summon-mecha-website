@@ -181,5 +181,18 @@ export function renderSettings(){
       };
       rd.readAsText(f);
     };
+    /* 修改口令：后端会清 cookie，成功后必须回登录页；不要在客户端假装已登录。 */
+    document.getElementById('pwsave').onclick=function(){
+      var err=document.getElementById('pwerr');err.textContent='';
+      var oldEl=document.getElementById('pwold'),npEl=document.getElementById('pwnew'),np2El=document.getElementById('pwnew2');
+      var old=oldEl.value,np=npEl.value,np2=np2El.value;
+      if(!old){err.textContent='先输入旧口令';return;}
+      if(np.length<8){err.textContent='新口令至少 8 位';return;}
+      if(np!==np2){err.textContent='两次新口令不一致';return;}
+      if(np===old){err.textContent='新口令不能与旧口令相同';return;}
+      api('/api/admin/password',{method:'POST',body:JSON.stringify({oldPassword:old,newPassword:np})})
+        .then(function(){toast('口令已修改，正在退出登录');setTimeout(function(){location.href='/admin/login';},600);})
+        .catch(function(e){err.textContent=e.message;});
+    };
   });
 }

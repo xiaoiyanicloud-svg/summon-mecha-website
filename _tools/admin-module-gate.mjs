@@ -56,6 +56,10 @@ check('六个 tab 模块都 export renderX', tabSrcs.every(function (t) { return
 const rulesSrc = tabSrcs.filter(function (t) { return t.file === 'app-rules.js'; })[0].src;
 check('app-rules.js 导入 toast（保存成功提示不抛 ReferenceError）',
   /import\s*\{[^}]*\btoast\b[^}]*\}\s*from\s*['"]\.\/app-core\.js['"]/.test(rulesSrc));
+const settingsSrc = tabSrcs.filter(function (t) { return t.file === 'app-settings.js'; })[0].src;
+check('app-settings.js 绑定修改口令按钮', /getElementById\('pwsave'\)\.onclick\s*=/.test(settingsSrc));
+check('app-settings.js 修改口令调用后端并回登录页',
+  /\/api\/admin\/password/.test(settingsSrc) && /location\.href\s*=\s*['"]\/admin\/login['"]/.test(settingsSrc));
 check('app.js 引用六个 renderX', tabs.every(function (t) { return appSrc.includes(t[1]); }),
   tabs.filter(function (t) { return !appSrc.includes(t[1]); }).map(function (t) { return t[1]; }).join(',') || 'all');
 check('客户端脚本不再挂 window.__ 函数', clientSrcs.every(function (f) { return !/window\.__/.test(f.src); }),
