@@ -770,7 +770,7 @@ HTML 走内存变体缓存（不再每个请求 readFile + gzip 一遍）。
 
 - 服务启动时 + 每 6 小时（且确实有新线索时）把 `leads.jsonl`、`settings.json`、`rules.json`、
   `solutions.json`、`products.json` 整体快照到 `DATA_DIR/backup/snap-<时间>/`，保留 28 份（约 7 天）。
-  **快照不包含 `admin.json`：口令哈希不随数据备份，恢复数据不应回滚认证。旧快照可能仍含历史 `admin.json`，从旧快照恢复时不要覆盖当前 `DATA_DIR/admin.json`；2026-12-03 本机实测 28 份旧快照中有 11 份仍匹配旧默认口令，尚未改写这些备份。**
+  **快照不包含 `admin.json`：口令哈希不随数据备份，恢复数据不应回滚认证。旧快照可能仍含历史 `admin.json`，从旧快照恢复时不要覆盖当前 `DATA_DIR/admin.json`；2026-12-03 本机实测 28 份旧快照中有 11 份仍匹配旧默认口令，尚未改写这些备份。** 恢复后若 `DATA_DIR` 没有 `admin.json`，用 `ADMIN_PASSWORD` 启动，或执行 `npm run admin:reset -- --password '...'` 重新设置；不要从旧快照复制口令文件。
   有归档时额外写 `archive-manifest.json` 记下当时存在的归档文件与大小（归档正文不逐份复制，
   否则 12 × 64MB × 28 份会把盘吃光）。
 - **快照先写 `snap-<时间>.partial/`，最后写 `snapshot.json`（complete:true）再整体 rename。**
