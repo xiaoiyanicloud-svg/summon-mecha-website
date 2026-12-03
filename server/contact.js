@@ -12,7 +12,27 @@ const store = require('./store');
 const config = require('./config');
 
 const NOTIFY_WEBHOOK_URL = config.NOTIFY_WEBHOOK_URL;
-const IP_SALT = config.IP_SALT || 'summon-mecha-default-salt';
+
+/* IP 哈希盐：环境变量优先；未配置时在 DATA_DIR 生成一次并持久化，
+   不再使用仓库里人人皆知的固定盐。旧线索里的哈希不会被“还原”，
+   只是后续哈希换盐，无法再和旧哈希做同一张表关联。 */
+function resolveIpSalt() {
+  if (config.IP_SALT) return config.IP_SALT;
+  const file = path.join(config.DATA_DIR, 'ip-salt');
+  try {
+    const s = fs.readFileSync(file, 'utf8').trim();
+    if (s.length >= 32) return s;
+  } catch (e) { /* 首次运行没有文件 */ }
+  const s = crypto.randomBytes(32).toString('hex');
+  try {
+    fs.mkdirSync(config.DATA_DIR, { recursive: true });
+    fs.writeFileSync(file, s, { mode: 0o600 });
+  } catch (e) {
+    console.error('[contact] 无法持久化 IP_SALT，本次进程使用临时盐：' + e.message);
+  }
+  return s;
+}
+const IP_SALT = resolveIpSalt();
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 

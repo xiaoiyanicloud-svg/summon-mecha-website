@@ -636,10 +636,38 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   var CONTACT_ENDPOINT = (location.protocol === 'http:' || location.protocol === 'https:')
     ? '/api/contact'
     /* file:// 本地双击打开：尽力提交到本机 8788 开发服务（后端会带 CORS 放行），
-       服务没起则照旧回退为本地成功提示。生产静态托管不受影响。 */
+       服务没起则明确报错，不再伪装成提交成功。生产静态托管不受影响。 */
     : (location.protocol === 'file:' ? 'http://localhost:8788/api/contact' : '');
   var CONTACT_TIMEOUT_MS = 8000;
   var pageLoadedAt = Date.now();   // 蜜罐：正常人类从打开页面到提交总得花几秒
+  var formErr = $('#formErr');
+
+  /* 失败时给用户一个真实可用的兜底邮箱：企业咨询用业务邮箱，合作申请用合作邮箱。 */
+  function contactEmailFallback() {
+    var el = $(mode === 'partner' ? '#siteEmail' : '#siteEmailBiz') || $('#siteEmail');
+    var v = el && (el.textContent || '').trim();
+    return v || 'hello@summonmecha.com';
+  }
+
+  function setFormError(key) {
+    if (!formErr) return;
+    formErr.textContent = '';
+    if (!key) { formErr.hidden = true; return; }
+    var email = contactEmailFallback();
+    var msg = t(key).replace('{email}', email);
+    var at = msg.indexOf(email);
+    if (at < 0) {
+      formErr.textContent = msg;
+    } else {
+      formErr.appendChild(document.createTextNode(msg.slice(0, at)));
+      var a = document.createElement('a');
+      a.href = 'mailto:' + email;
+      a.textContent = email;
+      formErr.appendChild(a);
+      formErr.appendChild(document.createTextNode(msg.slice(at + email.length)));
+    }
+    formErr.hidden = false;
+  }
 
   function submitContact(payload) {
     if (!CONTACT_ENDPOINT) return Promise.reject(new Error('static'));
@@ -696,23 +724,30 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     submitBtn.disabled = true;
     var originalLabel = submitBtn.textContent;
     submitBtn.textContent = t('modal.sending');
+    setFormError('');
     function done(ok) {
       submitBtn.disabled = false;
       submitBtn.textContent = originalLabel;
-      if (ok) clearDraft();                    // D5: 提交成功清草稿
-      closeModal();
-      toast(t(mode === 'partner' ? 'toast.okPartner' : 'toast.ok'));
+      if (ok) {
+        clearDraft();                    // D5: 提交成功清草稿
+        setFormError('');
+        closeModal();
+        toast(t(mode === 'partner' ? 'toast.okPartner' : 'toast.ok'));
+        return;
+      }
+      /* 失败绝不能伪装成功：弹窗保持打开，草稿留在本地，给出重试与邮件兜底。 */
+      setFormError(mode === 'partner' ? 'modal.failPartner' : 'modal.fail');
+      toast(t(mode === 'partner' ? 'toast.failPartner' : 'toast.fail').replace('{email}', contactEmailFallback()));
     }
     submitContact(payload).then(function () {
       done(true);
     })['catch'](function () {
-      /* 后端不可达 → 静默回退为本地成功体验（静态托管场景不破坏） */
-      done(true);
+      done(false);
     });
   });
 
-  /* D5: 任意字段变化即存草稿（含报价预填的触发） */
-  contactForm.addEventListener('input', function () { saveDraft(); });
+  /* D5: 任意字段变化即存草稿（含报价预填的触发），并清掉上一次的提交错误 */
+  contactForm.addEventListener('input', function () { setFormError(''); saveDraft(); });
 
   /* ───────────── 7. Toast ───────────── */
   var toastEl = $('#toast');

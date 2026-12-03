@@ -507,7 +507,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 
 ### 管理后台（/admin）
 
-浏览器访问 `http://localhost:8788/admin`，输入口令进入（`ADMIN_PASSWORD`；development 未配置时为默认值 `summon2026` 并会在启动日志中警告；**production 下没有 `ADMIN_PASSWORD` 且没有 `DATA_DIR/admin.json` 会直接拒绝启动**）。会话为 HttpOnly Cookie，12 小时有效；登录 15 分钟内限试 8 次。
+浏览器访问 `http://localhost:8788/admin`，输入口令进入（`ADMIN_PASSWORD`；development 未配置时会生成一次性随机口令并在启动日志打印一次，**不再有固定默认口令**；**production 下没有 `ADMIN_PASSWORD` 且没有 `DATA_DIR/admin.json` 会直接拒绝启动**）。会话为 HttpOnly Cookie，12 小时有效；登录 15 分钟内限试 8 次。
 
 | 标签页 | 功能 |
 |--------|------|
@@ -532,11 +532,11 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 ### 环境变量（见 `.env.example`）
 
 `NODE_ENV`（production 下无后台口令会拒绝启动）/ `PORT` / `DATA_DIR` / `NOTIFY_WEBHOOK_URL`（新线索通知，可选）/
-`IP_SALT`（公网部署务必改随机串；落盘只存 IP 哈希前 16 位）/
+`IP_SALT`（公网部署建议显式设置随机串；未设置时自动生成并持久化到 `DATA_DIR/ip-salt`；落盘只存 IP 哈希前 16 位）/
 `CONTACT_RATE_MAX`(5/时/IP) / `RECOMMEND_RATE_MAX`(30/分/IP) /
 `LLM_API_KEY` `LLM_BASE_URL` `LLM_MODEL`（可选真实 AI）。
 
-所有服务端变量只在 `server/config.js` 读取并做类型/范围校验；`PORT=0`、`LEADS_FSYNC=maybe`、`CONTACT_RATE_MAX=abc` 这类值会直接让进程启动失败，不再静默回落到默认值。`docker-compose.yml` 已列全 25 个服务端键，`.env` 中的值会真正进容器；`config-gate.mjs` 负责三处对齐，并在 CI 里用非默认值跑一次 compose 容器校验。`NODE_ENV=production` 时，若既没有 `ADMIN_PASSWORD`、也没有 `DATA_DIR/admin.json`，进程会拒绝启动，默认口令 `summon2026` 只在 development 保留。
+所有服务端变量只在 `server/config.js` 读取并做类型/范围校验；`PORT=0`、`LEADS_FSYNC=maybe`、`CONTACT_RATE_MAX=abc` 这类值会直接让进程启动失败，不再静默回落到默认值。`docker-compose.yml` 已列全 25 个服务端键，`.env` 中的值会真正进容器；`config-gate.mjs` 负责三处对齐，并在 CI 里用非默认值跑一次 compose 容器校验。`NODE_ENV=production` 时，若既没有 `ADMIN_PASSWORD`、也没有 `DATA_DIR/admin.json`，进程会拒绝启动；development 没有任何口令时会生成一次性随机口令并只打印一次，任何环境都不存在固定默认口令。
 
 ### 安全与合规基线
 
@@ -1032,7 +1032,7 @@ CI 与 `npm test` 都包含这一步，**改词典 → 重新 bump → 重新生
 `server/data/admin.json` 使用 **scrypt**（N=32768, r=8, p=1, maxmem=64MB）+ 16 字节随机盐，
 `N/r/p` 与 hash 一起存盘——参数不进文件，换档后旧哈希会被判错（正确口令也登不进）。
 历史记录两种都能登：`sha256(密码+盐)` 与「只有 salt/hash、按旧 N=16384」的 scrypt，
-校验通过时自动按当前档重算并写回，不需要人工迁移；`/api/health.auth.n` 暴露当前 N。
+校验通过时自动按当前档重算并写回，不需要人工迁移；登录后 `/api/admin/auth` 暴露当前 N。
 实测：N=16384 单次 59ms / 8 并发 164ms / RSS +64MB；N=32768 为 118ms / 290ms / 128MB；
 N=65536 为 226ms / 538ms / 256MB。取 32768，再高对后台登录口不划算。
 `ADMIN_PASSWORD` 环境变量仍是明文（由部署方负责保密），适合首次启动；长期使用请在后台改密。

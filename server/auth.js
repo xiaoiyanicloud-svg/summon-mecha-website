@@ -10,8 +10,10 @@ const path = require('path');
 const store = require('./store');
 const config = require('./config');
 
-/* 口令：三级来源——data/admin.json（后台改密写入，scrypt+盐）优先，
-   其次环境变量 ADMIN_PASSWORD，最后默认值（index.js 启动时打警告） */
+/* 口令：两级来源——data/admin.json（后台改密写入，scrypt+盐）优先，
+   其次环境变量 ADMIN_PASSWORD。绝不内置任何固定默认口令：
+   development 首次启动若两者都没有，生成一次性随机口令并写入 admin.json，
+   只在启动日志打印一次；production 直接拒绝启动。 */
 /* 口令文件必须跟着 DATA_DIR 走。
    原来写死 __dirname/data/admin.json：Docker 里把 ./server/data 挂成卷时，
    后台改的密码会写进镜像里的临时目录，一重新部署就回到默认口令 —— 而且没有任何报错。 */
@@ -87,6 +89,31 @@ async function writeScrypt(password) {
   pwBroken = false;
 }
 
+/* 开发模式首次启动没有口令：生成一次性随机口令，落盘为 scrypt 哈希。
+   scryptSync 只在启动时跑一次（约 100ms），之后登录仍走异步版本。
+   不再使用任何固定默认口令，避免“忘了设 NODE_ENV 就被接管”。 */
+function generateInitialPassword() {
+  const password = crypto.randomBytes(18).toString('base64url');
+  const salt = crypto.randomBytes(16).toString('hex');
+  let hash;
+  try {
+    hash = crypto.scryptSync(password, salt, SCRYPT_KEYLEN, scryptOpts(SCRYPT_OPTS)).toString('hex');
+    store.writeJson('admin.json', {
+      algo: 'scrypt', salt: salt, hash: hash,
+      N: SCRYPT_OPTS.N, r: SCRYPT_OPTS.r, p: SCRYPT_OPTS.p,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (e) {
+    const err = new Error('开发模式无法生成初始后台口令（DATA_DIR 不可写？）：' + e.message);
+    err.code = 'ADMIN_PASSWORD_INIT_FAILED';
+    throw err;
+  }
+  pwCache = null;
+  pwLoaded = false;
+  pwBroken = false;
+  return password;
+}
+
 /* 内存会话表：token → 过期时间。默认 12 小时。 */
 const TTL = 12 * 3600 * 1000;
 const sessions = new Map();
@@ -126,7 +153,8 @@ function hashEqual(hexA, hexB) {
   return crypto.timingSafeEqual(a, b);
 }
 
-/* 生产环境没有可用口令时拒绝启动；开发环境保留默认口令，避免本地首次运行被挡在门外。 */
+/* 生产环境没有可用口令时拒绝启动；开发环境没有口令时生成一次性随机口令，
+   不再保留固定默认口令。 */
 function assertConfigured() {
   const c = customPw();
   if (c) return { source: 'file' };
@@ -136,7 +164,7 @@ function assertConfigured() {
     e.code = 'ADMIN_PASSWORD_REQUIRED';
     throw e;
   }
-  return { source: 'default' };
+  return { source: 'generated', password: generateInitialPassword() };
 }
 
 async function checkPassword(input) {
@@ -163,10 +191,8 @@ async function checkPassword(input) {
     }
     return ok;
   }
-  /* 生产环境绝不接受默认口令；启动时 assertConfigured() 已经挡住无口令实例，
-     这里再兜一层，防止测试/热重载绕过启动检查。 */
-  const fallback = config.PRODUCTION ? '' : 'summon2026';
-  const expected = config.ADMIN_PASSWORD || fallback;
+  /* 没有任何已配置口令时直接拒绝，不再回落到固定默认口令。 */
+  const expected = config.ADMIN_PASSWORD;
   if (!expected) return false;
   const ok = safeEqual(String(input), expected);
   /* 文件在但读不懂（半截 JSON / 手工改错）：用 env 口令登进来之后就地重写，
@@ -197,8 +223,7 @@ function status() {
     };
   }
   if (config.ADMIN_PASSWORD) return { source: 'env', algo: 'env', updatedAt: null };
-  if (config.PRODUCTION) return { source: 'unconfigured', algo: 'none', updatedAt: null };
-  return { source: 'default', algo: 'default', updatedAt: null };
+  return { source: 'unconfigured', algo: 'none', updatedAt: null };
 }
 
 function revokeAll() { sessions.clear(); }

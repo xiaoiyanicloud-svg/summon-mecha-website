@@ -40,6 +40,7 @@
 | `auth-regress.mjs` | 口令哈希、Cookie、登录桶回归 |
 | `admin-gate.mjs` | 后台口令生产边界 + UI 资源鉴权 + 版本化资源缓存行为 |
 | `admin-browser.mjs` | 真实 Chrome：ES module、入口/样式/app-core 内容版本、首屏懒加载、tab 失败隔离/重试、CSP nonce、script-src-attr=none、登录、SPA、线索事件委托、规则/设置/方案保存落盘、修改口令后回登录页、备份文件导入确认/取消/重载、公共首页 CSP/地图延迟 |
+| `contact-failure-browser.mjs` | 真实 Chrome：`/api/contact` 返回 500 时弹窗不关闭、输入不丢、显示“提交失败”和邮箱兜底，不再伪装成功 |
 | `admin-routes.mjs` | 后台 45 项路由回归（含导入规则/商品字段校验、商品 4MB/1000 条上限、rules result 单字段 2000 字符、非法正则 worker 拒绝、pretty 落盘字节与 body 余量、settings 256KB 上限、导出拒绝超限商品库） |
 | `import-tx-regress.mjs` | 导入事务 journal/恢复 11 项 |
 | `product-schema-regress.mjs` | 商品 schema 单一真相 23 项（三语/四字段/id/qty/scenarios/dailyRate；1000 条 / 4MB / 单字段长度上限） |

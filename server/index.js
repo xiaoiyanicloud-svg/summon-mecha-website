@@ -89,8 +89,8 @@ function route(req, res) {
       trustProxy: TRUST_PROXY,
       trustProxyHops: TRUST_PROXY ? TRUST_PROXY_HOPS : 0,
       trustProxyHeader: TRUST_PROXY ? TRUST_PROXY_HEADER : 'none',
-      /* 口令现状：algo=scrypt 才正常；legacy sha256 / env / default 都应该被看见 */
-      auth: (function () { try { return auth.status(); } catch (e) { return { algo: 'unknown' }; } })(),
+      /* 认证细节只给已登录后台（/api/admin/auth）：公网 health 不暴露
+         当前用的是 env、file 还是未配置，避免给攻击者做指纹。 */
       memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
       ts: new Date().toISOString(),
     });
@@ -258,10 +258,10 @@ server.on('error', function (e) {
 });
 
 /* 生产模式没有可用后台口令（env 或 admin.json）时拒绝启动。
-   本地开发保留默认口令，首次运行不被挡；公网默认口令等于没有认证。 */
-let authSource = 'unknown';
+   开发模式没有口令时生成一次性随机口令并打印一次，不再使用固定默认口令。 */
+let authSetup = { source: 'unknown' };
 try {
-  authSource = auth.assertConfigured().source;
+  authSetup = auth.assertConfigured();
 } catch (e) {
   console.error('✗ ' + e.message);
   process.exit(1);
@@ -316,8 +316,9 @@ try {
 server.listen(PORT, function () {
   console.log('SUMMON MECHA server → http://localhost:' + PORT);
   console.log('管理后台         → http://localhost:' + PORT + '/admin');
-  if (authSource === 'default') {
-    console.warn('⚠ 未设置 ADMIN_PASSWORD，当前为 development，管理后台使用默认口令 "summon2026"；生产模式会拒绝启动。');
+  if (authSetup && authSetup.source === 'generated' && authSetup.password) {
+    console.warn('⚠ 未设置 ADMIN_PASSWORD，已生成一次性初始后台口令：' + authSetup.password);
+    console.warn('  请登录后立即在后台修改口令；该口令只打印这一次。');
   }
   if (!TRUST_PROXY) {
     console.warn('⚠ 未设置 TRUST_PROXY：直接暴露公网时这是对的（不认伪造的 X-Forwarded-For）；' +

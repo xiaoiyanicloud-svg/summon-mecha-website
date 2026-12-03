@@ -210,6 +210,10 @@
       'modal.errEmail': '请填写有效的邮箱地址',
       'toast.ok': '已收到你的需求，方案顾问将在 1 个工作日内联系你。',
       'toast.okPartner': '申请已提交，生态合作团队将在 2 个工作日内联系你。',
+      'toast.fail': '提交失败，请重试；若持续失败，请直接发邮件至 {email}。',
+      'toast.failPartner': '申请提交失败，请重试；若持续失败，请直接发邮件至 {email}。',
+      'modal.fail': '提交失败，内容仍保留在表单里。请重试，或发邮件至 {email}。',
+      'modal.failPartner': '申请提交失败，内容仍保留在表单里。请重试，或发邮件至 {email}。',
 
       /* ── 文档页（信任 / 隐私 / 条款 / SLA）───────────────────────────
          页面维度：文档页在 <html data-page="…"> 上声明自己，apply() 据此选用
@@ -623,6 +627,10 @@
       'modal.errEmail': 'Please enter a valid email address',
       'toast.ok': 'Received. A solutions consultant will contact you within 1 business day.',
       'toast.okPartner': 'Application submitted. Our ecosystem team will contact you within 2 business days.',
+      'toast.fail': 'Submission failed. Please try again, or email {email} directly.',
+      'toast.failPartner': 'Application failed. Please try again, or email {email} directly.',
+      'modal.fail': 'Submission failed. Your text is still in the form. Please retry, or email {email}.',
+      'modal.failPartner': 'Application failed. Your text is still in the form. Please retry, or email {email}.',
 
       /* ── Documentation pages (trust / privacy / terms / SLA) ─────────
          Page dimension: doc pages declare themselves via <html data-page="…">,
@@ -1035,6 +1043,10 @@
       'modal.errEmail': '有効なメールアドレスを入力してください',
       'toast.ok': '受け付けました。担当コンサルタントが1営業日以内にご連絡します。',
       'toast.okPartner': '応募を受け付けました。提携チームが2営業日以内にご連絡します。',
+      'toast.fail': '送信に失敗しました。再試行するか、{email} まで直接ご連絡ください。',
+      'toast.failPartner': '応募の送信に失敗しました。再試行するか、{email} まで直接ご連絡ください。',
+      'modal.fail': '送信に失敗しました。入力内容はフォームに残っています。再試行するか、{email} までご連絡ください。',
+      'modal.failPartner': '応募の送信に失敗しました。入力内容はフォームに残っています。再試行するか、{email} までご連絡ください。',
 
       /* ── ドキュメントページ（信頼 / プライバシー / 規約 / SLA）──────────
          ページ次元：ドキュメントページは <html data-page="…"> で自身を宣言し、

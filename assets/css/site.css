@@ -1572,6 +1572,12 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 .field.is-error input,.field.is-error textarea{ border-color:#ff5a5a; }
 /* 蜜罐字段：对人类不可见，机器人填了就会被后端静默丢弃 */
 .hp-field{ position:absolute; left:-9999px; top:auto; width:1px; height:1px; overflow:hidden; opacity:0; }
+/* 提交失败：留在弹窗内，明确告知未成功，并给出邮件兜底 */
+.form__err{
+  margin:2px 0 0;
+  font-size:13px; line-height:1.65; color:#ff8a8a;
+}
+.form__err a{ color:inherit; text-decoration:underline; }
 .form__foot{
   display:flex; justify-content:flex-end; gap:12px;
   margin-top:10px;

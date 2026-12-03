@@ -76,6 +76,11 @@ module.exports = async function handleAdmin(req, res, pathname) {
     return send(res, 401, { error: '未登录' });
   }
 
+  /* 认证现状只对已登录后台开放；公网 /api/health 不再暴露口令来源。 */
+  if (pathname === '/api/admin/auth' && req.method === 'GET') {
+    return send(res, 200, auth.status());
+  }
+
   if (pathname === '/admin' || pathname === '/admin/') {
     const nonce = crypto.randomBytes(16).toString('hex');
     return html(res, ui.adminPage(nonce), nonce);

@@ -4,10 +4,10 @@
    ─────────────────────────────────────────────────────────────
    验证：
      production + 无 ADMIN_PASSWORD + 无 admin.json → 启动失败
-     production + ADMIN_PASSWORD → 启动成功
+     production + ADMIN_PASSWORD → 启动成功，health 不暴露口令来源
      production + 合法 admin.json → 启动成功（env 不是唯一来源）
      production + 损坏 admin.json + 无 env → 启动失败（不能回落到默认口令）
-     development + 无任何口令 → 启动成功，保留本地默认口令
+     development + 无任何口令 → 启动成功，生成一次性随机口令；固定默认口令不可登录
      development + 登录 → HTML 资源带 ?v=、版本化缓存 immutable、裸 URL no-store
    ═══════════════════════════════════════════════════════════ */
 import { spawn, spawnSync } from 'node:child_process';
@@ -78,7 +78,16 @@ try {
   const env = envFor(dir2, { ADMIN_PASSWORD: 'ProdEnvPass-12345' });
   ctx2 = await startOk(env, dir2);
   check('production 有 ADMIN_PASSWORD：启动成功', ctx2.health.ok === true);
-  check('health.auth.source=env', ctx2.health.auth && ctx2.health.auth.source === 'env', JSON.stringify(ctx2.health.auth));
+  check('公网 health 不暴露 auth 字段', !('auth' in ctx2.health), JSON.stringify(ctx2.health.auth || null));
+  const login = await fetch('http://127.0.0.1:' + env.PORT + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'ProdEnvPass-12345' }),
+  });
+  check('production env 口令可登录', login.status === 200, 'status=' + login.status);
+  const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+  const a = await fetch('http://127.0.0.1:' + env.PORT + '/api/admin/auth', { headers: { cookie } });
+  const aj = await a.json();
+  check('登录后 /api/admin/auth 显示 source=env', a.status === 200 && aj.source === 'env', JSON.stringify(aj));
 } finally { cleanup(dir2, ctx2 && ctx2.child); }
 
 const dir3 = tmp();
@@ -88,9 +97,16 @@ try {
   const env = envFor(dir3);
   ctx3 = await startOk(env, dir3);
   check('production 有合法 admin.json：启动成功', ctx3.health.ok === true);
-  check('health.auth.source=file / algo=scrypt',
-    ctx3.health.auth && ctx3.health.auth.source === 'file' && ctx3.health.auth.algo === 'scrypt',
-    JSON.stringify(ctx3.health.auth));
+  const login = await fetch('http://127.0.0.1:' + env.PORT + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: 'AdminFilePass-12345' }),
+  });
+  check('production admin.json 口令可登录', login.status === 200, 'status=' + login.status);
+  const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+  const a = await fetch('http://127.0.0.1:' + env.PORT + '/api/admin/auth', { headers: { cookie } });
+  const aj = await a.json();
+  check('登录后 /api/admin/auth 显示 source=file / algo=scrypt',
+    a.status === 200 && aj.source === 'file' && aj.algo === 'scrypt', JSON.stringify(aj));
 } finally { cleanup(dir3, ctx3 && ctx3.child); }
 
 const dir4 = tmp();
@@ -106,15 +122,27 @@ let ctx5 = null;
 try {
   const env = envFor(dir5, { NODE_ENV: 'development' });
   ctx5 = await startOk(env, dir5);
-  check('development 无口令：仍可启动', ctx5.health.ok === true);
-  check('development 保留默认口令来源', ctx5.health.auth && ctx5.health.auth.source === 'default', JSON.stringify(ctx5.health.auth));
-  const r = await fetch('http://127.0.0.1:' + env.PORT + '/api/admin/login', {
+  const generated = (/一次性初始后台口令：(\S+)/.exec(ctx5.stderr()) || [])[1] || '';
+  check('development 无口令：启动成功并生成一次性口令', ctx5.health.ok === true && !!generated,
+    generated ? ('len=' + generated.length) : ctx5.stderr().slice(0, 200));
+  check('公网 health 不暴露 auth 字段', !('auth' in ctx5.health), JSON.stringify(ctx5.health.auth || null));
+  const bad = await fetch('http://127.0.0.1:' + env.PORT + '/api/admin/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password: 'summon2026' }),
   });
-  check('development 默认口令可登录（仍是 200）', r.status === 200, 'status=' + r.status);
+  check('development 固定默认口令不再可用（403）', bad.status === 403, 'status=' + bad.status);
+  const r = await fetch('http://127.0.0.1:' + env.PORT + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: generated }),
+  });
+  check('development 一次性口令可登录（200）', r.status === 200 && !!generated, 'status=' + r.status);
   const base = 'http://127.0.0.1:' + env.PORT;
   const cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  const authRes = await fetch(base + '/api/admin/auth', { headers: { cookie } });
+  const authJson = await authRes.json();
+  check('development 一次性口令已落盘为 scrypt',
+    authRes.status === 200 && authJson.source === 'file' && authJson.algo === 'scrypt',
+    JSON.stringify(authJson));
   const loginRes = await fetch(base + '/admin/login');
   const loginHtml = await loginRes.text();
   const loginCsp = loginRes.headers.get('content-security-policy') || '';
@@ -170,5 +198,5 @@ if (fail.length) {
   console.error('✗ 后台口令边界失败 ' + fail.length + ' 项');
   process.exitCode = 1;
 } else {
-  console.log('✅ 后台口令边界通过（production fail-closed / env / file / 损坏 / development）');
+  console.log('✅ 后台口令边界通过（production fail-closed / env / file / 损坏 / development 随机初始口令）');
 }

@@ -67,7 +67,19 @@ function login(base, password, headers) {
     method: 'POST',
     headers: Object.assign({ 'Content-Type': 'application/json' }, headers || {}),
     body: JSON.stringify({ password }),
-  }).then(async (r) => ({ status: r.status, body: await r.text() }));
+  }).then(async (r) => ({
+    status: r.status,
+    body: await r.text(),
+    cookie: (r.headers.get('set-cookie') || '').split(';')[0],
+  }));
+}
+
+/* 认证现状只对已登录后台开放；/api/health 不再暴露 auth。 */
+async function adminAuth(base, loginResult) {
+  const r = await fetch(base + '/api/admin/auth', {
+    headers: { cookie: (loginResult && loginResult.cookie) || '' },
+  });
+  return r.json();
 }
 
 function contact(base, headers, i) {
@@ -107,8 +119,8 @@ async function testLegacyUpgrade() {
 
     const again = await login(ctx.base, pw);
     check('升级后同一口令仍可登录（scrypt 校验）', again.status === 200, 'status=' + again.status);
-    const h = await (await fetch(ctx.base + '/api/health')).json();
-    check('health.auth.algo=scrypt', h.auth && h.auth.algo === 'scrypt', JSON.stringify(h.auth));
+    const h = await adminAuth(ctx.base, again);
+    check('登录后 /api/admin/auth 的 algo=scrypt', h.algo === 'scrypt', JSON.stringify(h));
   } finally { await stop(ctx); }
 }
 
@@ -141,8 +153,8 @@ async function testScryptParamUpgrade() {
 
     const again = await login(ctx.base, pw);
     check('升级后同一口令仍可登录（新参数校验）', again.status === 200, 'status=' + again.status);
-    const h = await (await fetch(ctx.base + '/api/health')).json();
-    check('health.auth 暴露当前 scrypt N', h.auth && h.auth.algo === 'scrypt' && h.auth.n === 32768, JSON.stringify(h.auth));
+    const h = await adminAuth(ctx.base, again);
+    check('/api/admin/auth 暴露当前 scrypt N', h.algo === 'scrypt' && h.n === 32768, JSON.stringify(h));
   } finally { await stop(ctx); }
 }
 
