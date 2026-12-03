@@ -138,7 +138,7 @@ try {
   const js = await authed.text();
   check('登录后 /admin/app.js 可取',
     authed.status === 200 && /javascript/.test(authed.headers.get('content-type') || '') &&
-    js.includes("renderTab('dash')") && js.includes("assetUrl('app-dash.js')") &&
+    js.includes("renderTab('dash')") && /assetUrl\('app-dash\.js'/.test(js) &&
     js.includes('import.meta.url') && js.length > 300,
     'status=' + authed.status + ' chars=' + js.length);
   const adminHtml = await (await fetch(base + '/admin', { headers: { cookie } })).text();

@@ -26,6 +26,9 @@ textarea{resize:vertical}
 .card{background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:18px;margin-bottom:16px}
 .card h3{font-size:14px;margin-bottom:10px}
 .hint{color:#667085;font-size:12px}
+.tab-error{background:#fff;border:1px solid #eecaca;border-radius:12px;padding:18px}
+.tab-error h3{font-size:14px;color:#b42318;margin-bottom:8px}
+.tab-error p{color:#667085;font-size:13px;margin-bottom:12px;word-break:break-word}
 @media (max-width:860px){
   .shell{flex-direction:column}
   .side{width:100%;height:auto;position:static;flex-direction:column}

@@ -231,7 +231,41 @@ try {
   check('点击线索前未加载 leads 模块', leadsBefore === 0, 'before=' + leadsBefore);
   check('点击线索后才加载 leads 模块', countReq('app-leads.js') === 1, 'leads=' + countReq('app-leads.js'));
 
-  console.log('5) 全部 tab 切换与渲染');
+  console.log('5) tab 模块失败隔离与一次重试');
+  await send('Network.setBlockedURLs', { urls: ['*app-solutions.js*'] });
+  const clickSolutions = await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"solutions\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  check('找到方案 tab 并点击', clickSolutions.result && clickSolutions.result.result && clickSolutions.result.result.value === true);
+  await sleep(1200);
+  const failed = await send('Runtime.evaluate', {
+    expression: "(function(){var p=document.getElementById('tab-solutions');var b=p.querySelector('[data-retry-tab]');return {error:!!p.querySelector('.tab-error'),retry:!!b,text:(p.textContent||'').slice(0,120),shell:!!document.querySelector('.shell'),nav:document.querySelectorAll('.navitem').length};})()",
+    returnByValue: true,
+  });
+  const fv = failed.result && failed.result.result && failed.result.result.value || {};
+  check('模块失败只在当前 tab 显示错误面板', fv.error === true && fv.retry === true, JSON.stringify(fv));
+  check('模块失败不影响控制台骨架', fv.shell === true && fv.nav === 6, JSON.stringify(fv));
+  check('失败面板包含可点击重试入口', fv.retry === true && /重试/.test(fv.text || ''), JSON.stringify(fv));
+  await send('Network.setBlockedURLs', { urls: [] });
+  const retryClick = await send('Runtime.evaluate', {
+    expression: "(function(){var b=document.querySelector('[data-retry-tab=\"solutions\"]');if(b)b.click();return !!b;})()",
+    returnByValue: true,
+  });
+  check('点击重试按钮', retryClick.result && retryClick.result.result && retryClick.result.result.value === true);
+  await sleep(1600);
+  const recovered = await send('Runtime.evaluate', {
+    expression: "({error:!!document.querySelector('#tab-solutions .tab-error'),len:(document.getElementById('tab-solutions').textContent||'').length,title:(document.getElementById('pagetitle')||{}).textContent||''})",
+    returnByValue: true,
+  });
+  const rv = recovered.result && recovered.result.result && recovered.result.result.value || {};
+  check('重试后方案 tab 恢复渲染', rv.error === false && rv.len > 20, JSON.stringify(rv));
+  const retryRequest = events.requests.some(function (u) {
+    return u.indexOf('/admin/app-solutions.js') >= 0 && /[?&]r=/.test(u);
+  });
+  check('重试请求带独立 retry 参数', retryRequest, events.requests.filter(function (u) { return u.indexOf('/admin/app-solutions.js') >= 0; }).join(' | '));
+
+  console.log('6) 全部 tab 切换与渲染');
   for (const tab of ['dash', 'solutions', 'rules', 'logs', 'settings', 'leads']) {
     await send('Runtime.evaluate', {
       expression: "(function(){var t=document.querySelector('[data-tab=\"" + tab + "\"]');if(t)t.click();return !!t;})()",
@@ -247,17 +281,18 @@ try {
       JSON.stringify(v) + ' title=' + (v.title || ''));
   }
   check('全部 tab 切换后无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
-  check('六个 tab 模块各只请求一次',
-    ['app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js', 'app-dash.js']
-      .every(function (f) { return countReq(f) === 1; }),
-    ['app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
-      .map(function (f) { return f + '=' + countReq(f); }).join(' '));
+  const moduleCounts = ['app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+    .map(function (f) { return f + '=' + countReq(f); }).join(' ');
+  check('失败模块外五个 tab 各只请求一次，方案模块含失败+重试',
+    ['app-dash.js', 'app-leads.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+      .every(function (f) { return countReq(f) === 1; }) && countReq('app-solutions.js') >= 2,
+    moduleCounts);
 
   if (fail.length) {
     console.error('✗ 后台浏览器回归失败 ' + fail.length + ' 项');
     process.exitCode = 1;
   } else {
-    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + CSP nonce + HSTS + 登录 + SPA 挂载）');
+    console.log('✅ 后台浏览器回归通过（ES module + 首屏懒加载 + tab 失败隔离/重试 + CSP nonce + HSTS + 登录 + SPA 挂载）');
   }
 } catch (e) {
   console.error('✗ 后台浏览器回归异常：' + (e && e.message));

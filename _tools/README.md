@@ -14,7 +14,7 @@
 | `http-gate.mjs` | 公共 JSON/HTML 发送、body 超限、CSP 分流、Range |
 | `admin-ui-gate.mjs` | 后台 HTML 骨架、按 tab 拆分的控制台脚本、资源鉴权标记、内容版本与缓存头 |
 | `admin-route-gate.mjs` | 后台入口按线索/数据/配置域拆分、公共层/UI 资源/规则校验分层、行数上限 |
-| `admin-module-gate.mjs` | 后台客户端 ES module 入口、六个 tab 动态 import、动态 import 继承 `?v=` 版本、tab 模块 import/export、无 window 全局函数 |
+| `admin-module-gate.mjs` | 后台客户端 ES module 入口、六个 tab 动态 import、动态 import 继承 `?v=` 版本、tab 模块 import/export、失败面板/重试参数、无 window 全局函数 |
 | `admin-inline-gate.mjs` | 后台无内联事件属性/javascript: URL，CSP 关闭 script-src-attr，线索事件委托完整 |
 | `docs-gate.mjs` | README 目录树与 `_tools` 索引不漂移 |
 | `ci-gate.mjs` | CI 只跑 `npm test`，关键门禁不得从 package 消失 |
@@ -38,7 +38,7 @@
 | `restore-regress.mjs` | 3000 条热线索的恢复回归 |
 | `auth-regress.mjs` | 口令哈希、Cookie、登录桶回归 |
 | `admin-gate.mjs` | 后台口令生产边界 + UI 资源鉴权 + 版本化资源缓存行为 |
-| `admin-browser.mjs` | 真实 Chrome：ES module、入口/样式内容版本、首屏懒加载、CSP nonce、script-src-attr=none、登录、SPA、线索事件委托 |
+| `admin-browser.mjs` | 真实 Chrome：ES module、入口/样式内容版本、首屏懒加载、tab 失败隔离/重试、CSP nonce、script-src-attr=none、登录、SPA、线索事件委托 |
 | `admin-routes.mjs` | 后台 45 项路由回归（含导入规则/商品字段校验、商品 4MB/1000 条上限、rules result 单字段 2000 字符、非法正则 worker 拒绝、pretty 落盘字节与 body 余量、settings 256KB 上限、导出拒绝超限商品库） |
 | `import-tx-regress.mjs` | 导入事务 journal/恢复 11 项 |
 | `product-schema-regress.mjs` | 商品 schema 单一真相 23 项（三语/四字段/id/qty/scenarios/dailyRate；1000 条 / 4MB / 单字段长度上限） |
