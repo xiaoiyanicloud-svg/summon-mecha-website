@@ -30,7 +30,7 @@ textarea{resize:vertical}
 .tab-error h3{font-size:14px;color:#b42318;margin-bottom:8px}
 .tab-error p{color:#667085;font-size:13px;margin-bottom:12px;word-break:break-word}
 /* ── 登录页 / 骨架：不依赖内联 style，登录页可用 style-src 'self' ── */
-.login-wrap{max-width:400px;margin-top:12vh;text-align:center}
+.login-wrap{max-width:400px;margin:12vh auto 0;text-align:center}
 .login-title{font-size:22px;margin-bottom:6px}
 .login-hint{color:#667085;margin-bottom:24px}
 .login-input{text-align:center;margin-bottom:12px}

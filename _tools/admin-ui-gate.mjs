@@ -38,6 +38,8 @@ check('admin-ui.js 不再输出 <style>', !/<style[\s>]/i.test(uiSrc));
 check('admin-ui.js 不再输出内联 style 属性', !/\bstyle\s*=/.test(uiSrc));
 check('登录/骨架样式有 class 承载',
   /\.login-wrap\{/.test(uiCss) && /\.login-input\{/.test(uiCss) && /\.tab-pane\{/.test(uiCss) && /\.toast\{/.test(uiCss));
+check('tab 切换用 class 而不是内联 display',
+  /\.tab-pane--active\{display:block\}/.test(uiCss) && /classList\.toggle\('tab-pane--active'/.test(appSrc) && !/\.style\.display/.test(appSrc));
 check('admin-ui.js 行数不超过 120', uiSrc.split(/\r?\n/).length <= 120, uiSrc.split(/\r?\n/).length + ' 行');
 check('登录页引用 /admin/login.js', /\/admin\/login\.js/.test(uiSrc));
 check('控制台引用 /admin/app.js', /\/admin\/app\.js/.test(uiSrc));

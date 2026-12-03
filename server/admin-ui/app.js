@@ -62,7 +62,7 @@ tabs.forEach(function(b){b.onclick=function(){
   tabs.forEach(function(x){x.className='navitem';});
   b.className='navitem on';
   document.getElementById('pagetitle').textContent=TITLES[tab]||'';
-  ['dash','leads','solutions','rules','logs','settings'].forEach(function(t){document.getElementById('tab-'+t).style.display=(t===tab)?'':'none';});
+  ['dash','leads','solutions','rules','logs','settings'].forEach(function(t){var p=document.getElementById('tab-'+t);if(p)p.classList.toggle('tab-pane--active',t===tab);});
   renderTab(tab);
 };});
 document.getElementById('out').onclick=function(){api('/api/admin/logout',{method:'POST'}).then(function(){location.href='/admin/login';});};

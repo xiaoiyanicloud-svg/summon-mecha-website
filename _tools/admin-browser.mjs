@@ -317,7 +317,7 @@ try {
     });
     await sleep(650);
     const r = await send('Runtime.evaluate', {
-      expression: "({visible:document.getElementById('tab-" + tab + "').style.display!=='none',len:(document.getElementById('tab-" + tab + "').textContent||'').length,title:(document.getElementById('pagetitle')||{}).textContent||''})",
+      expression: "({visible:getComputedStyle(document.getElementById('tab-" + tab + "')).display!=='none',len:(document.getElementById('tab-" + tab + "').textContent||'').length,title:(document.getElementById('pagetitle')||{}).textContent||''})",
       returnByValue: true,
     });
     const v = r.result && r.result.result && r.result.result.value || {};
