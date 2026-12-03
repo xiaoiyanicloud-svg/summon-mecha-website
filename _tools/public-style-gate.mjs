@@ -62,8 +62,11 @@ check('公共 assets JS 不生成 style 属性', styleJs.length === 0,
 
 const html404 = (staticSrc.match(/const HTML_404 = ([\s\S]*?);\n\n/) || [])[1] || '';
 check('HTML 404 不再含 <style>', !/<style\b/i.test(html404));
-check('HTML 404 链接公共样式并带 error-404 钩子',
-  /\/assets\/css\/site\.css/.test(html404) && /class="error-404"/.test(html404));
+check('HTML 404 链接版本化公共样式并带 error-404 钩子',
+  /BASE_CSS_URL/.test(html404) && /SITE_CSS_URL/.test(html404) &&
+  /class="error-404"/.test(html404) && !/\/assets\/css\/site\.css["']/.test(html404));
+check('404 CSS URL 由文件内容哈希生成',
+  /function cssAssetUrl/.test(staticSrc) && /createHash\('sha256'\)/.test(staticSrc) && /slice\(0, 12\)/.test(staticSrc));
 check('site.css 提供 404 兜底样式', /body\.error-404/.test(siteCss) && /\.error-404 \.error-card/.test(siteCss));
 const noscriptCss = fs.existsSync(path.join(ROOT, 'assets/css/noscript.css')) ? read('assets/css/noscript.css') : '';
 check('noscript.css 存在且覆盖 reveal/FAQ', /\.reveal/.test(noscriptCss) && /\.faq__item p/.test(noscriptCss));

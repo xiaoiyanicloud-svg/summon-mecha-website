@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const { pipeline } = require('stream');
 const dochead = require('./dochead');
 const { isPublicStatic } = require('./public');
@@ -42,12 +43,23 @@ const MIME = {
 
 const GZIP_TYPES = /^text\/|application\/json|application\/xml|image\/svg/;
 
+/* 404 页同样走 immutable 的公共 CSS，必须带内容版本；否则错误页第一次
+   打开后，CSS 再更新也会被浏览器按一年缓存钉死。哈希与 bump 一样按 LF 归一。 */
+function cssAssetUrl(name) {
+  const file = path.join(__dirname, '..', 'assets', 'css', name);
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const hash = crypto.createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex').slice(0, 12);
+  return '/assets/css/' + name + '?v=' + hash;
+}
+const BASE_CSS_URL = cssAssetUrl('base.css');
+const SITE_CSS_URL = cssAssetUrl('site.css');
+
 /* HTML 404 兜底页：样式走公共 CSS，避免为错误页单独保留 style-src 'unsafe-inline' */
 const HTML_404 = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
   + '<meta name="robots" content="noindex">'
   + '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
   + '<title>404 · SUMMON MECHA</title>'
-  + '<link rel="stylesheet" href="/assets/css/base.css"><link rel="stylesheet" href="/assets/css/site.css">'
+  + '<link rel="stylesheet" href="' + BASE_CSS_URL + '"><link rel="stylesheet" href="' + SITE_CSS_URL + '">'
   + '</head><body class="error-404"><div class="error-card"><h1>404</h1><p>页面不存在或已移动</p>'
   + '<a href="/">返回首页</a></div></body></html>';
 
