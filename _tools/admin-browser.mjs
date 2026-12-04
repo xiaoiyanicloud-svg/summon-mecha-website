@@ -94,6 +94,8 @@ const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], 
   cwd: ROOT,
   env: Object.assign({}, process.env, {
     PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, NODE_ENV: 'production',
+    /* 商品库 tab 需要覆盖层与写入闸门都开着，才能走通「同步 → 覆盖 → 恢复」真实闭环。 */
+    PRODUCTS_OVERLAY: '1', PRODUCTS_SYNC_ALLOW_APPLY: '1',
   }),
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -200,7 +202,7 @@ try {
   check('控制台无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
   check('首屏只加载 core + 看板模块',
     countReq('app-core.js') === 1 && countReq('app-dash.js') === 1 &&
-    ['app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+    ['app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-products.js', 'app-logs.js', 'app-settings.js']
       .every(function (f) { return countReq(f) === 0; }),
     ['core', 'dash', 'leads', 'solutions', 'rules', 'logs', 'settings']
       .map(function (f) { return f + '=' + countReq(f === 'core' ? 'app-core.js' : f === 'dash' ? 'app-dash.js' : 'app-' + f + '.js'); }).join(' '));
@@ -290,7 +292,7 @@ try {
   });
   const fv = failed.result && failed.result.result && failed.result.result.value || {};
   check('模块失败只在当前 tab 显示错误面板', fv.error === true && fv.retry === true, JSON.stringify(fv));
-  check('模块失败不影响控制台骨架', fv.shell === true && fv.nav === 6, JSON.stringify(fv));
+  check('模块失败不影响控制台骨架', fv.shell === true && fv.nav === 7, JSON.stringify(fv));
   check('失败面板包含可点击重试入口', fv.retry === true && /重试/.test(fv.text || ''), JSON.stringify(fv));
   await send('Network.setBlockedURLs', { urls: [] });
   const retryClick = await send('Runtime.evaluate', {
@@ -311,7 +313,7 @@ try {
   check('重试请求带独立 retry 参数', retryRequest, events.requests.filter(function (u) { return u.indexOf('/admin/app-solutions.js') >= 0; }).join(' | '));
 
   console.log('6) 全部 tab 切换与渲染');
-  for (const tab of ['dash', 'solutions', 'rules', 'logs', 'settings', 'leads']) {
+  for (const tab of ['dash', 'solutions', 'rules', 'products', 'logs', 'settings', 'leads']) {
     await send('Runtime.evaluate', {
       expression: "(function(){var t=document.querySelector('[data-tab=\"" + tab + "\"]');if(t)t.click();return !!t;})()",
       returnByValue: true,
@@ -332,10 +334,10 @@ try {
   });
   const styleCount = styleAttrs.result && styleAttrs.result.result && styleAttrs.result.result.value;
   check('控制台渲染后无内联 style 属性', styleCount === 0, 'count=' + styleCount);
-  const moduleCounts = ['app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+  const moduleCounts = ['app-dash.js', 'app-leads.js', 'app-solutions.js', 'app-rules.js', 'app-products.js', 'app-logs.js', 'app-settings.js']
     .map(function (f) { return f + '=' + countReq(f); }).join(' ');
   check('失败模块外五个 tab 各只请求一次，方案模块含失败+重试',
-    ['app-dash.js', 'app-leads.js', 'app-rules.js', 'app-logs.js', 'app-settings.js']
+    ['app-dash.js', 'app-leads.js', 'app-rules.js', 'app-products.js', 'app-logs.js', 'app-settings.js']
       .every(function (f) { return countReq(f) === 1; }) && countReq('app-solutions.js') >= 2,
     moduleCounts);
 
@@ -419,6 +421,102 @@ try {
   });
   const slv = solSaved.result && solSaved.result.result && solSaved.result.result.value || {};
   check('方案保存落盘并提示成功', slv.name === 'BROWSER-SOL-SENTINEL' && /场景方案已保存/.test(slv.toast || '') && !slv.err, JSON.stringify(slv));
+
+  console.log('6d) 商品库 tab：预演 / 同步 / 覆盖保存 / 恢复主库值');
+  const confirmStub = "window.confirm=function(){return true;};";
+  await send('Runtime.evaluate', { expression: confirmStub, returnByValue: true });
+  await send('Runtime.evaluate', {
+    expression: "(function(){var t=document.querySelector('[data-tab=\"products\"]');if(t)t.click();return !!t;})()",
+    returnByValue: true,
+  });
+  await sleep(900);
+  const prodEmpty = await send('Runtime.evaluate', {
+    expression: "({text:(document.getElementById('tab-products')||{}).textContent||'',rows:document.querySelectorAll('#tab-products [data-pact=\"edit\"]').length,dry:!!document.getElementById('psync-dry'),apply:!!document.getElementById('psync-apply'),save:!!document.getElementById('psave')})",
+    returnByValue: true,
+  });
+  const pev2 = prodEmpty.result && prodEmpty.result.result && prodEmpty.result.result.value || {};
+  check('商品库 tab 无 base 时提示未接主库、不报错', /未接主库/.test(pev2.text || '') && pev2.rows === 0 && !/加载失败|HTTP 5\d\d/.test(pev2.text || ''), JSON.stringify(pev2).slice(0, 160));
+  check('商品库 tab 有同步与保存入口', pev2.dry === true && pev2.apply === true && pev2.save === true);
+  await send('Runtime.evaluate', {
+    expression: "(function(){var f=document.getElementById('psync-fixture');if(f)f.value='valid';document.getElementById('psync-dry').click();return true;})()",
+    returnByValue: true,
+  });
+  await sleep(1500);
+  const dryState = await send('Runtime.evaluate', {
+    expression: "fetch('/api/admin/products').then(function(r){return r.json();}).then(function(j){return {out:(document.getElementById('psync-out')||{}).textContent||'',base:j.base};})",
+    awaitPromise: true, returnByValue: true,
+  });
+  const dsv = dryState.result && dryState.result.result && dryState.result.result.value || {};
+  check('预演同步显示结果且不落盘', /预演完成/.test(dsv.out || '') && /2 条/.test(dsv.out || '') && dsv.base === null, JSON.stringify(dsv).slice(0, 160));
+  await send('Runtime.evaluate', {
+    expression: "(function(){document.getElementById('psync-apply').click();return true;})()",
+    returnByValue: true,
+  });
+  await sleep(1800);
+  const applied = await send('Runtime.evaluate', {
+    expression: "fetch('/api/admin/products').then(function(r){return r.json();}).then(function(j){return {base:j.base,rows:document.querySelectorAll('#tab-products [data-pact=\"edit\"]').length,out:(document.getElementById('psync-out')||{}).textContent||'',hist:(document.getElementById('phistory')||{}).length||0};})",
+    awaitPromise: true, returnByValue: true,
+  });
+  const apv = applied.result && applied.result.result && applied.result.result.value || {};
+  check('正式同步后 base 落盘 2 条并刷新列表', !!apv.base && apv.base.count === 2 && apv.rows === 2 && /已写入 base/.test(apv.out || ''), JSON.stringify(apv).slice(0, 160));
+  const editProduct = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var b=document.querySelector('[data-pact="edit"][data-key="sku-reception"]');
+      if(!b)return {found:false};
+      b.click();
+      var inp=document.querySelector('[data-pf="i18n"][data-f="name"][data-lg="zh"]');
+      var vis=document.querySelector('[data-pf="visible"]');
+      if(!inp||!vis)return {found:true,editor:false};
+      inp.value='BROWSER-PRODUCT-SENTINEL';inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));
+      vis.checked=false;vis.dispatchEvent(new Event('change',{bubbles:true}));
+      document.getElementById('psave').click();
+      return {found:true,editor:true,handler:typeof document.getElementById('psave').onclick};
+    })()`,
+    returnByValue: true,
+  });
+  const ee2 = editProduct.result && editProduct.result.result && editProduct.result.result.value || {};
+  check('商品编辑器存在且保存按钮有处理器', ee2.found === true && ee2.editor === true, JSON.stringify(ee2));
+  await sleep(1400);
+  const overrideSaved = await send('Runtime.evaluate', {
+    expression: `Promise.all([fetch('/api/admin/products').then(function(r){return r.json();}),fetch('/api/admin/export').then(function(r){return r.json();})]).then(function(a){var j=a[0],e=a[1];var row=j.products.filter(function(p){return p.key==='sku-reception';})[0]||{};return {toast:(document.getElementById('toast')||{}).textContent||'',err:(document.getElementById('perr')||{}).textContent||'',overridden:row.overridden,visible:row.visible,name:row.effective&&row.effective.name&&row.effective.name.zh,patch:row.override,front:(e.products&&e.products.products||[]).map(function(p){return p.id;}).join(',')};})`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const osv = overrideSaved.result && overrideSaved.result.result && overrideSaved.result.result.value || {};
+  check('官网差异保存落盘并提示成功',
+    osv.overridden === true && osv.visible === false && osv.name === 'BROWSER-PRODUCT-SENTINEL' && !osv.err && /官网差异已保存/.test(osv.toast || ''),
+    JSON.stringify(osv));
+  check('差异只含改动的字段（name.zh + visible）', !!osv.patch && osv.patch.name && osv.patch.name.zh === 'BROWSER-PRODUCT-SENTINEL' && osv.patch.visible === false && Object.keys(osv.patch).length === 2, JSON.stringify(osv.patch));
+  check('同进程前台 effective 立即生效（隐藏条目不出现、免重启）', osv.front === 'P-sku-hotel', 'front=' + (osv.front || ''));
+  const restoreProduct = await send('Runtime.evaluate', {
+    expression: `(function(){
+      var b=document.querySelector('[data-pact="restore"][data-key="sku-reception"]');
+      if(!b)return {found:false};
+      b.click();
+      var s=document.getElementById('psave');
+      if(!s)return {found:true,saved:false};
+      s.click();
+      return {found:true,saved:true};
+    })()`,
+    returnByValue: true,
+  });
+  const rp3 = restoreProduct.result && restoreProduct.result.result && restoreProduct.result.result.value || {};
+  check('恢复主库值入口存在并触发保存', rp3.found === true && rp3.saved === true, JSON.stringify(rp3));
+  await sleep(1400);
+  const restored = await send('Runtime.evaluate', {
+    expression: `Promise.all([fetch('/api/admin/products').then(function(r){return r.json();}),fetch('/api/admin/logs').then(function(r){return r.json();})]).then(function(a){var j=a[0];var row=j.products.filter(function(p){return p.key==='sku-reception';})[0]||{};return {overridden:row.overridden,visible:row.visible,items:j.overrides.count,audit:JSON.stringify(a[1]).indexOf('products.overrides.save')>=0,syncAudit:JSON.stringify(a[1]).indexOf('products.sync.apply')>=0};})`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const rsv3 = restored.result && restored.result.result && restored.result.result.value || {};
+  check('恢复主库值后该条覆盖清空、前台恢复显示', rsv3.overridden === false && rsv3.visible === true && rsv3.items === 0, JSON.stringify(rsv3));
+  check('商品库写操作进操作日志', rsv3.audit === true && rsv3.syncAudit === true, JSON.stringify(rsv3));
+  const prodCsp = await send('Runtime.evaluate', {
+    expression: "({csp:window.__csp||[],attrs:document.querySelectorAll('#tab-products [onclick],[onchange],[oninput],[style]').length})",
+    returnByValue: true,
+  });
+  const pcv = prodCsp.result && prodCsp.result.result && prodCsp.result.result.value || {};
+  check('商品库 tab 无 CSP violation、无内联事件/样式', Array.isArray(pcv.csp) && pcv.csp.length === 0 && pcv.attrs === 0, JSON.stringify(pcv));
+  check('商品库写操作无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
+  check('商品库模块只请求一次', countReq('app-products.js') === 1, 'products=' + countReq('app-products.js'));
 
   console.log('6c) 备份文件选择、取消与导入重载');
   await send('Runtime.evaluate', {

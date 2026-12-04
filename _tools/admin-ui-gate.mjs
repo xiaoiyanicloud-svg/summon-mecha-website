@@ -20,9 +20,9 @@ const sharedSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-shared.js'), 
 const assetsSrc = fs.readFileSync(path.join(ROOT, 'server', 'admin-ui-assets.js'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
 const assets = ['app.css', 'login.js', 'app-core.js', 'app-dash.js', 'app-leads.js',
-  'app-solutions.js', 'app-rules.js', 'app-logs.js', 'app-settings.js', 'app.js'];
+  'app-solutions.js', 'app-rules.js', 'app-products.js', 'app-logs.js', 'app-settings.js', 'app.js'];
 const appScripts = ['app-core.js', 'app-dash.js', 'app-leads.js', 'app-solutions.js',
-  'app-rules.js', 'app-logs.js', 'app-settings.js', 'app.js'].map(function (f) {
+  'app-rules.js', 'app-products.js', 'app-logs.js', 'app-settings.js', 'app.js'].map(function (f) {
   return '/admin/' + f;
 });
 

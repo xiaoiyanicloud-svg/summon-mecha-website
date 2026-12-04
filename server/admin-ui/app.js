@@ -7,13 +7,14 @@ var ASSET_VERSION=(function(){try{return new URL(import.meta.url).searchParams.g
 function assetUrl(file,retry){var q=[];if(ASSET_VERSION)q.push('v='+encodeURIComponent(ASSET_VERSION));if(retry)q.push('r='+encodeURIComponent(retry));return './'+file+(q.length?'?'+q.join('&'):'');}
 
 /* ── 标签页 ── */
-var TITLES={dash:'数据看板',leads:'线索管理',solutions:'场景方案',rules:'推荐规则',logs:'操作日志',settings:'扩展配置'};
-var RENDERERS={dash:'renderDash',leads:'renderLeads',solutions:'renderSolutions',rules:'renderRules',logs:'renderLogs',settings:'renderSettings'};
+var TITLES={dash:'数据看板',leads:'线索管理',solutions:'场景方案',rules:'推荐规则',products:'商品库',logs:'操作日志',settings:'扩展配置'};
+var RENDERERS={dash:'renderDash',leads:'renderLeads',solutions:'renderSolutions',rules:'renderRules',products:'renderProducts',logs:'renderLogs',settings:'renderSettings'};
 var LOADERS={
   dash:function(retry){return import(assetUrl('app-dash.js',retry));},
   leads:function(retry){return import(assetUrl('app-leads.js',retry));},
   solutions:function(retry){return import(assetUrl('app-solutions.js',retry));},
   rules:function(retry){return import(assetUrl('app-rules.js',retry));},
+  products:function(retry){return import(assetUrl('app-products.js',retry));},
   logs:function(retry){return import(assetUrl('app-logs.js',retry));},
   settings:function(retry){return import(assetUrl('app-settings.js',retry));}
 };
@@ -62,7 +63,7 @@ tabs.forEach(function(b){b.onclick=function(){
   tabs.forEach(function(x){x.className='navitem';});
   b.className='navitem on';
   document.getElementById('pagetitle').textContent=TITLES[tab]||'';
-  ['dash','leads','solutions','rules','logs','settings'].forEach(function(t){var p=document.getElementById('tab-'+t);if(p)p.classList.toggle('tab-pane--active',t===tab);});
+  ['dash','leads','solutions','rules','products','logs','settings'].forEach(function(t){var p=document.getElementById('tab-'+t);if(p)p.classList.toggle('tab-pane--active',t===tab);});
   renderTab(tab);
 };});
 document.getElementById('out').onclick=function(){api('/api/admin/logout',{method:'POST'}).then(function(){location.href='/admin/login';});};

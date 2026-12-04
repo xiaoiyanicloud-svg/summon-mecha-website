@@ -34,7 +34,7 @@ function check(name, ok, detail) {
 check('admin.js 入口不超过 240 行', lineCount(admin) <= 240, lineCount(admin) + ' 行');
 for (const [file, src, max] of [
   ['admin-shared.js', shared, 150],
-  ['admin-ui-assets.js', assets, 100],
+  ['admin-ui-assets.js', assets, 110],
   ['admin-rules.js', rules, 90],
   ['admin-leads.js', leads, 240],
   ['admin-data.js', data, 160],

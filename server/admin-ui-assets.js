@@ -22,6 +22,7 @@ const UI_ASSETS = {
   '/admin/app-leads.js': { file: 'app-leads.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app-solutions.js': { file: 'app-solutions.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app-rules.js': { file: 'app-rules.js', type: 'text/javascript; charset=utf-8', auth: true },
+  '/admin/app-products.js': { file: 'app-products.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app-logs.js': { file: 'app-logs.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app-settings.js': { file: 'app-settings.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8', auth: true },
