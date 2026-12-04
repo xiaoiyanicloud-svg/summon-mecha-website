@@ -79,6 +79,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   │   ├── app-leads.js
 │   │   ├── app-solutions.js
 │   │   ├── app-rules.js
+│   │   ├── app-products.js     # 商品库 tab：主库状态 / 同步与回滚 / 官网差异编辑（只写 overrides）
 │   │   ├── app-logs.js
 │   │   ├── app-settings.js
 │   │   ├── app.js
@@ -102,7 +103,14 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── net.js                  # 客户端 IP / 代理信任
 │   ├── products.js             # 商品库读取（stat 预检 4MB）
 │   ├── product-schema.js       # 商品库字段完整性 + 4MB/1000 条/单字段长度上限（后台导入 / 同步工具共用）
-│   ├── recommend.js            # POST /api/recommend AI 匹配（LLM 可选，规则兜底）
+│   ├── product-source.js       # main 商品契约 → 官网 catalog 适配（三语 / 单条隔离 / 价格类型）
+│   ├── products-overlay.js     # base + overrides 合并（官网差异编辑，不污染主库）
+│   ├── catalog-sync.js         # 主库目录 → products.base.json 同步引擎（锁 / dry-run / 历史 / 回滚 / 状态）
+│   ├── admin-products.js      # 后台商品库域：products 视图 / 同步状态 / 触发同步 / 回滚 / 覆盖保存（apply 受闸门限制）
+│   ├── recommend.js            # POST /api/recommend AI 匹配（本地规则引擎 + 后台自定义规则）
+│   ├── ai-provider.js          # AI provider 链：主库 AI → LLM → 本地规则（超时 / 熔断 / 响应映射）
+│   ├── media-proxy.js          # 主库图片代理 /media/main/*（host+前缀白名单 / 类型与大小限制 / 缓存 / 防 SSRF）
+│   ├── observability.js        # 运维计数：AI 回退率/延迟分位、商品库库龄/隔离/孤儿、图片代理计数
 │   ├── rule-limits.js          # rules.json 大小 / 条数 / test 与 result 单字段长度上限
 │   ├── rule-schema.js          # 规则 result 四字段三语结构 / 单字段长度校验
 │   ├── rule-worker.js          # 自定义规则的正则隔离执行器（worker_threads）
@@ -501,7 +509,8 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 |------|------|------|
 | `/api/health` | GET | 存活探针 `{ok,uptime,ts}` |
 | `/api/contact` | POST | 线索收集：校验 → 蜜罐/速度反垃圾 → `server/data/leads.jsonl` 落盘 → 可选 Webhook 通知。蜜罐命中返回假成功（202），非法请求 400，超频 429 |
-| `/api/recommend` | POST | 首屏 AI 匹配，契约见 §8。配了 `LLM_API_KEY` 走 OpenAI 兼容大模型（6s 超时），任何失败回落内置三语规则引擎（`server/recommend.js` 的 `RULES`） |
+| `/api/recommend` | POST | 首屏 AI 匹配，契约见 §8。由 `RECOMMEND_PROVIDER` 决定谁来回答（`server/ai-provider.js`）：`auto`（默认）= 主库 AI（配了 `MAIN_AI_URL` 才用，6s 超时）→ OpenAI 兼容大模型（配了 `LLM_API_KEY` 才用）→ 内置三语规则引擎；`local` = 一键只用规则。任何远端失败（超时/4xx/5xx/坏数据）都回落规则，响应始终只有四段式 + `ref/source`，不透传主库的 `answer/machines` |
+| `/media/main/*` | GET/HEAD | 主库图片同源代理（`MAIN_MEDIA_BASE` 留空即关闭）。只转发白名单 host + 路径前缀下的位图，不跟 302、不转发凭证，SVG 415、超大 413、404/超时 302 到 `/assets/img/logo-mark.png`。详见 `docs/MAIN-RUNBOOK.md` |
 
 ### 管理后台（/admin）
 
@@ -512,10 +521,11 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | 数据看板 | 今日新增 / 待跟进 / 累计线索 / 垃圾拦截 / 客户与合作分类 / 自定义规则状态 |
 | 线索管理 | 联系表单数据的查询（关键词 + 类型筛选）、状态流转（新→已联系→已成交→已关闭）、删除 |
 | 场景方案 | 官网轮播 11 张方案卡的可视化编辑：名称/描述/标签三语、图片路径、内置视觉样式，支持添加/删除/上下排序，保存即对前台生效；可一键恢复内置默认 |
-| 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则 |
+| 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则。顶部显示线上链路、熔断状态、回退率与 p50/p95 延迟 |
+| 商品库 | 主库快照（base，只读）+ 官网差异（overrides）：预演与正式同步、历史版本回滚、逐条覆盖编辑（留空=用主库值）、恢复主库值、孤儿差异清理；显示库龄、隔离与孤儿数 |
 | 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
 
-数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。`products.json` 缺失 / `null` / `{products:[]}` 视为无商品库；存在但 JSON 损坏、字段不完整或超过上限时，启动日志明确警告，`/api/recommend` 返回 500，静态页与线索提交仍可用，不再静默降级。商品库按后台实际落盘的 pretty JSON 计算硬上限：文件 4MB、1000 条、`id` 128 字符、三语 `name` 各 200 字符、`scenarios` 50 项且单条 2000 字符、`qty` 100 字符、`scene/deploy/delivery` 三语各 2000 字符；后台导入、`sync-products` 和运行时读取共用同一份 `product-schema`，后台导出遇到超限/损坏商品库返回 500，不会把整份超大文件塞回导出包。`rules.json` 有硬上限：文件 256KB（按后台实际落盘的 pretty JSON 字节计算，不是 compact 字节）、50 条规则、单条 `test` 500 字符、`result` 四字段三语文本且每个字段 2000 字符；后台保存和导入在写盘前拒绝，运行时超限或结构不合法回落内置 4 条并在后台显示 `rulesError`。`settings.json` 同样按 pretty 落盘字节限制 256KB，后台 PUT/导入/公开 GET 共用 `server/settings.js` 的读写契约；超限或损坏时公开 `GET /api/settings` 返回 500，不再把整份超大文件读进内存后照常返回。自定义规则超时/worker 异常的降级结果只缓存 30 秒，避免一次冷启动超时被 10 分钟结果缓存钉死。运行时 `activeRules()` 只缓存 `test` 源串，正则编译与匹配都在 `rule-worker.js` 中执行；主线程不在规则重载时编译，worker 编译失败会回写 `rulesError` 并回落内置规则。后台保存/导入的规则语法校验也改由一次性 worker 编译，主线程不 `new RegExp`；推荐 worker 对同一文件签名复用已编译的 RegExp。规则 PUT 的 HTTP body 上限为 320KB（256KB 文件 + 64KB JSON 包装/排版余量），避免合法文件先被 413 拦掉。新增后台能力时按域改 `server/admin-leads.js` / `admin-data.js` / `admin-config.js`，公共响应/body/登录/审计改 `admin-shared.js`，规则校验改 `admin-rules.js`，入口 `admin.js` 只做登录、会话门和按域分发；页面骨架改 `server/admin-ui.js`，样式改 `server/admin-ui/app.css`，UI 资源表改 `server/admin-ui-assets.js`，控制台行为按 tab 改 `server/admin-ui/app-*.js`；入口 `app.js` 是唯一 ES module 入口，只静态 import `app-core.js`；`app-core.js` 通过后台 HTML 的 importmap 映射到版本化 URL，六个 tab 模块用 `import()` 按需加载，首屏只请求看板模块，动态 import 继承入口的 `?v=` 版本；每个 tab 的模块加载/渲染失败只在当前面板显示错误和重试按钮，不阻断其他 tab。`admin-ui.js` 只输出一个 `type="module"` 的 `/admin/app.js` 脚本。CSS、登录脚本、控制台脚本由 `/admin/*.css|js` 提供，HTML 引用与 app-core importmap 都带基于全部后台 UI 文件内容计算的 `?v=`：版本化 URL 可 `immutable` 缓存（公开资源 `public`，控制台脚本 `private`），裸 URL 仍 `no-store` + `noindex`；`app-core.js` 到 `app.js` 的八个控制台脚本都只允许已登录会话读取。
+数据文件都在 `server/data/`（已 gitignore）：`leads.jsonl` 线索、`rules.json` 规则覆盖、`settings.json` 扩展配置、`products.json` 商品库、`admin.json` 口令哈希。`products.json` 缺失 / `null` / `{products:[]}` 视为无商品库；存在但 JSON 损坏、字段不完整或超过上限时，启动日志明确警告，`/api/recommend` 返回 500，静态页与线索提交仍可用，不再静默降级。商品库按后台实际落盘的 pretty JSON 计算硬上限：文件 4MB、1000 条、`id` 128 字符、三语 `name` 各 200 字符、`scenarios` 50 项且单条 2000 字符、`qty` 100 字符、`scene/deploy/delivery` 三语各 2000 字符；后台导入、`sync-products` 和运行时读取共用同一份 `product-schema`，后台导出遇到超限/损坏商品库返回 500，不会把整份超大文件塞回导出包。`rules.json` 有硬上限：文件 256KB（按后台实际落盘的 pretty JSON 字节计算，不是 compact 字节）、50 条规则、单条 `test` 500 字符、`result` 四字段三语文本且每个字段 2000 字符；后台保存和导入在写盘前拒绝，运行时超限或结构不合法回落内置 4 条并在后台显示 `rulesError`。`settings.json` 同样按 pretty 落盘字节限制 256KB，后台 PUT/导入/公开 GET 共用 `server/settings.js` 的读写契约；超限或损坏时公开 `GET /api/settings` 返回 500，不再把整份超大文件读进内存后照常返回。自定义规则超时/worker 异常的降级结果只缓存 30 秒，避免一次冷启动超时被 10 分钟结果缓存钉死。运行时 `activeRules()` 只缓存 `test` 源串，正则编译与匹配都在 `rule-worker.js` 中执行；主线程不在规则重载时编译，worker 编译失败会回写 `rulesError` 并回落内置规则。后台保存/导入的规则语法校验也改由一次性 worker 编译，主线程不 `new RegExp`；推荐 worker 对同一文件签名复用已编译的 RegExp。规则 PUT 的 HTTP body 上限为 320KB（256KB 文件 + 64KB JSON 包装/排版余量），避免合法文件先被 413 拦掉。新增后台能力时按域改 `server/admin-leads.js` / `admin-data.js` / `admin-config.js`，公共响应/body/登录/审计改 `admin-shared.js`，规则校验改 `admin-rules.js`，入口 `admin.js` 只做登录、会话门和按域分发；页面骨架改 `server/admin-ui.js`，样式改 `server/admin-ui/app.css`，UI 资源表改 `server/admin-ui-assets.js`，控制台行为按 tab 改 `server/admin-ui/app-*.js`；入口 `app.js` 是唯一 ES module 入口，只静态 import `app-core.js`；`app-core.js` 通过后台 HTML 的 importmap 映射到版本化 URL，七个 tab 模块用 `import()` 按需加载，首屏只请求看板模块，动态 import 继承入口的 `?v=` 版本；每个 tab 的模块加载/渲染失败只在当前面板显示错误和重试按钮，不阻断其他 tab。`admin-ui.js` 只输出一个 `type="module"` 的 `/admin/app.js` 脚本。CSS、登录脚本、控制台脚本由 `/admin/*.css|js` 提供，HTML 引用与 app-core importmap 都带基于全部后台 UI 文件内容计算的 `?v=`：版本化 URL 可 `immutable` 缓存（公开资源 `public`，控制台脚本 `private`），裸 URL 仍 `no-store` + `noindex`；`app-core.js` 到 `app.js` 的九个控制台脚本都只允许已登录会话读取。
 
 **方案卡的两个字段容易漏**（`solutions.json` / `solutions-default.json`）：
 
@@ -534,7 +544,9 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 `CONTACT_RATE_MAX`(5/时/IP) / `RECOMMEND_RATE_MAX`(30/分/IP) /
 `LLM_API_KEY` `LLM_BASE_URL` `LLM_MODEL`（可选真实 AI）。
 
-所有服务端变量只在 `server/config.js` 读取并做类型/范围校验；`PORT=0`、`LEADS_FSYNC=maybe`、`CONTACT_RATE_MAX=abc` 这类值会直接让进程启动失败，不再静默回落到默认值。`docker-compose.yml` 已列全 25 个服务端键，`.env` 中的值会真正进容器；`config-gate.mjs` 负责三处对齐，并在 CI 里用非默认值跑一次 compose 容器校验。`NODE_ENV=production` 时，若既没有 `ADMIN_PASSWORD`、也没有 `DATA_DIR/admin.json`，进程会拒绝启动；development 没有任何口令时会生成一次性随机口令并只打印一次，任何环境都不存在固定默认口令。
+所有服务端变量只在 `server/config.js` 读取并做类型/范围校验；`PORT=0`、`LEADS_FSYNC=maybe`、`CONTACT_RATE_MAX=abc` 这类值会直接让进程启动失败，不再静默回落到默认值。`docker-compose.yml` 已列全 37 个服务端键，`.env` 中的值会真正进容器；`config-gate.mjs` 负责三处对齐，并在 CI 里用非默认值跑一次 compose 容器校验。`NODE_ENV=production` 时，若既没有 `ADMIN_PASSWORD`、也没有 `DATA_DIR/admin.json`，进程会拒绝启动；development 没有任何口令时会生成一次性随机口令并只打印一次，任何环境都不存在固定默认口令。
+
+接线 main 的那批键（`PRODUCTS_*` / `MAIN_*` / `RECOMMEND_PROVIDER`）**默认全部关闭**，含义、灰度顺序、回滚与排障见 §9c 与 `docs/MAIN-RUNBOOK.md`。
 
 ### 安全与合规基线
 
@@ -632,6 +644,64 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 
 `privacy.html` / `terms.html` / `sla.html` 的文本是按代码实际行为与行业通行结构撰写的
 **草案**，上线前应经法务过目。所有需要承诺数字的位置一律走「以双方签署的合同为准」兜底。
+
+## 9c. 对接 main 前置模式（当前默认全关）
+
+官网可以只用 main 的商品库与 AI 底座，自己的代码只保留薄薄一层「覆盖 + 兜底」。**这一整套默认是关的**：所有开关不开时，官网行为与没接 main 之前完全一致，`products.json`、规则引擎、线索存储都不受影响。
+
+设计取舍：main 是商品与 AI 的唯一真相，官网只做三件事——**同步一份主库快照、记录官网自己的差异、在每个远端环节失败时回落到本地**。所以官网从不向 main 写数据，也从不让一次远端故障变成前台的空白页。
+
+### 三个数据面
+
+| 面 | 官网侧 | main 侧 | 失败时 |
+|---|---|---|---|
+| 商品目录 | `products.base.json`（快照，只读）+ `products.overrides.json`（官网差异） | `GET /api/platform/website/catalog` | 同步失败不落盘、保留旧快照；单条坏数据只隔离该条 |
+| AI 召唤 | `server/ai-provider.js` 链路 | `POST /api/platform/website/recommend` | 超时/4xx/5xx/坏数据 → 依次回落 LLM → 内置规则，前台永远有结果 |
+| 商品图片 | `/media/main/*` 同源代理 | 主库图片（公网可读） | 404/超时 → 302 本地占位图，不阻塞首屏 |
+
+契约细节在 `docs/MAIN-CONTRACT.md`；**操作手册（开关总表 / 灰度顺序 / 同步命令 / 回滚 / 排障 / token 轮换）在 `docs/MAIN-RUNBOOK.md`**。
+
+### 开关（都在 `.env`，全部默认关）
+
+| 键 | 默认 | 一句话 |
+|---|---|---|
+| `PRODUCTS_OVERLAY` | `0` | 开 = 前台/AI 读「主库快照 + 官网差异」 |
+| `PRODUCTS_SYNC_ALLOW_APPLY` | `0` | 开 = 后台能真正写 base / 回滚；关 = 只能预演 |
+| `MAIN_CATALOG_URL` / `MAIN_CATALOG_TOKEN` | 空 | 主库目录接口（服务端只读 token） |
+| `RECOMMEND_PROVIDER` | `auto` | `auto`/`main`/`openai`/`local`，`local` = 一键停远端 AI |
+| `MAIN_AI_URL` / `MAIN_AI_TOKEN` / `MAIN_AI_TIMEOUT_MS` | 空 / 空 / `6000` | 主库 AI 与超时（前台总预算 8s） |
+| `MAIN_MEDIA_BASE` 等 4 个 | 空 | 主库图片代理（host + 路径前缀即白名单） |
+
+计划文档里提过的 `PRODUCTS_SOURCE` / `PRODUCTS_SYNC_MODE` 是**概念名，没有对应环境变量**，故意不做成键——加了也不会生效，只会变成假开关。映射表见 runbook §1。
+
+### 灰度顺序（不能跳步）
+
+1. **全关**：与现状一致（默认状态）。
+2. **fixture 预演**：后台「商品库 → 预演」，只看差异，不写盘。
+3. **fixture 真同步**：开 `PRODUCTS_SYNC_ALLOW_APPLY`，写入 base；此时前台还没变。
+4. **开覆盖层**：`PRODUCTS_OVERLAY=1`，前台开始读 base；后台可逐条改差异。
+5. **换真源**：配 `MAIN_CATALOG_URL/TOKEN`，先 dry-run 再 apply。
+6. **接 AI**：配 `MAIN_AI_URL/TOKEN`，`RECOMMEND_PROVIDER=auto`。
+7. **开图片代理**：配 `MAIN_MEDIA_BASE`。
+
+3 和 4 的顺序不能反：先用 fixture 确认「前台读的是 base」，再去连真实主库；否则第一次真同步写坏，前台会立刻跟着坏。
+
+### 回滚只有一个动作
+
+改 env + 重启，不碰数据：
+
+- `PRODUCTS_OVERLAY=0` → 前台立刻回旧 `products.json`（base/overrides 原样保留）
+- `RECOMMEND_PROVIDER=local` → 只用内置规则
+- `MAIN_MEDIA_BASE=` → 关闭图片代理
+
+单条改坏用后台「恢复主库值」；整版同步错用「历史版本 → 回滚」。
+
+### 已知边界（别当成 bug）
+
+- 主库图片**必须公网可读**：代理不持有、不转发任何凭证。私有图或独立 CDN 域名需要额外的白名单方案（当前刻意没开 CSP 外域）。
+- 主库 AI 现有格式只有中文：英文/日文页面会拒绝采用（`MAIN_LANG_UNSUPPORTED`），回落到本地规则；要三语就让 main 走契约四段式。
+- 所有计数（回退率、延迟、代理命中）都在**进程内**，重启清零，不是持久化指标；没有接入告警系统，只能靠后台或 cron 拉 `/api/admin/products/status`。
+- 首屏 AI 预算 8s 是硬约束：主库 AI 超时（默认 6s）+ 回落必须在这之内完成。
 
 ## 10. 辅助脚本（部署时可删）
 

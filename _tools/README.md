@@ -14,7 +14,7 @@
 | `http-gate.mjs` | 公共 JSON/HTML 发送、body 超限、CSP 分流、Range |
 | `admin-ui-gate.mjs` | 后台 HTML 骨架、按 tab 拆分的控制台脚本、资源鉴权标记、内容版本与缓存头、app-core importmap |
 | `admin-route-gate.mjs` | 后台入口按线索/数据/配置域拆分、公共层/UI 资源/规则校验分层、行数上限 |
-| `admin-module-gate.mjs` | 后台客户端 ES module 入口、六个 tab 动态 import、动态 import 继承 `?v=` 版本、tab 模块 import/export、失败面板/重试参数、规则保存 toast 导入、修改口令按钮绑定/后端/回登录页、备份导入成功后重载与取消清空文件输入、无 window 全局函数 |
+| `admin-module-gate.mjs` | 后台客户端 ES module 入口、七个 tab 动态 import、动态 import 继承 `?v=` 版本、tab 模块 import/export、失败面板/重试参数、规则保存 toast 导入、修改口令按钮绑定/后端/回登录页、备份导入成功后重载与取消清空文件输入、无 window 全局函数 |
 | `admin-inline-gate.mjs` | 后台无内联事件属性/javascript: URL，CSP 关闭 script-src-attr，线索事件委托完整 |
 | `docs-gate.mjs` | README 目录树与 `_tools` 索引不漂移 |
 | `ci-gate.mjs` | CI 只跑 `npm test`，关键门禁不得从 package 消失 |
@@ -39,11 +39,18 @@
 | `restore-regress.mjs` | 3000 条热线索的恢复回归 |
 | `auth-regress.mjs` | 口令哈希、Cookie、登录桶回归 |
 | `admin-gate.mjs` | 后台口令生产边界 + UI 资源鉴权 + 版本化资源缓存行为 |
-| `admin-browser.mjs` | 真实 Chrome：ES module、入口/样式/app-core 内容版本、首屏懒加载、tab 失败隔离/重试、CSP nonce、script-src-attr=none、登录、SPA、线索事件委托、规则/设置/方案保存落盘、修改口令后回登录页、备份文件导入确认/取消/重载、公共首页 CSP/地图延迟 |
+| `admin-browser.mjs` | 真实 Chrome：ES module、入口/样式/app-core 内容版本、首屏懒加载、tab 失败隔离/重试、CSP nonce、script-src-attr=none、登录、SPA、线索事件委托、规则/设置/方案保存落盘、商品库预演/正式同步/官网差异保存/恢复主库值/审计、修改口令后回登录页、备份文件导入确认/取消/重载、公共首页 CSP/地图延迟 |
 | `contact-failure-browser.mjs` | 真实 Chrome：`/api/contact` 返回 500 时弹窗不关闭、输入不丢、显示“提交失败”和邮箱兜底，不再伪装成功 |
 | `admin-routes.mjs` | 后台 45 项路由回归（含导入规则/商品字段校验、商品 4MB/1000 条上限、rules result 单字段 2000 字符、非法正则 worker 拒绝、pretty 落盘字节与 body 余量、settings 256KB 上限、导出拒绝超限商品库） |
+| `admin-products-gate.mjs` | 后台商品库域路由 31 项（鉴权 / dry-run 不落盘 / apply / 隔离与 diff / 空源 422 / fixture 名白名单 / overrides 白名单与孤儿 / 导出随包 / 回滚 / 导入往返 / 审计 / apply 闸门 403） |
 | `import-tx-regress.mjs` | 导入事务 journal/恢复 11 项 |
 | `product-schema-regress.mjs` | 商品 schema 单一真相 23 项（三语/四字段/id/qty/scenarios/dailyRate；1000 条 / 4MB / 单字段长度上限） |
+| `products-contract-gate.mjs` | main 商品契约 → 官网 catalog 适配门禁 12 项（三语/缺字段隔离/重复 SKU/字符串价格拒绝/坏 payload） |
+| `products-overlay-gate.mjs` | base + overrides 合并门禁 16 项（官网覆盖/隐藏/孤儿/siteOnly/坏覆盖回退 base/diff） |
+| `products-overlay-runtime-gate.mjs` | `PRODUCTS_OVERLAY` 运行时门禁 6 项（开关关行为不变 / 开关开 effective 生效 / base 缺失回落 / base 损坏推荐 500 / 改 overrides 免重启 / overrides 损坏按空覆盖） |
+| `ai-adapter-gate.mjs` | AI provider 适配层门禁 46 项（假上游不联网：契约四段式 / main 现有格式映射 / 缺字段·版本不符·机型不在目录拒绝 / 超时 / 5xx 重试 1 次 / 坏 JSON / 401·404·429 / 熔断 / `local` 开关 / `auto` 顺序 / 不透传 answer·machines） |
+| `media-proxy-gate.mjs` | 主库图片代理门禁 31 项（假主库不联网：URL 改写白名单 / 200 与安全头 / 缓存与 304 / HEAD / 前缀外 403 / 穿越 400 / SVG 415 / 超大 413 / 404·超时·302 降级占位 / 关闭态 404 / CSP 不新增外部域名 / 私网判定） |
+| `observability-gate.mjs` | 可观测性门禁 27 项（回退率·p50/p95 聚合 / provider 归一 / 商品库库龄·隔离·孤儿（临时 DATA_DIR 真实读盘）/ 远端全挂时前台仍 200 且后台 health 回退率 100% / 日志不含 need 原文与 token / 图片代理计数 / 仓库无 sk-·pat_ token 形态） |
 | `products-gate.mjs` | 手工商品库启动门禁 9 项（缺失/null/空库放行，损坏/字段不完整/超 4MB 时推荐 500 但静态页可用，同 mtime/size 替换刷新缓存） |
 | `rules-gate.mjs` | rules.json 缓存/规模/结构/显式失败 25 项（同 mtime/size 替换、损坏/非数组/坏条目/result 缺字段/单字段超 2000 字符、50 条/500 字符/256KB 上限、非法正则由 worker 报错、主线程编译探针、后台规则 worker 编译、同签名编译复用、ReDoS 超时隔离、公开路径缓存、超时降级只缓存 30 秒、修复后恢复） |
 | `instance-gate.mjs` | 单实例锁与残留锁回收 |
@@ -57,6 +64,8 @@
 | `bump.mjs` | 按目标文件 SHA256 重写 HTML/CSS 资源版本，自动补缺失 |
 | `reset-admin.mjs` | 重置后台口令哈希（人工应急） |
 | `sync-products.mjs` | 从商品源同步 `products.json`；含 `--self-test`（映射/整包校验/4MB·1000 条·字段长度上限/原子写） |
+| `sync-catalog.mjs` | 主库目录 → `products.base.json`（覆盖层模式）：默认 fixture + dry-run，`--apply` 才写；`--source=http` 读 `MAIN_CATALOG_URL/TOKEN`；`--status/--history/--rollback=<file>`；含 `--self-test`（dry-run 不落盘 / apply / 历史保留 3 份 / 回滚 / 失败不落盘 / 进程内+文件锁 / 死进程锁回收）。永不触碰 overrides |
+| `fixtures/main-catalog.*.json` | 主库契约 fixture（valid / partial / empty）与 `main-ai.valid.json`；`docs/MAIN-CONTRACT.md` 是契约正文 |
 | `products.sample.json` | 商品库样例数据 |
 | `i18n-baseline.json` | i18n 结构漂移基线 |
 | `pending-copy.zh.json` | 待翻译/待确认文案提案 |
