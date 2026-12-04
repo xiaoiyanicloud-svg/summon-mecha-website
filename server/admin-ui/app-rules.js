@@ -28,6 +28,25 @@ function drawRules(el,r,rules){
     +'<span class="toolbar__group"><span id="rerr" class="danger-small"></span>'
     +'<button class="btn btn--ghost" id="radd">＋ 添加规则</button>'
     +'<button class="btn" id="rsave">保存并生效</button></span></div>';
+  /* AI 召唤链路：谁在回答、熔断是否开着、最近一次远端错误。测试台本身只跑规则。 */
+  var pv=eng.provider||{};
+  if(pv.chain&&pv.chain.length){
+    var NAMES={main:'主库 AI',openai:'LLM',local:'本地规则'};
+    h+='<div class="card panel--info"><div class="panel__title">AI 召唤链路（线上请求按顺序尝试，失败即回落到下一环）</div>'
+      +'<div class="row row--wrap row--mb">'+pv.chain.map(function(p){return '<span class="chip '+(p==='local'?'chip--muted':'chip--info')+'">'+NAMES[p]+'</span>';}).join('<span class="hint">→</span>')+'</div>';
+    (pv.warnings||[]).forEach(function(w){h+='<div class="panel__warning">⚠ '+esc(w)+'</div>';});
+    ['main','openai'].forEach(function(k){
+      var s=pv[k];if(!s||(!s.ok&&!s.fail&&!s.lastError))return;
+      h+='<div class="hint">'+NAMES[k]+'：成功 '+s.ok+' 次 / 失败 '+s.fail+' 次'
+        +(s.lastError?' · 最近错误 '+esc(s.lastError)+'（'+esc(s.lastErrorAt||'')+'）':'')
+        +(s.openMs>0?' · <span class="danger">熔断中，'+Math.ceil(s.openMs/1000)+' 秒后再试</span>':'')
+        +'</div>';
+    });
+    var tr=eng.traffic||{};
+    if(tr.total)h+='<div class="hint">线上样本 '+tr.total+' 次 · 回退率 '+Math.round((tr.fallbackRate||0)*100)+'%'
+      +' · 延迟 p50 '+(tr.p50Ms===null?'—':tr.p50Ms+'ms')+' / p95 '+(tr.p95Ms===null?'—':tr.p95Ms+'ms')+'（重启清零）</div>';
+    h+='<div class="hint">下方测试台只跑规则，不调用远端 AI；远端返回永远只有四段式，失败不会把错误抛给前台。</div></div>';
+  }
   if(eng.rulesError)h+='<div class="card panel--danger">'
     +'<b>规则文件无效，当前使用内置 4 条兜底</b>'
     +'<div class="hint danger mt-6">'+esc(eng.rulesError)+'</div></div>';

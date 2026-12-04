@@ -7,8 +7,9 @@
      → 200 JSON { robot, scene, deploy, delivery, ref? }
    四个字段为 { zh, en, ja } 对象（语言切换时前端按新语言重绘）。
 
-   策略：配置了 LLM_API_KEY 则先试 LLM（6s 超时），任何失败
-   回落到本地规则引擎 —— 首屏永远有结果，不出错误态。
+   策略：由 server/ai-provider.js 决定谁来回答 —— 主库 AI（配了 MAIN_AI_URL 才用）
+   → LLM（配了 LLM_API_KEY 才用）→ 本地规则引擎；任何失败都回落本地规则，
+   首屏永远有结果，不出错误态。什么都不配时只有本地规则。
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -16,6 +17,7 @@ const crypto = require('crypto');
 const store = require('./store');
 const products = require('./products');
 const config = require('./config');
+const observability = require('./observability');
 
 /* 管理后台可下发规则覆盖（data/rules.json），带文件签名缓存。
    签名必须含 ctime + size：只比 mtime 时，手工替换把 mtime 改回去会一直用旧规则。
@@ -217,8 +219,6 @@ function compileRulesInWorker(rules) {
 }
 
 const LLM_API_KEY = config.LLM_API_KEY;
-const LLM_BASE_URL = config.LLM_BASE_URL;
-const LLM_MODEL = config.LLM_MODEL;
 
 /* ── 规则引擎：三语关键词 → 方案集。字段为 {zh,en,ja} ── */
 const RULES = [
@@ -267,15 +267,6 @@ const FALLBACK = {
   delivery: { zh: '含部署、培训与远程运维', en: 'Deployment, training & remote ops included', ja: '導入・研修・遠隔監視込み' },
 };
 
-/* ── T4: LLM 熔断器 ── 连续 3 次失败 → 短路 5 分钟，期间直接走规则引擎。
-   防止上游故障时每个请求都白等 6s 超时（既慢又无谓重试下游）。 */
-const breaker = { fails: 0, openUntil: 0 };
-function breakerOpen() { return Date.now() < breaker.openUntil; }
-function breakerFail() {
-  if (++breaker.fails >= 3) breaker.openUntil = Date.now() + 5 * 60 * 1000;
-}
-function breakerSuccess() { breaker.fails = 0; breaker.openUntil = 0; }
-
 function makeRef() {
   return 'REF SM-' + (1000 + crypto.randomInt(9000));
 }
@@ -307,52 +298,16 @@ async function isolatedRulesSolution(need) {
   return { out: builtInSolution(need), degraded: true };
 }
 
-/* ── 可选 LLM：OpenAI 兼容 /chat/completions，失败即回落 ── */
-/* 纯函数（可单测）：组装 system 提示词。有商品知识时注入并加防编造约束。 */
-function buildSystemPrompt(lang, knowledge) {
-  const base = [
-    'You are the deployment advisor of SUMMON MECHA, a global commercial robotics service operator (not a manufacturer, not a marketplace).',
-    'Given a customer need, return STRICT JSON only: {"robot":string,"scene":string,"deploy":string,"delivery":string}.',
-    'Each string must be one concise sentence, written in this language: ' + (lang === 'en' ? 'English' : lang === 'ja' ? 'Japanese' : 'Simplified Chinese') + '.',
-    'robot = which robots and how many; scene = where they are deployed; deploy = timeline/plan; delivery = what is included in service.',
-  ];
-  if (knowledge) {
-    base.push('以下是公司当前真实可选的商品数据（唯一可信的机型与服务事实）。只允许基于这些数据推荐，缺失的信息用通用表述，严禁编造数据中不存在的机型、价格或承诺：');
-    base.push(knowledge);
-  }
-  return base.join(' ');
-}
-
-function llmSolution(need, lang) {
-  const sys = buildSystemPrompt(lang, products.contextFor(need));
-  const ctrl = new AbortController();
-  const timer = setTimeout(function () { ctrl.abort(); }, 10000);
-  return fetch(LLM_BASE_URL + '/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + LLM_API_KEY },
-    body: JSON.stringify({
-      model: LLM_MODEL,
-      messages: [{ role: 'system', content: sys }, { role: 'user', content: String(need).slice(0, 500) }],
-      temperature: 0.4, max_tokens: 400,
-    }),
-    signal: ctrl.signal,
-  }).then(function (r) {
-    if (!r.ok) throw new Error('LLM HTTP ' + r.status);
-    return r.json();
-  }).then(function (d) {
-    const txt = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content || '';
-    const m = txt.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('LLM no JSON');
-    const o = JSON.parse(m[0]);
-    const out = {};
-    ['robot', 'scene', 'deploy', 'delivery'].forEach(function (k) {
-      const v = typeof o[k] === 'string' ? o[k].trim() : '';
-      if (!v) throw new Error('LLM missing ' + k);
-      out[k] = v;                       // LLM 按 lang 单语返回（纯字符串，前端 readSlot 通吃）
-    });
-    return Object.assign(out, { ref: makeRef(), source: 'llm' });
-  }).finally(function () { clearTimeout(timer); });
-}
+/* ── provider 层：main / LLM / 本地规则的链路、超时、熔断都在 ai-provider.js。
+   这里只负责：构造链路上下文 + 提供 local 兜底。 */
+const aiProvider = require('./ai-provider');
+const provider = aiProvider.create({
+  makeRef: makeRef,
+  catalogVersion: function () { const d = products.load(); return (d && String(d.version || '')) || ''; },
+  catalog: function () { return products.all(); },
+  knowledgeFor: function (need) { return products.contextFor(need); },
+  localSolution: isolatedRulesSolution,
+});
 
 module.exports = async function handleRecommend(body) {
   if (typeof body !== 'object' || body === null) throw new Error('BAD_JSON');
@@ -361,24 +316,20 @@ module.exports = async function handleRecommend(body) {
   if (!need) return Object.assign({}, FALLBACK, { ref: makeRef(), source: 'rules' });
 
   /* 结果缓存：相同 need+lang 10 分钟内复用（ref 仍每次重造，前端体验不变）。
-     LLM 调用贵且慢，重复提问不必重复付费。 */
-  const key = lang + '|' + need.toLowerCase() + '|' + products.version() + '|' + rulesVersion();
+     LLM 调用贵且慢，重复提问不必重复付费。key 含 provider 链，链路变了缓存自然失效。 */
+  const key = lang + '|' + need.toLowerCase() + '|' + products.version() + '|' + rulesVersion() + '|' + provider.key();
   const cached = cacheGet(key);
   if (cached) return Object.assign({}, cached, { ref: makeRef() });
 
-  let out;
-  let degraded = false;
-  if (LLM_API_KEY && !breakerOpen()) {
-    try { out = await llmSolution(need, lang); breakerSuccess(); }
-    catch (e) { breakerFail(); console.error('[recommend] llm fallback:', e.message, '| 熔断:', breakerOpen() ? '开启5分钟' : '计数中'); }
+  const r = await provider.resolve(need, lang);
+  /* 只聚合计数；日志只写 provider/耗时/回退原因，绝不写 need 原文或 IP。 */
+  observability.recordRecommend({ provider: r.provider, degraded: r.degraded, latencyMs: r.latencyMs });
+  if (r.provider !== 'local' || r.degraded || (r.tried && r.tried.length)) {
+    console.log('[recommend] provider=' + r.provider + (r.degraded ? ' degraded=1' : '')
+      + ' ' + r.latencyMs + 'ms' + (r.tried && r.tried.length ? ' tried=' + r.tried.join(',') : ''));
   }
-  if (!out) {
-    const r = await isolatedRulesSolution(need);
-    out = r.out;
-    degraded = r.degraded;
-  }
-  cachePut(key, out, degraded ? DEGRADED_CACHE_TTL : CACHE_TTL);
-  return Object.assign({}, out, { ref: makeRef() });
+  cachePut(key, r.out, r.degraded ? DEGRADED_CACHE_TTL : CACHE_TTL);
+  return Object.assign({}, r.out, { ref: makeRef() });
 };
 
 const CACHE_TTL = 10 * 60 * 1000;
@@ -416,9 +367,18 @@ module.exports.testNeed = async function (need) {
   return {
     hit: hit, total: total, custom: !!rules && !rulesCache.error, llm: !!LLM_API_KEY,
     result: out, timeout: timeout, rulesError: rulesCache.error || null,
+    provider: provider.status(),
   };
 };
-module.exports.status = function () { return { llm: !!LLM_API_KEY, custom: !!activeRules(), rulesError: rulesCache.error || null }; };
+/* 后台规则页用：provider 链路、熔断与计数，便于看清“现在到底是谁在回答”。 */
+module.exports.status = function () {
+  return {
+    llm: !!LLM_API_KEY, custom: !!activeRules(), rulesError: rulesCache.error || null,
+    provider: provider.status(),
+    /* 线上真实流量：回退率、延迟分位、各 provider 命中数（进程内，重启清零） */
+    traffic: observability.aiStatus(),
+  };
+};
 module.exports.compileRules = compileRulesInWorker;
 module.exports.shutdown = function () {
   const w = ruleWorker;
