@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "q": "商场开业需要两台迎宾机器人",
+  "engine": "coze",
+  "answer": "建议使用迎宾服务机器人，部署在商场中庭主动线，活动日全天值守。",
+  "machines": [
+    {
+      "id": 101,
+      "name": "迎宾服务机器人",
+      "kind": "rent",
+      "price": "¥1,800/天",
+      "scene": "购物中心中庭主动线"
+    }
+  ],
+  "skills": [],
+  "accessories": []
+}

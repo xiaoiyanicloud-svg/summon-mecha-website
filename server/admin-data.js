@@ -9,6 +9,21 @@ const settings = require('./settings');
 const products = require('./products');
 const { send, logAct, readBody, IMPORT_MAX_BYTES } = require('./admin-shared');
 const { validateRules } = require('./admin-rules');
+const { validateOverridesShape } = require('./products-overlay');
+
+/* 读 DATA_DIR 下原始 JSON（不存在返回 undefined；损坏返回 undefined 并告警，不让导出 500）。 */
+function readRawJson(name) {
+  const fs = require('fs');
+  const path = require('path');
+  const file = path.join(store.DATA_DIR, name);
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    return JSON.parse(text);
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.warn('[admin] 导出跳过 ' + name + '：' + e.message);
+    return undefined;
+  }
+}
 
 async function handle(req, res, pathname, ip) {
   /* D4: 全量导出（数据迁移 / 备份） */
@@ -20,6 +35,9 @@ async function handle(req, res, pathname, ip) {
     let productsValue;
     try { productsValue = products.readCatalog(); }
     catch (e) { return send(res, 500, { error: e.message }); }
+    /* 覆盖层两份文件随包导出（按文件原文，不经过合并）；没有就不带字段。 */
+    const productsBase = readRawJson('products.base.json');
+    const productsOverrides = readRawJson('products.overrides.json');
     const payload = {
       exportedAt: new Date().toISOString(),
       version: 3,   // v3：leads 含归档区间的历史记录；products 随包；导入可按 _op 折叠
@@ -36,6 +54,8 @@ async function handle(req, res, pathname, ip) {
         format: 'folded',
       },
     };
+    if (productsBase !== undefined) payload.productsBase = productsBase;
+    if (productsOverrides !== undefined) payload.productsOverrides = productsOverrides;
     return send(res, 200, payload, {
       'Content-Disposition': 'attachment; filename="summonmecha-backup-' + new Date().toISOString().slice(0, 10) + '.json"',
     });
@@ -69,6 +89,15 @@ async function handle(req, res, pathname, ip) {
       const err = products.validateProducts(body.products);
       if (err) return send(res, 400, { error: 'products: ' + err });
     }
+    /* 覆盖层：base 走同一套商品 schema；overrides 只要求是对象。 */
+    if (body.productsBase !== undefined) {
+      const err = products.validateProducts(body.productsBase);
+      if (err) return send(res, 400, { error: 'productsBase: ' + err });
+    }
+    if (body.productsOverrides !== undefined) {
+      const err = validateOverridesShape(body.productsOverrides);
+      if (err) return send(res, 400, { error: 'productsOverrides: ' + err });
+    }
     /* 快照异步复制期间导入会让孩子"半旧半新"。导入是低频人工操作，
        先让调用方等快照结束，别生成一份不可信的备份。 */
     if (typeof store.isSnapshotRunning === 'function' && store.isSnapshotRunning()) {
@@ -92,6 +121,15 @@ async function handle(req, res, pathname, ip) {
     if (body.products !== undefined) {
       configs.push({ name: 'products.json', value: body.products });
       counts.products = body.products && Array.isArray(body.products.products) ? body.products.products.length : 0;
+    }
+    if (body.productsBase !== undefined) {
+      configs.push({ name: 'products.base.json', value: body.productsBase });
+      counts.productsBase = Array.isArray(body.productsBase.products) ? body.productsBase.products.length : 0;
+    }
+    if (body.productsOverrides !== undefined) {
+      configs.push({ name: 'products.overrides.json', value: body.productsOverrides });
+      counts.productsOverrides = body.productsOverrides && body.productsOverrides.items
+        ? Object.keys(body.productsOverrides.items).length : 0;
     }
 
     try {

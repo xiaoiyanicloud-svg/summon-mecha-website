@@ -1,0 +1,165 @@
+# 官网对接 main 契约 v0
+
+状态：草案，供官网侧适配与 fixture 使用。  
+原则：**本文档不要求现在修改 main**；main 团队按此契约实现后，官网只需切换数据源。
+
+---
+
+## 1. 商品目录
+
+### 请求
+
+```http
+GET {MAIN_BASE_URL}/api/platform/website/catalog?site=summon-mecha-website
+Authorization: Bearer <WEBSITE_CATALOG_TOKEN>
+Accept: application/json
+```
+
+要求：
+
+- 服务端到服务端调用，不允许浏览器直连。
+- Token 只读，只允许 `site=summon-mecha-website`。
+- 全量返回或分页返回；不能沿用 `/api/tob-catalog` 的每类 48 条上限。
+- 不返回成本、库存扣减、内部备注、供应商联系方式等非公开字段。
+
+### 响应
+
+```json
+{
+  "version": "2026-12-04T10:00:00+08:00",
+  "updatedAt": "2026-12-04T10:00:00+08:00",
+  "products": [
+    {
+      "sourceSkuId": "sku-reception",
+      "sku": "SM-REC-01",
+      "name": { "zh": "迎宾服务机器人", "en": "Reception service robot", "ja": "受付サービスロボット" },
+      "scenarios": ["商场", "开业", "mall"],
+      "qty": "×2",
+      "scene": { "zh": "购物中心中庭主动线", "en": "Shopping mall central atrium", "ja": "モール中央アトリウム" },
+      "deploy": { "zh": "开业前 3 天进场调试", "en": "On-site 3 days before opening", "ja": "開業3日前に搬入・調整" },
+      "delivery": { "zh": "含操作员 2 名", "en": "2 operators included", "ja": "オペレーター2名込み" },
+      "dailyRate": 1800,
+      "currency": "CNY",
+      "priceType": "reference_daily_rate",
+      "visible": true,
+      "sort": 10,
+      "images": [
+        {
+          "url": "https://main.example.com/storage/reception.jpg",
+          "alt": { "zh": "迎宾机器人", "en": "Reception robot", "ja": "受付ロボット" },
+          "width": 1600,
+          "height": 900
+        }
+      ]
+    }
+  ],
+  "deletedIds": ["sku-old"]
+}
+```
+
+字段要求：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `version` | string | 是 | 本次目录版本，建议用 ISO 时间或内容 hash；用于缓存和回滚 |
+| `updatedAt` | string | 是 | 主库最后更新时间 |
+| `products[].sourceSkuId` | string | 是 | 稳定业务键，等于 main 的 SKU；官网覆盖层按它关联 |
+| `products[].sku` | string | 是 | 对外 SKU 展示 |
+| `products[].name.zh/en/ja` | string | 是 | 三语；缺失则该语言页面不展示，不允许中文硬填 |
+| `products[].scenarios` | string[] | 是 | 场景匹配词，中英日混合 |
+| `products[].qty` | string | 是 | 建议配置数量，如 `×2` |
+| `products[].scene/deploy/delivery.zh/en/ja` | string | 是 | AI 四段式事实字段；不允许用模型生成后当事实 |
+| `products[].dailyRate` | number/null | 是 | 日租参考价；没有就 `null`，不要传 `"¥1,800/天"` |
+| `products[].currency` | string | 否 | ISO 4217，如 `CNY` |
+| `products[].priceType` | string | 否 | `reference_daily_rate` / `sale_price` / `quote_only` |
+| `products[].visible` | boolean | 否 | 是否在官网可见，默认 true |
+| `products[].sort` | number | 否 | 官网排序，越小越前 |
+| `products[].images[]` | object[] | 否 | `url/alt/width/height`；URL 必须是可公开访问的 https |
+| `deletedIds` | string[] | 否 | 本次删除的 `sourceSkuId`；官网用于隐藏孤儿覆盖 |
+
+### 与现有接口的差异
+
+- `/api/tob-catalog` 返回 `{ data: { rent, buy, accessory, skill } }`，每个分类 `limit=48`，不是官网契约。
+- `ProductResource` 的 `name` 是当前语言单字符串，`min_price` 是格式化价格字符串；不能直接作为官网三语/数值价格源。
+- 官网需要的是“官网上架商品”的子集，不是 main 全量商品；main 应在接口侧做 `site`/channel 过滤。
+
+---
+
+## 2. AI 推荐
+
+### 请求
+
+```http
+POST {MAIN_AI_BASE_URL}/api/platform/website/recommend
+Authorization: Bearer <WEBSITE_AI_TOKEN>
+Content-Type: application/json
+
+{
+  "site": "summon-mecha-website",
+  "lang": "zh",
+  "need": "商场开业，需要两台迎宾机器人",
+  "catalogVersion": "2026-12-04T10:00:00+08:00"
+}
+```
+
+### 响应
+
+```json
+{
+  "robot": "迎宾服务机器人 ×2",
+  "scene": "购物中心中庭主动线",
+  "deploy": "开业前 3 天进场调试，活动日全天值守",
+  "delivery": "含操作员 2 名 + 7×24 远程运维",
+  "ref": "REF SM-1234",
+  "source": "main",
+  "engine": "coze",
+  "catalogVersion": "2026-12-04T10:00:00+08:00"
+}
+```
+
+要求：
+
+- 四段式字段必须是字符串或 `{zh,en,ja}`；官网两种都接受。
+- 超时时间由官网控制（当前 8 秒）；main 侧应在超时前回退 rule-v1，不要返回半截 JSON。
+- main 推荐的商品必须来自官网 effective catalog；如果官网有 overrides，main 需要按 `site` 读取官网目录，或由官网把上下文传过去。
+- 不允许把 main 内部 `answer/machines/skills/accessories` 原样透传给官网；官网 adapter 负责映射。
+
+---
+
+## 3. 错误与限流
+
+| 状态 | 含义 | 官网行为 |
+|---|---|---|
+| 401/403 | token 无效/无 site 权限 | 不重试；告警；保留旧 base |
+| 404 | 接口未部署 | 不重试；关闭该源；回落旧数据 |
+| 409 | 同步冲突/已有任务 | 退避；不并发写 |
+| 429 | 限流 | 按 `Retry-After` 退避；保留旧 base |
+| 5xx | main 故障 | 重试 1 次；仍失败保留旧 base；告警 |
+| 超时 | 网络/网关 | 保留旧 base；不写半包 |
+
+认证：
+
+- 商品 token 只读；
+- AI token 独立，单独配额；
+- 两个 token 都不进前端、`settings.json`、README、导出包；
+- 支持按 site 限流和审计。
+
+---
+
+## 4. 版本与回滚
+
+- 每次同步必须记录 `version`、`fetchedAt`、`sourceUrl`（不含 token）、`diff`。
+- 官网保留至少 3 份历史 base；回滚只切 base，不动 overrides。
+- 主库删除 SKU 时返回 `deletedIds`；官网把对应 override 标为 orphan，默认隐藏，后台可见。
+- 主库字段变更与官网 override 冲突时，base 事实字段优先；官网只保留展示层覆盖，冲突进后台提示。
+
+---
+
+## 5. 不在本契约内
+
+- main 的商品编辑后台改造；
+- main 的订单/支付/合同字段；
+- 官网线索写入 main 客户池（后续单独立项）；
+- 官网商品列表/详情页（先按 AI-only 设计）。
+
+> 本契约先作为官网侧 fixture 和 adapter 的目标；main 未实现前，官网不会调用真实接口。

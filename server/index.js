@@ -23,6 +23,7 @@ const { clientIp, TRUST_PROXY, TRUST_PROXY_HOPS, TRUST_PROXY_HEADER } = require(
 const { PUBLIC_HEADERS: SECURITY_HEADERS } = require('./security');
 const { send, readJson } = require('./http');
 const { createStatic } = require('./static');
+const mediaProxy = require('./media-proxy');
 
 const PORT = config.PORT;
 const ROOT = path.resolve(__dirname, '..');
@@ -191,6 +192,9 @@ function route(req, res) {
         send(res, 500, { error: 'internal error' });
       });
   }
+
+  /* 主库图片代理：必须排在静态服务之前 —— /media/main/… 不在公开静态 allowlist 里 */
+  if (mediaProxy.mount(req, res, pathname)) return;
 
   if (pathname.startsWith('/api/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');

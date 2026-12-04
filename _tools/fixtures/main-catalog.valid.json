@@ -1,0 +1,75 @@
+{
+  "version": "2026-12-04T10:00:00+08:00",
+  "updatedAt": "2026-12-04T10:00:00+08:00",
+  "source": "main",
+  "products": [
+    {
+      "sourceSkuId": "sku-reception",
+      "sku": "SM-REC-01",
+      "name": {
+        "zh": "迎宾服务机器人",
+        "en": "Reception service robot",
+        "ja": "受付サービスロボット"
+      },
+      "scenarios": ["商场", "开业", "零售", "mall", "shopping", "モール"],
+      "qty": "×2",
+      "scene": {
+        "zh": "购物中心中庭主动线",
+        "en": "Shopping mall central atrium",
+        "ja": "モール中央アトリウム"
+      },
+      "deploy": {
+        "zh": "开业前 3 天进场调试，活动日全天值守",
+        "en": "On-site 3 days before opening, full-day support",
+        "ja": "開業3日前に搬入・調整、当日は終日運用"
+      },
+      "delivery": {
+        "zh": "含操作员 2 名 + 7×24 远程运维",
+        "en": "2 operators included + 24/7 remote ops",
+        "ja": "オペレーター2名＋24時間遠隔監視込み"
+      },
+      "dailyRate": 1800,
+      "visible": true,
+      "sort": 10,
+      "images": [
+        {
+          "url": "https://main.example.com/storage/reception.jpg",
+          "alt": { "zh": "迎宾机器人", "en": "Reception robot", "ja": "受付ロボット" },
+          "width": 1600,
+          "height": 900
+        }
+      ]
+    },
+    {
+      "sourceSkuId": "sku-hotel",
+      "sku": "SM-HOTEL-01",
+      "name": {
+        "zh": "酒店服务机器人",
+        "en": "Hospitality service robot",
+        "ja": "ホテル業務ロボット"
+      },
+      "scenarios": ["酒店", "客房", "礼宾", "hotel", "concierge", "ホテル"],
+      "qty": "×3",
+      "scene": {
+        "zh": "五星酒店大堂 + 客房服务动线",
+        "en": "Hotel lobby & in-room service routes",
+        "ja": "ホテルロビー＋客室サービス動線"
+      },
+      "deploy": {
+        "zh": "两周试点：1 周部署 + 1 周联合运营",
+        "en": "2-week pilot: 1 week deploy + 1 week joint ops",
+        "ja": "2週間パイロット：構築1週＋共同運用1週"
+      },
+      "delivery": {
+        "zh": "含 PMS 对接与员工培训",
+        "en": "PMS integration & staff training included",
+        "ja": "PMS連携・スタッフ研修込み"
+      },
+      "dailyRate": null,
+      "visible": true,
+      "sort": 20,
+      "images": []
+    }
+  ],
+  "deletedIds": []
+}

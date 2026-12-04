@@ -18,6 +18,7 @@ const { serveUiAsset } = require('./admin-ui-assets');
 const leads = require('./admin-leads');
 const data = require('./admin-data');
 const config = require('./admin-config');
+const products = require('./admin-products');
 const DATA_DIR_LOG = store.DATA_DIR;
 
 module.exports = async function handleAdmin(req, res, pathname) {
@@ -90,6 +91,7 @@ module.exports = async function handleAdmin(req, res, pathname) {
   if (await leads.handle(req, res, pathname, ip)) return;
   if (await data.handle(req, res, pathname, ip)) return;
   if (await config.handle(req, res, pathname, ip, token)) return;
+  if (await products.handle(req, res, pathname, ip)) return;
 
   return send(res, 404, { error: 'not found' });
 };

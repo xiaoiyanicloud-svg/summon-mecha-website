@@ -142,7 +142,8 @@ function createSnapshot(options) {
          同分钟启动也必须各写各的，不能共用一个 .partial 目录。 */
       try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
       await fsp.mkdir(partial, { recursive: true });
-      const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'products.json'];
+      const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'products.json',
+        'products.base.json', 'products.overrides.json'];
       const copiedNames = [];
       let copied = 0;
       for (const f of files) {

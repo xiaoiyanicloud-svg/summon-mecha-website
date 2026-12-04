@@ -82,6 +82,36 @@ const LLM_API_KEY = text('LLM_API_KEY', '');
 const LLM_BASE_URL = text('LLM_BASE_URL', 'https://api.openai.com/v1').replace(/\/$/, '');
 const LLM_MODEL = text('LLM_MODEL', 'gpt-4o-mini');
 
+/* 商品库覆盖层：开启后 products.js 读 products.base.json（主库快照，只读）+
+   products.overrides.json（官网差异），合并后给前台/AI。默认关闭，行为与从前一致。 */
+const PRODUCTS_OVERLAY = bool('PRODUCTS_OVERLAY', false);
+/* 后台触发“真正写 base / 回滚”的闸门：默认关，后台只能 dry-run。
+   MAIN_CATALOG_* 只给服务端同步用；绝不下发到前端。 */
+const PRODUCTS_SYNC_ALLOW_APPLY = bool('PRODUCTS_SYNC_ALLOW_APPLY', false);
+const MAIN_CATALOG_URL = text('MAIN_CATALOG_URL', '');
+const MAIN_CATALOG_TOKEN = text('MAIN_CATALOG_TOKEN', '');
+
+/* AI 召唤的 provider 链（server/ai-provider.js）：auto = main（配了才用）→ LLM（配了才用）→ 本地规则。
+   什么都不配时链路就是本地规则，行为与从前一致；local 是一键停用所有远端 AI 的开关。 */
+const RECOMMEND_PROVIDER = oneOf('RECOMMEND_PROVIDER', 'auto', ['local', 'openai', 'main', 'auto']);
+const MAIN_AI_URL = text('MAIN_AI_URL', '');
+const MAIN_AI_TOKEN = text('MAIN_AI_TOKEN', '');
+/* 前台 AI 召唤的整体预算是 8 秒（SUMMON_TIMEOUT_MS），主库 AI 必须在预算内留出
+   回落本地规则的时间，所以默认 6 秒而不是用满 8 秒。 */
+const MAIN_AI_TIMEOUT_MS = integer('MAIN_AI_TIMEOUT_MS', 6000, 200, 30000);
+if (MAIN_AI_URL && !/^https?:\/\//i.test(MAIN_AI_URL)) errors.push('MAIN_AI_URL 必须是 http(s) 地址');
+
+/* 主库图片代理（server/media-proxy.js）：留空 = 关闭，前台 <img> 不会走代理。
+   MAIN_MEDIA_BASE 形如 https://main.example.com/storage/ —— host 与路径前缀同时作为白名单，
+   代理只转发这个前缀下的位图，不能当通用代理用。 */
+const MAIN_MEDIA_BASE = text('MAIN_MEDIA_BASE', '');
+const MAIN_MEDIA_TIMEOUT_MS = integer('MAIN_MEDIA_TIMEOUT_MS', 5000, 200, 15000);
+const MAIN_MEDIA_MAX_BYTES = integer('MAIN_MEDIA_MAX_BYTES', 8 * 1024 * 1024, 1024, 32 * 1024 * 1024);
+const MEDIA_PROXY_CACHE_BYTES = integer('MEDIA_PROXY_CACHE_BYTES', 48 * 1024 * 1024, 0, 512 * 1024 * 1024);
+if (MAIN_MEDIA_BASE && !/^https?:\/\/[^\s/]+/i.test(MAIN_MEDIA_BASE)) {
+  errors.push('MAIN_MEDIA_BASE 必须是 http(s) 地址');
+}
+
 const ADMIN_PASSWORD = raw('ADMIN_PASSWORD');
 const IP_SALT = raw('IP_SALT');
 const NOTIFY_WEBHOOK_URL = text('NOTIFY_WEBHOOK_URL', '');
@@ -97,6 +127,9 @@ const ENV_KEYS = [
   'TRUST_PROXY', 'TRUST_PROXY_HOPS', 'TRUST_PROXY_HEADER',
   'ADMIN_PASSWORD', 'IP_SALT', 'NOTIFY_WEBHOOK_URL',
   'LLM_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL',
+  'PRODUCTS_OVERLAY', 'PRODUCTS_SYNC_ALLOW_APPLY', 'MAIN_CATALOG_URL', 'MAIN_CATALOG_TOKEN',
+  'RECOMMEND_PROVIDER', 'MAIN_AI_URL', 'MAIN_AI_TOKEN', 'MAIN_AI_TIMEOUT_MS',
+  'MAIN_MEDIA_BASE', 'MAIN_MEDIA_TIMEOUT_MS', 'MAIN_MEDIA_MAX_BYTES', 'MEDIA_PROXY_CACHE_BYTES',
 ];
 const TOOL_ENV_KEYS = ['PRODUCTS_SYNC_URL', 'PRODUCTS_SYNC_TOKEN'];
 
@@ -113,6 +146,9 @@ module.exports = Object.freeze({
   ADMIN_IMPORT_MAX_BYTES, ADMIN_ARCHIVE_INLINE_MAX,
   TRUST_PROXY, TRUST_PROXY_HOPS, TRUST_PROXY_HEADER,
   ADMIN_PASSWORD, IP_SALT, NOTIFY_WEBHOOK_URL,
-  LLM_API_KEY, LLM_BASE_URL, LLM_MODEL,
+  LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, PRODUCTS_OVERLAY,
+  PRODUCTS_SYNC_ALLOW_APPLY, MAIN_CATALOG_URL, MAIN_CATALOG_TOKEN,
+  RECOMMEND_PROVIDER, MAIN_AI_URL, MAIN_AI_TOKEN, MAIN_AI_TIMEOUT_MS,
+  MAIN_MEDIA_BASE, MAIN_MEDIA_TIMEOUT_MS, MAIN_MEDIA_MAX_BYTES, MEDIA_PROXY_CACHE_BYTES,
   ENV_KEYS, TOOL_ENV_KEYS,
 });

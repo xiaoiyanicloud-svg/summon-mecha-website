@@ -1,0 +1,89 @@
+{
+  "version": "2026-12-04T10:05:00+08:00",
+  "updatedAt": "2026-12-04T10:05:00+08:00",
+  "source": "main",
+  "products": [
+    {
+      "sourceSkuId": "sku-reception",
+      "sku": "SM-REC-01",
+      "name": {
+        "zh": "迎宾服务机器人",
+        "en": "Reception service robot",
+        "ja": "受付サービスロボット"
+      },
+      "scenarios": ["商场", "开业", "mall"],
+      "qty": "×2",
+      "scene": {
+        "zh": "购物中心中庭主动线",
+        "en": "Shopping mall central atrium",
+        "ja": "モール中央アトリウム"
+      },
+      "deploy": {
+        "zh": "开业前 3 天进场调试",
+        "en": "On-site 3 days before opening",
+        "ja": "開業3日前に搬入・調整"
+      },
+      "delivery": {
+        "zh": "含操作员 2 名",
+        "en": "2 operators included",
+        "ja": "オペレーター2名込み"
+      },
+      "dailyRate": 1800
+    },
+    {
+      "sourceSkuId": "sku-missing-en",
+      "sku": "SM-MISS-EN",
+      "name": {
+        "zh": "缺英文的机器人",
+        "en": "",
+        "ja": "英語欠落ロボット"
+      },
+      "scenarios": ["展会", "expo"],
+      "qty": "×1",
+      "scene": {
+        "zh": "展台",
+        "en": "Booth",
+        "ja": "ブース"
+      },
+      "deploy": {
+        "zh": "布展日进场",
+        "en": "Setup day arrival",
+        "ja": "搬入日より"
+      },
+      "delivery": {
+        "zh": "含讲词",
+        "en": "Script included",
+        "ja": "台本込み"
+      },
+      "dailyRate": null
+    },
+    {
+      "sourceSkuId": "sku-missing-qty",
+      "sku": "SM-MISS-QTY",
+      "name": {
+        "zh": "缺数量的机器人",
+        "en": "Missing quantity robot",
+        "ja": "数量欠落ロボット"
+      },
+      "scenarios": ["酒店", "hotel"],
+      "qty": "",
+      "scene": {
+        "zh": "酒店大堂",
+        "en": "Hotel lobby",
+        "ja": "ホテルロビー"
+      },
+      "deploy": {
+        "zh": "两周试点",
+        "en": "Two-week pilot",
+        "ja": "2週間パイロット"
+      },
+      "delivery": {
+        "zh": "含培训",
+        "en": "Training included",
+        "ja": "研修込み"
+      },
+      "dailyRate": null
+    }
+  ],
+  "deletedIds": ["sku-old"]
+}
