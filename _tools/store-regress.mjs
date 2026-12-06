@@ -232,13 +232,13 @@ function measure(dirName, N) {
   store.readLeads();   // 预热：测的是稳态请求路径（缓存已建），不是冷启动解析
 
   const merge = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const t = process.hrtime.bigint();
     store.appendMerge('LD-' + i, { dupCount: i + 1 });
     merge.push(Number(process.hrtime.bigint() - t) / 1e6);
   }
   const rewrite = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const t = process.hrtime.bigint();
     store.updateLead('LD-' + i, { status: 'contacted' });
     rewrite.push(Number(process.hrtime.bigint() - t) / 1e6);
@@ -254,11 +254,18 @@ function measure(dirName, N) {
   console.log('   15 万：合并 ' + big.mergeMs.toFixed(2) + 'ms / 重写 ' + big.rewriteMs.toFixed(0) + 'ms');
 
   const slopeRewrite = big.rewriteMs / Math.max(small.rewriteMs, 0.01);
+  const slopeMerge = big.mergeMs / Math.max(small.mergeMs, 0.01);
   const gap = big.rewriteMs / Math.max(big.mergeMs, 0.01);
   check('合并补丁 < 50ms（绝对预算）', big.mergeMs < 50, big.mergeMs.toFixed(2) + 'ms');
   check('整库重写随 N 放大（7.5× 数据量 → 至少 3.5× 耗时）', slopeRewrite >= 3.5,
     slopeRewrite.toFixed(1) + '×');
-  check('同规模下合并比整库重写快 ≥ 10×', gap >= 10, gap.toFixed(0) + '×');
+  /* 这一条原来断言"同规模下快 ≥ 10×"，在 CI 的 2 核 runner 上偶发 9× 变红。
+     原因不是代码退化：合并每次都要 fdatasync（固定几毫秒），重写在 SSD 上也就几十毫秒，
+     这个比值本质上还是"机器速度 + 调度抖动"，不可迁移。
+     真正要守的性质是"合并的成本不随 N 增长"——用规模斜率断言，和上面重写的斜率互为对照；
+     绝对预算（<50ms）与写放大（<400B）另有断言。比值只打印出来供人看，不当作门禁。 */
+  check('合并补丁不随 N 放大（15 万 / 2 万 ≤ 3×）', slopeMerge <= 3,
+    slopeMerge.toFixed(1) + '×（同规模比重写快 ' + gap.toFixed(0) + '×，仅记录）');
   check('整库重写后 15 万条一行不少（对照组不是靠丢数据变快）', rawLines(big.file) === big.N, rawLines(big.file) + ' lines');
 })();
 
