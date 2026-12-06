@@ -92,6 +92,16 @@ try {
   r = await req(B1, '/api/admin/products/sync', 'POST', { dryRun: false, fixture: 'partial' }, ck);
   check('partial：合法 1 条写入、2 条隔离、diff 报移除', r.status === 200 && r.body.count === 1 && r.body.quarantined === 2 && r.body.diff.removed === 1,
     JSON.stringify(r.body && { count: r.body.count, quarantined: r.body.quarantined, diff: r.body.diff }));
+  check('partial：返回隔离占比与隔离 SKU 清单', r.body.quarantineRate === 66.7
+    && Array.isArray(r.body.quarantineSkus) && r.body.quarantineSkus.length === 2,
+    'rate=' + (r.body && r.body.quarantineRate) + ' skus=' + JSON.stringify(r.body && r.body.quarantineSkus));
+
+  r = await req(B1, '/api/admin/products/status', 'GET', undefined, ck);
+  check('status：隔离与占比进 health.catalog（后台据此亮警）', r.status === 200
+    && r.body.status.quarantined === 2 && r.body.status.quarantineRate === 66.7
+    && r.body.health.catalog.quarantined === 2 && r.body.health.catalog.quarantineRate === 66.7,
+    'status=' + JSON.stringify(r.body && r.body.status && { q: r.body.status.quarantined, rate: r.body.status.quarantineRate })
+    + ' health=' + JSON.stringify(r.body && r.body.health && r.body.health.catalog && { q: r.body.health.catalog.quarantined, rate: r.body.health.catalog.quarantineRate }));
 
   r = await req(B1, '/api/admin/products/sync', 'POST', { dryRun: false, fixture: 'empty' }, ck);
   check('空源：422 EMPTY_SOURCE、base 不变', r.status === 422 && r.body.code === 'EMPTY_SOURCE'

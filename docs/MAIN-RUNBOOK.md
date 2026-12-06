@@ -164,6 +164,7 @@ curl -s -b "sm_admin=<cookie>" https://<官网域名>/api/admin/products/status 
 | `health.ai.fallbackRate` | > 0.3 连续 10 分钟 | 远端 AI 基本不可用，先看 `lastError` |
 | `health.catalog.ageHours` | > 168（7 天） | 主库太久没同步，商品可能过期 |
 | `health.catalog.quarantined` | > 0 | 主库有坏数据被隔离，需要 main 侧修 |
+| `health.catalog.quarantineRate` | > 20% | 大面积隔离；先查是否 main 只返回单语（缺 en/ja 会让整条机型消失），同步日志有 `[catalog] 隔离 …` 行 |
 | `health.catalog.orphans` | > 0 且持续增长 | 官网差异指向已删除的 SKU，去后台清理 |
 | `health.media.upstreamErrors` | 持续增长 | 主库图片挂了或路径变了 |
 

@@ -103,6 +103,8 @@ function catalogHealth(nowMs) {
     hidden: Math.max(0, all.length - visible),
     orphans: loadError ? 0 : products.orphans().length,
     quarantined: Number.isFinite(status.quarantined) ? status.quarantined : 0,
+    /* 占比比条数更能说明严重程度：0.x% 是脏数据，60% 是主库缺三语 */
+    quarantineRate: Number.isFinite(status.quarantineRate) ? status.quarantineRate : 0,
     lastSync: {
       lastAttempt: status.lastAttempt || null,
       lastSuccess: status.lastSuccess || null,

@@ -120,7 +120,7 @@ function rollback(dataDir, name) {
 function readStatus(dataDir) {
   return readJsonSafe(file(dataDir, 'products-sync-status.json')) || {
     lastAttempt: null, lastSuccess: null, lastResult: null, version: '', count: 0,
-    quarantined: 0, orphans: 0, diff: null, error: null, mode: 'off',
+    quarantined: 0, quarantineRate: 0, orphans: 0, diff: null, error: null, mode: 'off',
   };
 }
 
@@ -190,6 +190,16 @@ async function runSync(options) {
       return { ok: false, code: 'INVALID_CATALOG', error: msg, dryRun: dryRun };
     }
 
+    /* 隔离占比：main 缺三语时该机型会整条消失，光有"隔离 2 条"看不出严重程度。
+       分母是本次源的全部条目（合法 + 隔离），一位小数百分比。 */
+    const attempted = next.products.length + norm.issues.length;
+    const quarantineRate = attempted
+      ? Math.round((norm.issues.length / attempted) * 1000) / 10
+      : 0;
+    const quarantineSkus = norm.issues.slice(0, 20).map(function (i) {
+      return i.sourceSkuId || ('#' + (i.index + 1));
+    });
+
     const baseFile = file(dataDir, 'products.base.json');
     const prev = readJsonSafe(baseFile) || { products: [] };
     const diff = overlay.diffCatalogs(prev, next);
@@ -204,6 +214,8 @@ async function runSync(options) {
       version: String(next.version),
       count: next.products.length,
       quarantined: norm.issues.length,
+      quarantineRate: quarantineRate,
+      quarantineSkus: quarantineSkus,
       issues: norm.issues.slice(0, 20),
       orphans: merged.orphans,
       overrideIssues: merged.issues.slice(0, 20),
@@ -212,9 +224,16 @@ async function runSync(options) {
       deletedIdsStillPresent: deletedHit,
     };
 
+    if (result.quarantined) {
+      /* 只写 SKU 与计数：不带主库原文、不带 token，前缀便于 grep/告警抓取 */
+      console.warn('[catalog] 隔离 ' + result.quarantined + '/' + attempted + ' 条商品（' + quarantineRate +
+        '%）：' + quarantineSkus.slice(0, 5).join(', ') + (quarantineSkus.length > 5 ? ' …' : ''));
+    }
+
     if (dryRun) {
       writeStatus(dataDir, { lastResult: 'dry-run', version: result.version, count: result.count,
-        quarantined: result.quarantined, orphans: result.orphans.length, diff: result.diff, error: null });
+        quarantined: result.quarantined, quarantineRate: quarantineRate, orphans: result.orphans.length,
+        diff: result.diff, error: null });
       result.written = false;
       return result;
     }
@@ -223,7 +242,8 @@ async function runSync(options) {
     if (fs.existsSync(baseFile)) result.history = rotateHistory(dataDir, baseFile);
     durable.writeFileDurable(baseFile, JSON.stringify(next, null, 2));
     writeStatus(dataDir, { lastSuccess: nowIso(), lastResult: 'applied', version: result.version, count: result.count,
-      quarantined: result.quarantined, orphans: result.orphans.length, diff: result.diff, error: null });
+      quarantined: result.quarantined, quarantineRate: quarantineRate, orphans: result.orphans.length,
+      diff: result.diff, error: null });
     result.written = true;
     return result;
   } finally {

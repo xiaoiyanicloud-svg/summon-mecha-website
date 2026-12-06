@@ -85,6 +85,9 @@ function draw(el) {
     + chip(st.httpConfigured ? 'info' : 'muted', st.httpConfigured ? '主库接口已配置' : '未配置主库接口，只能用样例数据演练')
     + '</div>';
   if (s.loadError) h += '<div class="panel__warning">商品库加载失败：' + esc(s.loadError) + '</div>';
+  if (cat.quarantined) h += '<div class="panel__warning">主库有 ' + cat.quarantined + ' 条商品被隔离'
+    + (cat.quarantineRate ? '（占本次源 ' + cat.quarantineRate + '%）' : '')
+    + '：这些机型不进 base、也不会进 AI 上下文（常见原因：缺 en/ja、缺 qty）。原因见下方「同步」区块的 issues。</div>';
   if (status.error) h += '<div class="panel__warning">上次同步失败：' + esc(status.error) + '</div>';
   h += '<div class="panel__subtitle">上次同步</div>';
   if (status.lastSuccess || status.lastAttempt) {

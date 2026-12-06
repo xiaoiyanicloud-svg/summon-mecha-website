@@ -42,7 +42,7 @@
 | `admin-browser.mjs` | 真实 Chrome：ES module、入口/样式/app-core 内容版本、首屏懒加载、tab 失败隔离/重试、CSP nonce、script-src-attr=none、登录、SPA、线索事件委托、规则/设置/方案保存落盘、商品库预演/正式同步/官网差异保存/恢复主库值/审计、修改口令后回登录页、备份文件导入确认/取消/重载、公共首页 CSP/地图延迟 |
 | `contact-failure-browser.mjs` | 真实 Chrome：`/api/contact` 返回 500 时弹窗不关闭、输入不丢、显示“提交失败”和邮箱兜底，不再伪装成功 |
 | `admin-routes.mjs` | 后台 45 项路由回归（含导入规则/商品字段校验、商品 4MB/1000 条上限、rules result 单字段 2000 字符、非法正则 worker 拒绝、pretty 落盘字节与 body 余量、settings 256KB 上限、导出拒绝超限商品库） |
-| `admin-products-gate.mjs` | 后台商品库域路由 31 项（鉴权 / dry-run 不落盘 / apply / 隔离与 diff / 空源 422 / fixture 名白名单 / overrides 白名单与孤儿 / 导出随包 / 回滚 / 导入往返 / 审计 / apply 闸门 403） |
+| `admin-products-gate.mjs` | 后台商品库域路由 33 项（鉴权 / dry-run 不落盘 / apply / 隔离与 diff / 隔离占比进 status.health / 空源 422 / fixture 名白名单 / overrides 白名单与孤儿 / 导出随包 / 回滚 / 导入往返 / 审计 / apply 闸门 403） |
 | `import-tx-regress.mjs` | 导入事务 journal/恢复 11 项 |
 | `product-schema-regress.mjs` | 商品 schema 单一真相 23 项（三语/四字段/id/qty/scenarios/dailyRate；1000 条 / 4MB / 单字段长度上限） |
 | `products-contract-gate.mjs` | main 商品契约 → 官网 catalog 适配门禁 12 项（三语/缺字段隔离/重复 SKU/字符串价格拒绝/坏 payload） |

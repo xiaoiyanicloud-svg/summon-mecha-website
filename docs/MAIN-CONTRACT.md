@@ -65,10 +65,10 @@ Accept: application/json
 | `updatedAt` | string | 是 | 主库最后更新时间 |
 | `products[].sourceSkuId` | string | 是 | 稳定业务键，等于 main 的 SKU；官网覆盖层按它关联 |
 | `products[].sku` | string | 是 | 对外 SKU 展示 |
-| `products[].name.zh/en/ja` | string | 是 | 三语；缺失则该语言页面不展示，不允许中文硬填 |
+| `products[].name.zh/en/ja` | string | 是 | **三语必填（硬约束）**：缺任一语言，官网把该条整条隔离——不进 `products.base.json`，也不进 AI 上下文；官网不做语言级降级展示，不允许中文硬填 |
 | `products[].scenarios` | string[] | 是 | 场景匹配词，中英日混合 |
 | `products[].qty` | string | 是 | 建议配置数量，如 `×2` |
-| `products[].scene/deploy/delivery.zh/en/ja` | string | 是 | AI 四段式事实字段；不允许用模型生成后当事实 |
+| `products[].scene/deploy/delivery.zh/en/ja` | string | 是 | **三语必填（硬约束）**，缺失同上；AI 四段式事实字段，不允许用模型生成后当事实 |
 | `products[].dailyRate` | number/null | 是 | 日租参考价；没有就 `null`，不要传 `"¥1,800/天"` |
 | `products[].currency` | string | 否 | ISO 4217，如 `CNY` |
 | `products[].priceType` | string | 否 | `reference_daily_rate` / `sale_price` / `quote_only` |
@@ -76,6 +76,8 @@ Accept: application/json
 | `products[].sort` | number | 否 | 官网排序，越小越前 |
 | `products[].images[]` | object[] | 否 | `url/alt/width/height`；URL 必须是可公开访问的 https |
 | `deletedIds` | string[] | 否 | 本次删除的 `sourceSkuId`；官网用于隐藏孤儿覆盖 |
+
+> **隔离语义（官网 v0 实现）**：单条不合法只隔离该条，整包仍然同步，`diff` 会把它算作移除。同步结果返回 `quarantined`（条数）、`quarantineRate`（占本次源的比例，%）与 `quarantineSkus`（最多 20 个 `sourceSkuId`）；有隔离时后台「商品库」顶部亮黄，并写一行 `[catalog] 隔离 …` 日志。全部条目都被隔离时同步直接拒绝（`EMPTY_SOURCE`），不会用空库覆盖线上。因此 **main 侧缺三语 = 该机型在官网直接消失**，不是“只缺一种语言”。
 
 ### 与现有接口的差异
 
