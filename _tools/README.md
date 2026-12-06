@@ -63,7 +63,7 @@
 | `archive-drill.mjs` | 30MB 归档演练，验证轮换/恢复边界 |
 | `bump.mjs` | 按目标文件 SHA256 重写 HTML/CSS 资源版本，自动补缺失 |
 | `reset-admin.mjs` | 重置后台口令哈希（人工应急） |
-| `sync-products.mjs` | 从商品源同步 `products.json`；含 `--self-test`（映射/整包校验/4MB·1000 条·字段长度上限/原子写） |
+| `sync-products.mjs` | **legacy**：从商品源同步 `products.json`（旧单库路径，不认 base/overrides）；含 `--self-test`（映射/整包校验/4MB·1000 条/字段长度上限/原子写）。覆盖层模式请用 `sync-catalog.mjs`，两者不要同时使用 |
 | `sync-catalog.mjs` | 主库目录 → `products.base.json`（覆盖层模式）：默认 fixture + dry-run，`--apply` 才写；`--source=http` 读 `MAIN_CATALOG_URL/TOKEN`；`--status/--history/--rollback=<file>`；含 `--self-test`（dry-run 不落盘 / apply / 历史保留 3 份 / 回滚 / 失败不落盘 / 进程内+文件锁 / 死进程锁回收）。永不触碰 overrides |
 | `fixtures/main-catalog.*.json` | 主库契约 fixture（valid / partial / empty）与 `main-ai.valid.json`；`docs/MAIN-CONTRACT.md` 是契约正文 |
 | `products.sample.json` | 商品库样例数据 |
