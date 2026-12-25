@@ -72,7 +72,10 @@ const text = new Map();
 for (const f of files) {
   try { text.set(f, fs.readFileSync(path.join(ROOT, f), 'utf8')); } catch (e) { /* 不存在：跳过 */ }
 }
-const assets = tracked().filter((f) => f.startsWith('assets/') && !IGNORE.test(f));
+const existsInTree = (rel) => {
+  try { fs.lstatSync(path.join(ROOT, rel)); return true; } catch (e) { return false; }
+};
+const assets = tracked().filter((f) => f.startsWith('assets/') && !IGNORE.test(f) && existsInTree(f));
 const unused = [];
 for (const a of assets) {
   if (a.endsWith('/README.md')) continue;

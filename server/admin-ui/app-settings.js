@@ -68,7 +68,7 @@ export function renderSettings(){
       +'<button class="btn" id="annSave">保存公告</button><span id="annErr" class="danger"></span></div></div>'
       +'<div class="card"><div class="panel__title">联系方式（官网页脚实时显示）</div>'
       +'<div class="form-grid form-grid--center form-grid--mb">'
-      +'<input id="cemail" class="grow-220" placeholder="邮箱，如 hello@summonmecha.com"/>'
+      +'<input id="cemail" class="grow-220" placeholder="邮箱，如 1@summonai.cn"/>'
       +'<input id="cphone" class="grow-220" placeholder="电话，如 +86 21 1234 5678"/>'
       +'<input id="cicp" class="grow-220" placeholder="ICP备案号，如 京ICP备2026000000号-1"/>'
       +'<input id="cps" class="grow-220" placeholder="公安备案号，如 京公网安备11010000000000号"/>'

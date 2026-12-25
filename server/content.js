@@ -12,7 +12,14 @@ const DEFAULT_FILE = path.join(__dirname, 'solutions-default.json');
 
 function getSolutions() {
   const custom = store.readJson('solutions.json', null);
-  if (Array.isArray(custom) && custom.length) return custom;
+  // Some installations saved an unchanged copy of the original 11 cards.
+  // Only that exact snapshot follows the new defaults. Keep edits and order intact.
+  if (Array.isArray(custom) && custom.length) {
+    const legacyDefault = '7eefe511dcaa3a42c5d2f1a8d19a1cc913f35204eb53481089374aa5e2841faa';
+    if (custom.length !== 11 || require('crypto').createHash('sha256').update(JSON.stringify(custom)).digest('hex') !== legacyDefault) {
+      return custom;
+    }
+  }
   try { return JSON.parse(fsRead(DEFAULT_FILE)); } catch (e) { return []; }
 }
 
@@ -28,12 +35,28 @@ function saveSolutions(list) {
 const ART_RE = /^[a-z-]{1,32}$/;
 const IMG_RE = /^(assets\/[\w./-]+\.(jpg|jpeg|png|webp))?$/;
 
+const flows = ['rent', 'buy', 'skills', 'develop', 'parts', 'support', 'events', 'enterprise',
+  'education', 'cleaning', 'retail', 'warehouse', 'hospitality', 'restaurant', 'automation', 'healthcare', 'other'];
+const actions = ['ask', 'check', 'plan', 'lab', 'device'];
+
 function validateSolutions(list) {
+  const ids = new Set();
   if (!Array.isArray(list)) return '必须是一个数组';
   if (list.length > 40) return '最多 40 张卡片';
   for (let i = 0; i < list.length; i++) {
     const c = list[i];
     if (!c || typeof c !== 'object') return '第 ' + (i + 1) + ' 项格式不对';
+    const label = '第 ' + (i + 1) + ' 张卡';
+    if (c.id !== undefined) {
+      if (typeof c.id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(c.id)) return label + ' ID 不合法';
+      if (ids.has(c.id)) return label + ' ID 重复';
+      ids.add(c.id);
+    }
+    if (c.market !== undefined && !['all', 'US', 'global', 'hidden'].includes(c.market)) return label + ' 地区不合法';
+    if (c.usRank !== undefined && (!Number.isInteger(c.usRank) || c.usRank < 1 || c.usRank > 99)) return label + ' 美国排序需为 1–99';
+    if (c.flow !== undefined && !flows.includes(c.flow)) return label + ' 咨询流程不存在';
+    if (c.action !== undefined && !actions.includes(c.action)) return label + ' 按钮不合法';
+    if (c.assessment !== undefined && typeof c.assessment !== 'boolean') return label + ' 评估模式不合法';
     for (const f of ['tag', 'name', 'desc']) {
       const v = c[f];
       if (!v || typeof v !== 'object') return '第 ' + (i + 1) + ' 张卡缺少 ' + f;

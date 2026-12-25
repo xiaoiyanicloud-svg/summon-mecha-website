@@ -172,9 +172,9 @@
 .hero__scene.is-on{ opacity:1; }
 
 .hero__scene[data-scene="mall"] { background-image:url("../img/hero-mall.webp?v=562301348423"); }
-.hero__scene[data-scene="hotel"]{ background-image:url("../img/hero-hotel.webp?v=3ec3b7b316f4"); }
+.hero__scene[data-scene="hotel"]{ background-image:url("../img/sol-hospitality.webp?v=3ec3b7b316f4"); }
 .hero__scene[data-scene="expo"] { background-image:url("../img/hero-expo.webp?v=967cd2a9d9ab"); }
-.hero__scene[data-scene="event"]{ background-image:url("../img/hero-event.jpg?v=a918459cd552"); }
+.hero__scene[data-scene="event"]{ background-image:url("../img/hero-event.webp?v=d9af61babcad"); }
 
 /* 每个场景推拉方向不同，避免看出是同一套动作 */
 .hero__reel .is-on[data-scene="mall"] { animation:kbA var(--dwell, 7s) var(--e-io) forwards; }
@@ -238,11 +238,17 @@
   width:100%; height:100%;
   object-fit:cover;
   object-position:center 38%;   /* 素材机器人偏画面上部，上移取景避开下方桌面/地板 */
+  transform:scale(.85);
+  transform-origin:center 46%;
   opacity:0;
   /* 素材是暖绿调的家用场景，压饱和 + 轻微降亮让其沉进黑白蓝的科技调性 */
   filter:saturate(.52) contrast(1.06) brightness(1.0);
   transition:opacity 1.4s var(--e-out);
+  -webkit-mask-image:linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  mask-image:linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
 }
+.hero__bg:has(.hero__video.is-on){ background:#f1f3f6; }
+.hero__bg:has(.hero__video.is-on) .hero__reel{ opacity:0; transition:opacity .8s var(--e-out); }
 .hero__video.is-on{ opacity:1; }
 /* 用户点了场景按钮 → 视频让位给场景照片（否则切的是被视频遮住的图层，点了没反应） */
 .hero__video.is-off{ opacity:0; }
@@ -1854,3 +1860,275 @@ body.error-404{font-family:system-ui,sans-serif;background:#f5f7fa;color:#1c1f26
 /* ── 方案轮播：原先由 carousel.js 运行时注入，现纳入静态 CSS ── */
 .carousel__track.is-auto{scroll-behavior:auto;scroll-snap-type:none}
 .carousel__track.is-auto .ind{pointer-events:none}
+
+/* ── Hero 精细化三区空间与探索服务面板 ── */
+.hero__inner.wrap{
+  max-width:min(1760px, 100%);
+  padding-inline:clamp(24px, 4vw, 68px);
+}
+.hero__inner{
+  grid-template-columns:minmax(0, 560px) minmax(80px, 1fr) minmax(380px, 450px);
+  gap:clamp(20px, 2.6vw, 48px);
+  align-items:center;
+}
+.hero__copy{
+  grid-column:1;
+  min-width:0;
+  max-width:none;
+  margin-left:0;
+}
+.hero__title{
+  font-size:clamp(42px, 4.35vw, 76px);
+  line-height:1.02;
+  letter-spacing:-.035em;
+  margin-bottom:clamp(14px, 2vh, 22px);
+  white-space:nowrap;
+  width:max-content;
+  max-width:none;
+  flex-direction:row;
+  flex-wrap:nowrap;
+  align-items:baseline;
+  column-gap:.26em;
+}
+.hero__title > span:first-child{ margin-left:0; }
+.hero__title > .hero__title-b{ margin-left:0; }
+html[data-lang="en"] .hero__title{
+  font-size:clamp(30px, 3.0vw, 52px);
+  column-gap:.22em;
+}
+html[data-lang="ja"] .hero__title{
+  font-size:clamp(30px, 3.2vw, 56px);
+  column-gap:.12em;
+}
+.hero__copy .eyebrow{ margin-bottom:16px; }
+.hero__sub{
+  white-space:normal;
+  max-width:46ch;
+  font-size:clamp(14.5px, 1.02vw, 17px);
+  line-height:1.68;
+  margin-bottom:clamp(18px, 2.6vh, 28px);
+}
+
+/* ── 小召 AI 顾问：紧凑高质感玻璃终端 ── */
+.console--hero{
+  border:1px solid rgba(11,13,17,.09);
+  border-radius:20px;
+  background:rgba(255,255,255,.78);
+  backdrop-filter:blur(16px) saturate(150%);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  box-shadow:0 20px 48px -28px rgba(16,24,40,.18), 0 1px 0 rgba(255,255,255,.8) inset;
+}
+.console--hero::before{ opacity:.55; height:1.5px; }
+.console--hero .console__bar{
+  padding:9px 16px;
+  gap:10px;
+  font-size:12px;
+  font-weight:500;
+  font-family:var(--sans);
+  letter-spacing:.03em;
+  color:var(--fg-2);
+  border-bottom:1px solid rgba(11,13,17,.06);
+}
+.console--hero .console__dots{ gap:5px; }
+.console--hero .console__dots i{ width:6px; height:6px; background:rgba(11,13,17,.16); }
+.console--hero .console__dots i:first-child{ background:var(--blue); }
+.console--hero .console__state{
+  font-family:var(--mono);
+  font-size:10.5px;
+  letter-spacing:.1em;
+}
+.console--hero .console__label{
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+}
+.console--hero.has-service .console__label{
+  position:static; width:auto; height:auto; margin:0;
+  overflow:visible; clip:auto; white-space:normal;
+  display:block;
+  padding:8px 16px 2px;
+  font-family:var(--sans);
+  font-size:14.5px;
+  font-weight:500;
+  line-height:1.45;
+  letter-spacing:0;
+  text-transform:none;
+  color:var(--fg);
+}
+.console--hero .console__field{
+  padding:10px 10px 10px 16px;
+  gap:10px;
+}
+.console--hero .console__prompt{
+  font-size:16px;
+  line-height:1;
+}
+.console--hero .console__field input{
+  font-size:15.5px;
+  line-height:1.5;
+  font-weight:400;
+}
+.console--hero .console__field .btn--blue{
+  padding:10px 18px;
+  font-size:13.5px;
+  font-weight:500;
+  box-shadow:0 8px 20px -10px rgba(47,128,255,.6);
+  white-space:nowrap;
+}
+.console--hero .console__foot{
+  padding:0 16px 12px;
+  gap:8px;
+}
+.console--hero .console__examples{
+  gap:6px;
+  font-size:12px;
+  color:var(--fg-3);
+}
+.console--hero .ex{
+  padding:4px 10px;
+  font-size:12px;
+  line-height:1.35;
+  color:var(--fg-2);
+  border:1px solid rgba(11,13,17,.08);
+  background:rgba(255,255,255,.62);
+}
+.console--hero .ex:hover{
+  color:var(--blue-ink);
+  border-color:rgba(47,128,255,.32);
+  background:rgba(47,128,255,.07);
+}
+.console--hero .console__steps{
+  display:none;
+  margin-left:0;
+  font-size:12px;
+  gap:6px 12px;
+  opacity:1;
+  flex-wrap:wrap;
+}
+.console--hero.is-busy .console__steps{ display:flex; }
+.console--hero.is-busy .console__examples{ display:none; }
+#summonForm{ scroll-margin:96px 0 24px; }
+#serviceContext{ padding:10px 16px 0; }
+#serviceContext:not([hidden]){
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+}
+#serviceContext strong{
+  font-size:13px; font-weight:600; color:var(--blue-ink);
+  background:rgba(47,128,255,.09);
+  padding:3px 10px; border-radius:999px;
+  overflow-wrap:anywhere;
+}
+#serviceContext button{
+  flex:none;
+  display:inline-flex; gap:4px; align-items:center;
+  color:var(--fg-3); font-size:12.5px; min-height:32px;
+  transition:color .2s var(--e-out);
+}
+#serviceContext button:hover{ color:var(--blue-ink); }
+.has-service .console__foot{ display:none; }
+
+/* ── 次级入口：弱化为轻量文字链接，释放首屏视觉权重 ── */
+.hero__cta{
+  display:flex; align-items:center; flex-wrap:wrap;
+  gap:6px 12px;
+  margin-top:14px;
+  margin-bottom:0;
+}
+.hero__link{
+  display:inline-flex; align-items:center; gap:5px;
+  font-size:13.5px; font-weight:500;
+  color:var(--fg-2);
+  padding:4px 0;
+  position:relative;
+  transition:color .22s var(--e-out);
+}
+.hero__link::after{
+  content:"→"; font-size:12px; opacity:.55;
+  transition:transform .22s var(--e-out), opacity .22s var(--e-out);
+}
+.hero__link:hover{ color:var(--blue-ink); }
+.hero__link:hover::after{ transform:translateX(3px); opacity:1; }
+.hero__link + .hero__link::before{
+  content:"·";
+  margin-right:7px;
+  color:var(--fg-4);
+  pointer-events:none;
+}
+
+/* ── 右侧探索服务面板：轻盈克制的国际科技玻璃态 ── */
+.directory{
+  grid-column:3;
+  position:relative;
+  margin-right:0;
+  padding:clamp(20px, 1.85vw, 28px);
+  border:1px solid rgba(11,13,17,.08);
+  border-radius:24px;
+  background:linear-gradient(155deg, rgba(255,255,255,.68), rgba(246,249,255,.52));
+  backdrop-filter:blur(14px) saturate(140%);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);
+  box-shadow:0 24px 60px -34px rgba(16,24,40,.16), 0 1px 0 rgba(255,255,255,.8) inset;
+}
+.directory__head{
+  display:flex; justify-content:space-between; align-items:center; gap:12px;
+  padding-bottom:10px;
+  border-bottom:1px solid rgba(11,13,17,.05);
+}
+.directory h2{ font-size:clamp(19px, 1.45vw, 23px); font-weight:600; letter-spacing:-.025em; }
+.directory select{
+  width:auto; max-width:140px; min-height:36px; font:inherit; font-size:13px; font-weight:500;
+  padding:4px 10px; border-radius:999px;
+  background:rgba(11,13,17,.045); color:var(--fg-2); border:0; cursor:pointer;
+  transition:background .2s var(--e-out), color .2s var(--e-out);
+}
+.directory select:hover{ background:rgba(47,128,255,.09); color:var(--blue-ink); }
+.directory h3{
+  display:flex; align-items:center; gap:8px;
+  margin:clamp(14px, 2vh, 20px) 0 10px;
+  font-size:13px; font-weight:600; letter-spacing:.02em; color:var(--fg-2);
+}
+.directory h3::before{ content:""; width:3px; height:12px; border-radius:2px; background:var(--blue); opacity:.85; }
+.directory__grid{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:7px; }
+.directory__grid button{
+  min-height:42px; padding:7px 6px; line-height:1.28;
+  font-size:clamp(12.5px, .88vw, 14px);
+  font-weight:500;
+  color:var(--fg);
+  border-radius:11px;
+  border:1px solid rgba(11,13,17,.065);
+  background:rgba(255,255,255,.68);
+  transition:background .22s var(--e-out), border-color .22s var(--e-out), color .22s var(--e-out), transform .22s var(--e-out), box-shadow .22s var(--e-out);
+  overflow-wrap:anywhere;
+}
+.directory__grid button:hover{
+  color:var(--blue-ink);
+  border-color:rgba(47,128,255,.28);
+  background:rgba(47,128,255,.08);
+  transform:translateY(-1px);
+}
+.directory__grid button:is(:focus-visible,[aria-pressed="true"]){
+  color:var(--blue-ink);
+  border-color:rgba(47,128,255,.58);
+  background:#eaf2ff;
+  box-shadow:0 4px 14px -6px rgba(47,128,255,.35);
+}
+.directory a:not([hidden]){
+  display:inline-flex; gap:4px; align-items:center; justify-content:center;
+  min-height:42px; padding:7px 6px;
+  border-radius:11px;
+  color:var(--blue-ink); font-size:clamp(12.5px, .88vw, 13.5px); font-weight:500;
+  text-align:center; line-height:1.28;
+  transition:background .22s var(--e-out), transform .22s var(--e-out);
+}
+.directory a::after{ content:"→"; transition:transform .22s var(--e-out); }
+.directory a:hover{ background:rgba(47,128,255,.08); }
+.directory a:hover::after{ transform:translateX(2px); }
+
+.robot-catalog{ padding-top:0; scroll-margin-top:110px; }
+.robot-catalog .wrap, .sec--sol .wrap{ left:var(--brand-pull); }
+#robotGrid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr)); gap:18px; margin:32px 0 12px; }
+#robotGrid .ind__body p{ display:block; overflow:visible; }
+.ind__body{ overflow-wrap:anywhere; }
+.carousel__track.is-auto .card__quote{ pointer-events:auto; }
+.sec--sol .carousel__track{ margin-right:var(--brand-pull); grid-auto-columns:clamp(245px,24%,355px); }
+
+.robot-options{ margin:22px 0 12px; }
+.robot-options button{ background:var(--surface); }

@@ -422,19 +422,19 @@ function leadsBytes() {
   try { return fs.statSync(LEADS_FILE).size; } catch (e) { return 0; }
 }
 
-/* 24 小时内同邮箱的最近一条（反重复提交用）。
-   文件是按时间追加的，从尾部往前扫；只有「日期可解析且确实超出窗口」才停。
-   原实现是 `Date.parse(...) || 0` 后直接 break —— 末尾只要有一条缺 receivedAt 的老记录，
-   整个去重就永远失效，重复提交重新变成整库重写。 */
-function findRecentByEmail(emailLc, withinMs) {
+/* 24 小时内同邮箱的最近一条；传入 match 时仅匹配安全重复并排除项目记录。 */
+function findRecentByEmail(emailLc, withinMs, match) {
   const list = leadsList();
   const now = Date.now();
   for (let i = list.length - 1; i >= 0; i--) {
-    const l = list[i];
-    const t = Date.parse(l && l.receivedAt);
+    const l = list[i], t = Date.parse(l && l.receivedAt);
     if (Number.isFinite(t) && now - t >= withinMs) break;
-    if (!l || l.spam || typeof l.email !== 'string') continue;
-    if (l.email.toLowerCase() === emailLc) return l;
+    if (!l || typeof l.email !== 'string' || l.email.toLowerCase() !== emailLc) continue;
+    if (!match) { if (!l.spam) return l; continue; }
+    if (l.recordType !== 'project' && !l.project && !l.submissionId &&
+        Boolean(l.spam) === Boolean(match.spam) && typeof l.source === 'string' && l.source &&
+        l.source === match.source && (l.kind === 'partner' ? 'partner' : 'client') === match.kind &&
+        l.lang === match.lang && (l.message || '') === match.message) return l;
   }
   return null;
 }

@@ -12,15 +12,17 @@
 | `assets/img/hero-hotel.jpg` | photo/35215414 | 酒店大堂休息区 |
 | `assets/img/hero-expo.jpg` | photo/34597973 | 科技活动现场 · 观众 |
 | `assets/img/hero-event.jpg` | photo/35576736 | 舞台演出（黑白） |
-| `assets/img/eco-humanoid.jpg` | photo/35280155 | 人形机器人头部特写 |
-| `assets/img/eco-ai.jpg` | photo/35280158 | 人形机器人躯干 |
-| `assets/img/eco-industrial.jpg` | photo/8439176 | 协作机械臂 |
-| `assets/img/sol-retail.jpg` | photo/37793337 | 商场中庭扶梯 |
-| `assets/img/sol-hospitality.jpg` | photo/29000086 | 酒店接待台 |
-| `assets/img/sol-events.jpg` | photo/34597973 | 展会现场 |
-| `assets/img/sol-tourism.jpg` | photo/35576736 | 舞台演出 |
-| `assets/img/sol-education.jpg` | photo/37865737 | 学习场景 |
-| `assets/img/sol-enterprise.jpg` | photo/34725826 | 现代建筑立面 |
+| `assets/img/eco-humanoid.webp` | 抽帧自 `assets/video/hero.mp4` | 双足人形机器人（横版） |
+| `assets/img/eco-ai.webp` | photo/8438974 | 人机互动演示 |
+| `assets/img/eco-service.webp` | photo/36606029 | 商用室内配送服务机器人 |
+| `assets/img/eco-custom.webp` | photo/8439008 | 工程师定制调试机械臂 |
+| `assets/img/eco-industrial.webp` | photo/34207359 | 工业产线六轴机械臂 |
+| `assets/img/hero-mall.webp` | photo/32102402 | 现代购物中心中庭（兼用于商业零售方案卡） |
+| `assets/img/sol-hospitality.webp` | photo/35215414 | 酒店大堂休息区 |
+| `assets/img/sol-events.webp` | photo/2774556 | 行业峰会观众与蓝色舞台氛围 |
+| `assets/img/sol-tourism.webp` | photo/12353408 | 沉浸式数字投影艺术展馆 |
+| `assets/img/sol-education.webp` | photo/9242834 | 实验室学生团队协作组装机器人 |
+| `assets/img/sol-enterprise.webp` | photo/2833037 | 双大屏企业发布会与舞台现场 |
 | `assets/video/hero.mp4` | video/8465952 | 科技 / 机器人（HD 1920×1080 25fps） |
 
 > Pexels 允许不署名使用，但**上线前请人工确认每张图的内容与品牌调性一致**，

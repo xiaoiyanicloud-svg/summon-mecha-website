@@ -62,12 +62,35 @@ function walk(dir, base, out) {
   return out;
 }
 
+function rmDir(dir) {
+  let st;
+  try { st = fs.lstatSync(dir); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  if (st.isSymbolicLink() || !st.isDirectory()) {
+    fs.unlinkSync(dir);
+    return;
+  }
+  for (const e of fs.readdirSync(dir)) rmDir(path.join(dir, e));
+  fs.rmdirSync(dir);
+}
+
 function copyDir(src, dst) {
   if (!fs.existsSync(src)) throw new Error('缺少目录 ' + relOf(src));
-  fs.cpSync(src, dst, {
-    recursive: true,
-    filter: function (s) { return !forbiddenSrc(s); },
-  });
+  if (fs.lstatSync(src).isSymbolicLink()) {
+    throw new Error('发布源目录不允许符号链接：' + relOf(src));
+  }
+  fs.mkdirSync(dst, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name);
+    if (forbiddenSrc(s)) continue;
+    const lst = fs.lstatSync(s);
+    if (lst.isSymbolicLink()) {
+      throw new Error('发布源目录不允许符号链接：' + relOf(s));
+    }
+    const d = path.join(dst, e.name);
+    if (lst.isDirectory()) copyDir(s, d);
+    else if (lst.isFile()) fs.copyFileSync(s, d);
+    else throw new Error('发布源包含不支持的文件类型：' + relOf(s));
+  }
 }
 
 function digest(file) {
@@ -117,7 +140,7 @@ try {
     if (entries.length && !fs.existsSync(path.join(out, MARKER))) {
       throw new Error('dist/ 已存在且不是本工具生成的（缺 ' + MARKER + '），拒绝删除；请先自行移走');
     }
-    fs.rmSync(out, { recursive: true, force: true });
+    rmDir(out);
   }
   fs.mkdirSync(out, { recursive: true });
   ownsOut = true;
@@ -169,8 +192,8 @@ try {
   console.log('   未包含 server/、_tools/、.github/、*.md、*.env*、package.json');
 } catch (e) {
   console.error('✗ ' + e.message);
-  if (!CHECK && out) { if (ownsOut) { try { fs.rmSync(out, { recursive: true, force: true }); } catch (e2) { /* 忽略 */ } } }
+  if (!CHECK && out) { if (ownsOut) { try { rmDir(out); } catch (e2) { /* 忽略 */ } } }
   process.exitCode = 1;
 } finally {
-  if (CHECK && out) { try { fs.rmSync(out, { recursive: true, force: true }); } catch (e) { /* 忽略 */ } }
+  if (CHECK && out) { try { rmDir(out); } catch (e) { /* 忽略 */ } }
 }

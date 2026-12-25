@@ -37,9 +37,12 @@ const IP_SALT = resolveIpSalt();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /* 保守收紧：只做必要收集（合规红线，见 TEAM.md） */
-function clean(v, max) {
+function stripCtrl(v) {
   if (typeof v !== 'string') return '';
-  return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
+  return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+}
+function clean(v, max) {
+  return stripCtrl(v).slice(0, max);
 }
 
 function hashIp(ip) {
@@ -70,9 +73,12 @@ module.exports = async function handleContact(body, req) {
   const name = clean(body.name, 80);
   const email = clean(body.email, 254);
   const company = clean(body.company, 120);
-  const message = clean(body.message, 2000);
+  const rawMessage = stripCtrl(body.message);
+  if (rawMessage.length > 2000) return { status: 400, body: { error: 'message too long' } };
+  const message = rawMessage;
   const kind = body.kind === 'partner' ? 'partner' : 'client';
   const lang = ['zh', 'en', 'ja'].indexOf(body.lang) >= 0 ? body.lang : 'zh';
+  const source = clean(body.source, 120) || 'contact';
 
   if (!name) return { status: 400, body: { error: 'name required' } };
   if (!EMAIL_RE.test(email)) return { status: 400, body: { error: 'email invalid' } };
@@ -82,17 +88,16 @@ module.exports = async function handleContact(body, req) {
   const elapsed = parseInt(body.elapsedMs, 10) || 0;
   const spam = !!hp || (elapsed > 0 && elapsed < 2500);
 
-  /* B2 去重：同邮箱 24h 内重复提交 → 合并到原记录（计数+1，需求追加），不新增行。
-     以前这里走 store.updateLead()，它会整读 + 整写整个 leads.jsonl：
-     15 万条时一次重复提交要 3.9 秒，而这是公开端点，谁都能触发。
-     现在改成追加一行合并补丁（_op:'merge'），成本与文件大小无关。 */
+  /* B2 安全重复去重：仅同邮箱、同来源、同角色、同语言、同正文且同反垃圾状态才合并，
+     排除项目记录；缺来源老记录保守独立建档；合并只增计数与时间，绝不拼接或截断正文。 */
   const emailLc = email.toLowerCase();
-  const dup = store.findRecentByEmail(emailLc, 86400000);
+  const dup = store.findRecentByEmail(emailLc, 86400000, {
+    source, kind, lang, message, spam,
+  });
   if (dup) {
     const patch = {
       dupCount: (dup.dupCount || 0) + 1,
       lastAt: new Date().toISOString(),
-      message: (message && dup.message !== message) ? ((dup.message || '') + ' | ' + message).slice(0, 2000) : dup.message,
     };
     try {
       /* 返回 false = 这条老记录没有 id（历史数据）→ 不能假装合并成功，
@@ -109,7 +114,7 @@ module.exports = async function handleContact(body, req) {
     receivedAt: new Date().toISOString(),
     name, email, company, message, kind, lang,
     status: 'new',
-    source: clean(body.source, 120) || 'contact',
+    source,
     referrer: clean(body.referrer, 200),
     spam,
     ipHash: hashIp(req.socket.remoteAddress || 'unknown'),

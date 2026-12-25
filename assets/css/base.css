@@ -390,6 +390,11 @@ body.is-locked{ overflow:hidden; }
   filter:saturate(.78) contrast(1.02) brightness(1.02);
   transition:transform 1.1s var(--e-out), filter .7s var(--e-out), opacity .6s var(--e-out);
 }
+.media__photo > img{
+  width:100%; height:100%;
+  object-fit:cover;
+  object-position:center;
+}
 .eco:hover .media__photo,
 .ind:hover .media__photo{ filter:saturate(1) contrast(1.02) brightness(1.06); }
 .media::after{               /* 边缘压亮 + 品牌色倾向（轻，可被具体板块覆盖） */

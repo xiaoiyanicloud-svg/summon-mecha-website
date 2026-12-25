@@ -8,7 +8,7 @@
 
   <url>
     <loc>https://www.summonmecha.com/</loc>
-    <lastmod>2026-09-20</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/"/>
@@ -66,7 +66,7 @@
   </url>
   <url>
     <loc>https://www.summonmecha.com/en/</loc>
-    <lastmod>2026-09-21</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/"/>
@@ -76,7 +76,7 @@
   </url>
   <url>
     <loc>https://www.summonmecha.com/ja/</loc>
-    <lastmod>2026-09-21</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/"/>
@@ -88,7 +88,7 @@
   <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
   <url>
     <loc>https://www.summonmecha.com/en/trust.html</loc>
-    <lastmod>2026-12-01</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trust.html"/>
@@ -99,7 +99,7 @@
   <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
   <url>
     <loc>https://www.summonmecha.com/en/sla.html</loc>
-    <lastmod>2026-12-01</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/sla.html"/>
@@ -110,7 +110,7 @@
   <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
   <url>
     <loc>https://www.summonmecha.com/en/privacy.html</loc>
-    <lastmod>2026-12-01</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/privacy.html"/>
@@ -121,7 +121,7 @@
   <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
   <url>
     <loc>https://www.summonmecha.com/en/terms.html</loc>
-    <lastmod>2026-12-01</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/terms.html"/>

@@ -94,12 +94,25 @@ if (!chromeBin) {
 let staticServer = null;
 let chrome = null;
 let profile = '';
+let attempt = 0;
+let lastRetryBody = null;
 try {
   staticServer = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
     if (u.pathname === '/api/contact') {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      return res.end('{"error":"simulated backend failure"}');
+      attempt++;
+      let raw = '';
+      req.on('data', (c) => { raw += c; });
+      req.on('end', () => {
+        if (attempt === 1) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          return res.end('{"error":"simulated backend failure"}');
+        }
+        try { lastRetryBody = JSON.parse(raw || '{}'); } catch (e) { lastRetryBody = null; }
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        return res.end('{"ok":true,"id":"retry-ok"}');
+      });
+      return;
     }
     const rel = u.pathname === '/' ? '/index.html' : decodeURIComponent(u.pathname);
     const file = path.resolve(ROOT, '.' + rel);
@@ -176,6 +189,19 @@ try {
     /提交失败|Submission failed|送信に失敗/.test(out.toast || '') &&
     !/已收到你的需求|Received\.|受け付けました/.test(out.toast || ''), out.toast);
   check('输入内容仍保留在表单', out.name === 'Failure Path' && out.message === 'KEEP-THIS-DRAFT', out.name + ' / ' + out.message);
+
+  console.log('2) 后端恢复 202 后直接重试提交');
+  const retry = await evalJs(send, `(async function () {
+    var f = document.querySelector('#contactForm');
+    f.querySelector('button[type=submit]').click();
+    await new Promise(function (r) { setTimeout(r, 900); });
+    return {
+      modalHidden: document.querySelector('#modal').hidden,
+      toast: document.querySelector('#toast').textContent
+    };
+  })()`);
+  check('500 后重试成功并关闭弹窗', retry.modalHidden === true && /已收到你的需求|Received\.|受け付けました/.test(retry.toast || ''), JSON.stringify(retry));
+  check('重试请求仍携带原草稿内容', attempt === 2 && lastRetryBody && lastRetryBody.name === 'Failure Path' && lastRetryBody.message === 'KEEP-THIS-DRAFT', JSON.stringify(lastRetryBody));
 } finally {
   if (chrome) { try { chrome.kill(); } catch (e) { /* noop */ } }
   if (staticServer) { try { staticServer.close(); } catch (e) { /* noop */ } }

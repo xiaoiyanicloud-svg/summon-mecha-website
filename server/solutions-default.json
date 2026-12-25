@@ -1,30 +1,8 @@
 [
   {
-    "id": "custom",
-    "art": "custom",
-    "img": "",
-    "tag": {
-      "zh": "机器人矩阵 · Robots",
-      "en": "Robot Matrix · Robots",
-      "ja": "ロボットマトリクス · Robots"
-    },
-    "name": {
-      "zh": "定制机器人",
-      "en": "Custom Robots",
-      "ja": "カスタムロボット"
-    },
-    "desc": {
-      "zh": "从外观涂装到能力配置，为品牌量身定制专属机器人形象。",
-      "en": "From livery and form factor to capability — a robot built specifically for your brand.",
-      "ja": "外装カラーリングから能力構成まで、ブランド専用のロボットをオーダーメイドで。"
-    },
-    "type": "custom",
-    "robot": true
-  },
-  {
     "id": "retail",
     "art": "retail",
-    "img": "assets/img/sol-retail.webp",
+    "img": "assets/img/hero-mall.webp",
     "tag": {
       "zh": "商业零售 · Retail",
       "en": "Retail",
@@ -41,7 +19,12 @@
       "ja": "来店客の参加度とブランド体験を高めます。"
     },
     "type": "rent",
-    "robot": false
+    "robot": false,
+    "usRank": 5,
+    "flow": "retail",
+    "action": "ask",
+    "market": "global",
+    "assessment": true
   },
   {
     "id": "hospitality",
@@ -53,17 +36,22 @@
       "ja": "ホテル · Hospitality"
     },
     "name": {
-      "zh": "酒店智能接待服务",
-      "en": "Hotel Concierge Robotics",
-      "ja": "ホテルのスマート接客"
+      "zh": "酒店接待与楼宇配送",
+      "en": "Hotel Reception & Delivery",
+      "ja": "ホテルの受付・館内配送"
     },
     "desc": {
-      "zh": "从入住引导到客房配送的全程智能服务。",
-      "en": "Intelligent service from check-in guidance to in-room delivery.",
-      "ja": "チェックイン案内から客室配送まで一貫したスマートサービス。"
+      "zh": "评估接待、客房配送路线与电梯对接需求。",
+      "en": "Assess reception tasks, room delivery routes and elevator access.",
+      "ja": "受付、客室への配送経路、エレベーター連携を検討します。"
     },
     "type": "rent",
-    "robot": false
+    "robot": false,
+    "usRank": 6,
+    "flow": "hospitality",
+    "action": "ask",
+    "market": "global",
+    "assessment": true
   },
   {
     "id": "events",
@@ -75,17 +63,21 @@
       "ja": "展示会 · Events"
     },
     "name": {
-      "zh": "展会机器人导览",
-      "en": "Exhibition Robot Guide",
-      "ja": "展示会ロボットガイド"
+      "zh": "展会引流与产品讲解",
+      "en": "Trade Show Booth Robots",
+      "ja": "展示会での集客・製品案内"
     },
     "desc": {
-      "zh": "让展台成为全场焦点，吸引人流与媒体关注。",
-      "en": "Turn your booth into the centre of attention for visitors and press.",
-      "ja": "ブースを会場の注目の的にし、来場者とメディアを集客。"
+      "zh": "按展位和产品安排迎宾、演示与销售转接。",
+      "en": "Plan greetings, product demos and handoffs to your sales team.",
+      "ja": "ブースに合わせて来場者の案内、製品紹介、担当者への引き継ぎを設計します。"
     },
     "type": "rent",
-    "robot": false
+    "robot": false,
+    "usRank": 1,
+    "flow": "events",
+    "action": "plan",
+    "assessment": true
   },
   {
     "id": "tourism",
@@ -107,7 +99,12 @@
       "ja": "ロボットが来場者と交流し、没入型の観光体験を創出。"
     },
     "type": "rent",
-    "robot": false
+    "robot": false,
+    "usRank": 7,
+    "flow": "enterprise",
+    "action": "ask",
+    "market": "global",
+    "assessment": true
   },
   {
     "id": "education",
@@ -119,17 +116,21 @@
       "ja": "教育・研究 · Education"
     },
     "name": {
-      "zh": "教育与科研平台",
-      "en": "Education & Research Platform",
-      "ja": "教育・研究プラットフォーム"
+      "zh": "教育科研与实训",
+      "en": "Robotics Labs & Training",
+      "ja": "教育・研究・実習"
     },
     "desc": {
-      "zh": "为院校与实验室提供可编程机器人平台。",
-      "en": "Programmable robotics platforms for campuses and laboratories.",
-      "ja": "大学・研究機関向けのプログラマブルロボット基盤。"
+      "zh": "结合课程目标选型，规划开发环境和教学培训。",
+      "en": "Match equipment, development tools and training to your curriculum.",
+      "ja": "授業に合わせて機種、開発環境、研修を計画します。"
     },
     "type": "rent",
-    "robot": false
+    "robot": false,
+    "usRank": 4,
+    "flow": "education",
+    "action": "lab",
+    "assessment": true
   },
   {
     "id": "enterprise",
@@ -141,17 +142,47 @@
       "ja": "企業展示 · Enterprise"
     },
     "name": {
-      "zh": "企业品牌科技展示",
-      "en": "Enterprise Brand Showcase",
-      "ja": "企業ブランドのテック展示"
+      "zh": "企业活动与舞台演出",
+      "en": "Corporate Events & Live Shows",
+      "ja": "企業イベント・ステージ演出"
     },
     "desc": {
-      "zh": "用机器人传递品牌的技术形象与未来感。",
-      "en": "Communicate your brand’s technology vision through robotics.",
-      "ja": "ロボットでブランドの技術力と未来感を表現します。"
+      "zh": "围绕活动流程设计互动、主持配合与现场彩排。",
+      "en": "Coordinate audience interaction, host cues and rehearsals.",
+      "ja": "進行に合わせて観客との交流、司会者との連携、リハーサルを計画します。"
     },
     "type": "rent",
-    "robot": false
+    "robot": false,
+    "usRank": 2,
+    "flow": "enterprise",
+    "action": "plan",
+    "assessment": true
+  },
+  {
+    "id": "skills",
+    "art": "ai",
+    "img": "assets/img/eco-ai.webp",
+    "robot": false,
+    "type": "custom",
+    "tag": {
+      "zh": "技能开发",
+      "en": "Robot Skills",
+      "ja": "機能開発"
+    },
+    "name": {
+      "zh": "机器人技能与定制开发",
+      "en": "Robot Skills & Custom Development",
+      "ja": "ロボットの機能追加・個別開発"
+    },
+    "desc": {
+      "zh": "核对已有机型与接口，规划讲解、互动和真机测试。",
+      "en": "Check hardware and API compatibility for narration, interaction and on-device tests.",
+      "ja": "機種とAPIの互換性を確認し、案内や対話の実機テストを計画します。"
+    },
+    "usRank": 3,
+    "flow": "skills",
+    "action": "check",
+    "assessment": true
   },
   {
     "id": "humanoid",
@@ -173,29 +204,11 @@
       "ja": "二足歩行構造で受付・案内・ブランドインタラクションを担当。ブランドに具身体現型の顔を与えます。"
     },
     "type": "sale",
-    "robot": true
-  },
-  {
-    "id": "service",
-    "art": "service",
-    "img": "",
-    "tag": {
-      "zh": "机器人矩阵 · Robots",
-      "en": "Robot Matrix · Robots",
-      "ja": "ロボットマトリクス · Robots"
-    },
-    "name": {
-      "zh": "服务机器人",
-      "en": "Service Robots",
-      "ja": "サービスロボット"
-    },
-    "desc": {
-      "zh": "配送、清洁、巡检与安防，全天候稳定运行，直接替代重复性人力。",
-      "en": "Delivery, cleaning, inspection and security running around the clock, replacing repetitive labour.",
-      "ja": "配膳・清掃・巡回・警備を24時間安定稼働。反復的な人手を直接代替します。"
-    },
-    "type": "rent",
-    "robot": true
+    "robot": true,
+    "usRank": 1,
+    "flow": "buy",
+    "action": "device",
+    "assessment": true
   },
   {
     "id": "ai",
@@ -217,7 +230,65 @@
       "ja": "多言語対話と感情表現豊かなインタラクションで、来場者をブランドの記憶に変えます。"
     },
     "type": "rent",
-    "robot": true
+    "robot": true,
+    "usRank": 2,
+    "flow": "buy",
+    "action": "device",
+    "assessment": true
+  },
+  {
+    "id": "service",
+    "art": "service",
+    "img": "assets/img/eco-service.webp",
+    "tag": {
+      "zh": "机器人矩阵 · Robots",
+      "en": "Robot Matrix · Robots",
+      "ja": "ロボットマトリクス · Robots"
+    },
+    "name": {
+      "zh": "服务机器人",
+      "en": "Service Robots",
+      "ja": "サービスロボット"
+    },
+    "desc": {
+      "zh": "配送、清洁、巡检与安防，全天候稳定运行，直接替代重复性人力。",
+      "en": "Delivery, cleaning, inspection and security running around the clock, replacing repetitive labour.",
+      "ja": "配膳・清掃・巡回・警備を24時間安定稼働。反復的な人手を直接代替します。"
+    },
+    "type": "rent",
+    "robot": true,
+    "usRank": 3,
+    "flow": "buy",
+    "action": "device",
+    "market": "global",
+    "assessment": true
+  },
+  {
+    "id": "custom",
+    "art": "custom",
+    "img": "assets/img/eco-custom.webp",
+    "tag": {
+      "zh": "机器人矩阵 · Robots",
+      "en": "Robot Matrix · Robots",
+      "ja": "ロボットマトリクス · Robots"
+    },
+    "name": {
+      "zh": "定制机器人",
+      "en": "Custom Robots",
+      "ja": "カスタムロボット"
+    },
+    "desc": {
+      "zh": "从外观涂装到能力配置，为品牌量身定制专属机器人形象。",
+      "en": "From livery and form factor to capability — a robot built specifically for your brand.",
+      "ja": "外装カラーリングから能力構成まで、ブランド専用のロボットをオーダーメイドで。"
+    },
+    "type": "custom",
+    "robot": true,
+    "usRank": 4,
+    "flow": "develop",
+    "action": "device",
+    "market": "global",
+    "assessment": true
   },
   {
     "id": "industrial",
@@ -239,6 +310,11 @@
       "ja": "高精度協働ロボットアームとフレキシブル生産ラインで、生産性と歩留まりを向上。"
     },
     "type": "rent",
-    "robot": true
+    "robot": true,
+    "usRank": 5,
+    "flow": "buy",
+    "action": "device",
+    "market": "global",
+    "assessment": true
   }
 ]

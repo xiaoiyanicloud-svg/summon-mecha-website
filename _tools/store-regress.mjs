@@ -273,33 +273,97 @@ function measure(dirName, N) {
   check('整库重写后 15 万条一行不少（对照组不是靠丢数据变快）', rawLines(big.file) === big.N, rawLines(big.file) + ' lines');
 })();
 
-/* ── 8. 联系表单端到端：重复提交不再触发整库重写 ── */
-const contactDone = (function testContactDup() {
+/* ── 8. 联系表单端到端：安全重复合并，不同单独立建档（不截断、不丢单） ── */
+const contactDone = (async function testContactDup() {
   console.log('8) 联系表单端到端去重');
   const d = dir('contact');
   const { store, contact } = load({ DATA_DIR: d });
-  const body = { name: '张三', email: 'dup@x.cn', company: 'ACME', message: '想聊合作', kind: 'client', lang: 'zh', elapsedMs: 3000 };
+  const file = path.join(d, 'leads.jsonl');
   const req = { headers: {}, socket: { remoteAddress: '127.0.0.1' } };
-  return Promise.resolve(contact(body, req)).then((r1) => {
-    return Promise.resolve(contact(Object.assign({}, body, { message: '补充一句' }), req)).then((r2) => {
-      const file = path.join(d, 'leads.jsonl');
-      const list = store.readLeads();
-      check('第一次提交正常建档', r1.status === 202 && r1.body.merged !== true, 'status=' + r1.status);
-      check('第二次提交被识别为合并', r2.body.merged === true);
-      check('线索仍只有 1 条', list.length === 1, 'count=' + list.length);
-      check('dupCount 记为 1（补丁已折叠）', list[0].dupCount === 1, 'dupCount=' + list[0].dupCount);
-      check('文件是 1 条线索 + 1 条合并补丁（没有整库重写）', rawLines(file) === 2, 'lines=' + rawLines(file));
+  const base = { name: '张三', email: 'dup@x.cn', company: 'ACME', message: '想聊合作', kind: 'client', lang: 'zh', source: 'cta', elapsedMs: 3000 };
 
-      /* 老记录没有 id（历史数据）：不能假装合并成功，必须新建一条，否则这次提交静默消失 */
-      fs.appendFileSync(file, JSON.stringify({ receivedAt: new Date().toISOString(), name: '老记录', email: 'legacy@x.cn', message: 'm' }) + '\n');
-      store.invalidateLeads();
-      const before = store.readLeads().length;
-      return Promise.resolve(contact({ name: '李四', email: 'legacy@x.cn', company: 'L', message: '新需求', kind: 'client', lang: 'zh', elapsedMs: 3000 }, req)).then((r3) => {
-        check('老记录缺 id 时不静默丢单：新建一条', r3.status === 202 && r3.body.merged !== true && store.readLeads().length === before + 1,
-          before + ' → ' + store.readLeads().length + '，merged=' + r3.body.merged);
-      });
-    });
+  /* 1) 完全相同的安全重复（同邮箱/来源/角色/语言/正文/反垃圾）→ 合并且不重写整库 */
+  const r1 = await contact(base, req);
+  const r2 = await contact(Object.assign({}, base), req);
+  let list = store.readLeads();
+  check('第一次提交正常建档', r1.status === 202 && r1.body.merged !== true, 'status=' + r1.status);
+  check('相同重试被识别为合并', r2.status === 202 && r2.body.merged === true && r2.body.id === r1.body.id);
+  check('安全重复后线索仍只有 1 条', list.length === 1, 'count=' + list.length);
+  check('dupCount 记为 1（补丁已折叠）', list[0].dupCount === 1, 'dupCount=' + list[0].dupCount);
+  check('文件是 1 条线索 + 1 条合并补丁（没有整库重写）', rawLines(file) === 2, 'lines=' + rawLines(file));
+
+  /* 2) 同邮箱不同城市/正文 → 独立追加，不合并 */
+  const rDiffCity1 = await contact(Object.assign({}, base, { email: 'cities@x.cn', message: '上海商场活动' }), req);
+  const rDiffCity2 = await contact(Object.assign({}, base, { email: 'cities@x.cn', message: '纽约展会讲解' }), req);
+  list = store.readLeads().filter((l) => l.email === 'cities@x.cn');
+  check('同邮箱不同城市项目独立建档', rDiffCity1.status === 202 && rDiffCity2.status === 202 && rDiffCity2.body.merged !== true && list.length === 2,
+    'count=' + list.length);
+  check('不同城市项目原文完整保留', list[0] && list[0].message === '上海商场活动' && list[1] && list[1].message === '纽约展会讲解');
+
+  /* 3) 同邮箱不同来源 / 不同语言 → 独立追加 */
+  const rSrc1 = await contact(Object.assign({}, base, { email: 'src@x.cn', source: 'directory:events' }), req);
+  const rSrc2 = await contact(Object.assign({}, base, { email: 'src@x.cn', source: 'card:events' }), req);
+  const rLang = await contact(Object.assign({}, base, { email: 'src@x.cn', source: 'directory:events', lang: 'en' }), req);
+  list = store.readLeads().filter((l) => l.email === 'src@x.cn');
+  check('同邮箱不同来源或语言独立建档', rSrc1.body.merged !== true && rSrc2.body.merged !== true && rLang.body.merged !== true && list.length === 3,
+    'count=' + list.length + ' sources=' + list.map((x) => x.source + '/' + x.lang).join(','));
+
+  /* 4) 同邮箱客户再发合作 → 独立追加 */
+  const rKind1 = await contact(Object.assign({}, base, { email: 'role@x.cn', kind: 'client' }), req);
+  const rKind2 = await contact(Object.assign({}, base, { email: 'role@x.cn', kind: 'partner' }), req);
+  list = store.readLeads().filter((l) => l.email === 'role@x.cn');
+  check('客户再发合作独立建档', rKind1.body.merged !== true && rKind2.body.merged !== true && list.length === 2,
+    'count=' + list.length);
+
+  /* 5) 同邮箱垃圾后再发正常 → 独立追加，正常单不被吞 */
+  const rSpam = await contact(Object.assign({}, base, { email: 'spam@x.cn', elapsedMs: 500 }), req);
+  const rClean = await contact(Object.assign({}, base, { email: 'spam@x.cn', elapsedMs: 3000 }), req);
+  list = store.readLeads().filter((l) => l.email === 'spam@x.cn');
+  check('垃圾后正常独立建档', rSpam.status === 202 && rClean.status === 202 && rClean.body.merged !== true && list.length === 2 && list[0].spam === true && list[1].spam === false,
+    'count=' + list.length);
+
+  /* 6) 正好 2,000 字再发新单 → 独立建档且不截断 */
+  const m2000 = 'M'.repeat(2000);
+  const mNew = '第二单完整需求内容';
+  const rFull1 = await contact(Object.assign({}, base, { email: 'full@x.cn', message: m2000 }), req);
+  const rFull2 = await contact(Object.assign({}, base, { email: 'full@x.cn', message: mNew }), req);
+  list = store.readLeads().filter((l) => l.email === 'full@x.cn');
+  check('正好 2,000 字再发新单独立读取且无截断', rFull1.status === 202 && rFull2.status === 202 && rFull2.body.merged !== true && list.length === 2 && list[0].message.length === 2000 && list[1].message === mNew,
+    'count=' + list.length + ' len0=' + (list[0] && list[0].message.length));
+
+  /* 7) 单条超 2,000 字 → 明确 400 错误，不静默截断 */
+  const beforeOver = store.readLeads().length;
+  const rOver = await contact(Object.assign({}, base, { email: 'over@x.cn', message: 'X'.repeat(2001) }), req);
+  check('单条超 2,000 字返回 400 且不落盘', rOver.status === 400 && !!rOver.body.error && store.readLeads().length === beforeOver,
+    'status=' + rOver.status + ' body=' + JSON.stringify(rOver.body));
+
+  /* 8) 排除项目记录（recordType=project / submissionId） */
+  store.appendLead({
+    id: 'PRJ-1', receivedAt: new Date().toISOString(), name: '项目', email: 'proj@x.cn',
+    message: '同正文', kind: 'client', lang: 'zh', source: 'cta', spam: false,
+    recordType: 'project', submissionId: 'sub-1',
   });
+  store.invalidateLeads();
+  const rAfterProj = await contact(Object.assign({}, base, { email: 'proj@x.cn', message: '同正文' }), req);
+  list = store.readLeads().filter((l) => l.email === 'proj@x.cn');
+  check('排除项目记录：不与旧表单合并', rAfterProj.body.merged !== true && list.length === 2,
+    'count=' + list.length);
+
+  /* 9) 老记录缺来源 → 保守独立 */
+  fs.appendFileSync(file, JSON.stringify({ id: 'LD-nosrc', receivedAt: new Date().toISOString(), name: '老来源', email: 'nosrc@x.cn', message: '同正文', kind: 'client', lang: 'zh', spam: false }) + '\n');
+  store.invalidateLeads();
+  const rNoSrc = await contact(Object.assign({}, base, { email: 'nosrc@x.cn', message: '同正文' }), req);
+  list = store.readLeads().filter((l) => l.email === 'nosrc@x.cn');
+  check('老记录缺来源时保守独立', rNoSrc.body.merged !== true && list.length === 2,
+    'count=' + list.length);
+
+  /* 10) 老记录没有 id（历史数据）：不能假装合并成功，必须新建一条，否则这次提交静默消失 */
+  fs.appendFileSync(file, JSON.stringify({ receivedAt: new Date().toISOString(), name: '老记录', email: 'legacy@x.cn', message: 'm', kind: 'client', lang: 'zh', source: 'cta', spam: false }) + '\n');
+  store.invalidateLeads();
+  const before = store.readLeads().length;
+  const r3 = await contact({ name: '李四', email: 'legacy@x.cn', company: 'L', message: 'm', kind: 'client', lang: 'zh', source: 'cta', elapsedMs: 3000 }, req);
+  check('老记录缺 id 时不静默丢单：新建一条', r3.status === 202 && r3.body.merged !== true && store.readLeads().length === before + 1,
+    before + ' → ' + store.readLeads().length + '，merged=' + r3.body.merged);
 })();
 
 /* 第 8 项是异步的：等它落定，再跑同步的第 9 项 */

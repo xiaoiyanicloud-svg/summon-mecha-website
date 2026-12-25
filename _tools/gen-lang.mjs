@@ -105,17 +105,74 @@ function postProcess(html, lang) {
   html = html.replace(/<link rel="alternate" hreflang="x-default" href="[^"]*"\s*\/?>/, '<link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/">');
   html = html.replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${self}">`);
 
-  /* 4a. 剥离 FAQPage / ItemList（中文内容与页面语言不一致） */
+  /* 4a. 剥离 FAQPage / ItemList，并按语言本地化 JSON-LD */
+  const ldText = {
+    en: {
+      orgDesc: 'A global commercial robotics deployment platform connecting businesses with intelligent robots, AI matching, and local service networks across 6 countries and 51+ cities.',
+      offers: ['Short-term robot rental (by event / day)', 'Long-term robot leasing, sales & on-site operations', 'Custom-branded robot solutions'],
+      keywords: 'robot rental,robot leasing,robot customization,robots for events,robot secondary development,commercial robots,service robots,humanoid robots,robot deployment,robot solutions',
+      pageName: 'SUMMON MECHA — Global Robot Deployment Platform',
+      videoName: 'SUMMON MECHA — Robot Rental & Deployment',
+      videoDesc: 'Commercial robot rental, customization, and on-site deployment across 6 countries and 51+ cities.',
+      inLang: 'en',
+    },
+    ja: {
+      orgDesc: '業務用ロボットの導入・レンタル・運用をグローバルに展開するサービスプロバイダー。AIマッチングと現地パートナーネットワークで6か国51以上の都市に対応します。',
+      offers: ['ロボット短期レンタル（イベント・日単位）', 'ロボット長期レンタル・販売・常駐運用', 'ブランド向けカスタムロボットソリューション'],
+      keywords: 'ロボットレンタル,ロボット導入,ロボット開発,イベント用ロボット,サービスロボット,ヒューマノイドロボット,ロボットカスタマイズ,ロボットソリューション',
+      pageName: 'SUMMON MECHA — グローバルロボット実装プラットフォーム',
+      videoName: 'SUMMON MECHA — ロボットレンタル・導入実装',
+      videoDesc: '業務用ロボットのレンタル・カスタマイズ・現地導入。6か国51以上の都市に対応。',
+      inLang: 'ja',
+    },
+  };
+  const loc = ldText[lang];
   html = html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (m, body) => {
     try {
       const j = JSON.parse(body);
       if (j['@graph']) {
         j['@graph'] = j['@graph'].filter((n) => !['FAQPage', 'ItemList'].includes(n['@type']));
+        if (loc) {
+          j['@graph'].forEach((n) => {
+            if (n['@type'] === 'Organization') {
+              n.description = loc.orgDesc;
+              if (Array.isArray(n.makesOffer)) {
+                n.makesOffer.forEach((o, i) => {
+                  if (o.itemOffered && loc.offers[i]) o.itemOffered.name = loc.offers[i];
+                });
+              }
+            } else if (n['@type'] === 'Service') {
+              n['@id'] = `${self}#service`;
+              n.keywords = loc.keywords;
+            } else if (n['@type'] === 'WebPage') {
+              n['@id'] = `${self}#webpage`;
+              n.url = self;
+              n.name = loc.pageName;
+              n.inLanguage = loc.inLang;
+            } else if (n['@type'] === 'VideoObject') {
+              n['@id'] = `${self}#hero-video`;
+              n.name = loc.videoName;
+              n.description = loc.videoDesc;
+              n.inLanguage = loc.inLang;
+            }
+          });
+        }
         return '<script type="application/ld+json">' + JSON.stringify(j) + '</script>';
       }
       return m;
     } catch (e) { return m; }
   });
+
+  /* 4a2. 移除运行时动态插入 <head> 的 map.js（避免阻塞首屏与重复加载） */
+  html = html.replace(/<script\s+src="\/assets\/js\/map\.js[^"]*"><\/script>\s*/gi, '');
+
+  /* 4a3. 法务/信任页内链指向对应语言路径版 */
+  if (lang === 'en' || lang === 'ja') {
+    html = html.replace(/href="(?:\/)?(trust|privacy|terms|sla)\.html"/g, `href="/${lang}/$1.html"`);
+  }
+
+  /* 4a4. 防止序列化产生 class="lang__btn" is-active 的错误属性 */
+  html = html.replace(/class="lang__btn"\s+is-active\b/g, 'class="lang__btn is-active"');
 
   /* 4b. 地图圆点是 map.js 运行时重建的（innerHTML= 赋值），存档副本清空省 ~150KB */
   html = html.replace(/<circle\b[^>]*\/?>(?:<\/circle>)?/g, '');

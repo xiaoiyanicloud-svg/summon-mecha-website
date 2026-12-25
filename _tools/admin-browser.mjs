@@ -94,8 +94,9 @@ const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], 
   cwd: ROOT,
   env: Object.assign({}, process.env, {
     PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, NODE_ENV: 'production',
-    /* 商品库 tab 需要覆盖层与写入闸门都开着，才能走通「同步 → 覆盖 → 恢复」真实闭环。 */
-    PRODUCTS_OVERLAY: '1', PRODUCTS_SYNC_ALLOW_APPLY: '1',
+    /* 商品库 tab 需要覆盖层与写入闸门都开着，才能走通「同步 → 覆盖 → 恢复」真实闭环。
+       卡 02 连续验证中文自由/合作/直接/超长与英日咨询共 7 次 POST，提高临时测试服限频阈值避免误撞 429。 */
+    PRODUCTS_OVERLAY: '1', PRODUCTS_SYNC_ALLOW_APPLY: '1', CONTACT_RATE_MAX: '20',
   }),
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -650,6 +651,228 @@ try {
   check('地图 band/hub/arc 的延迟变量已写入', /ms$/.test(pv.bd || '') && /ms$/.test(pv.ad || '') && /ms$/.test(pv.arcAd || ''), JSON.stringify({ bd: pv.bd, ad: pv.ad, arcAd: pv.arcAd }));
   check('公共首页无 CSP violation', Array.isArray(pv.csp) && pv.csp.length === 0, JSON.stringify(pv.csp));
   check('公共首页无 CSP 日志', events.logs.length === 0, events.logs.join(' | '));
+  const directory = await send('Runtime.evaluate', {
+    expression: `(() => {
+      const market = document.querySelector('#projectMarket');
+      market.value = 'US';
+      market.dispatchEvent(new Event('change'));
+      const ids = Array.from(document.querySelectorAll('#solTrack article'), card => card.dataset.card);
+      const buttons = Array.from(document.querySelectorAll('.directory button[data-flow]'));
+      const questions = buttons.map(button => {
+        button.click();
+        return document.querySelector('#summonForm label').textContent;
+      });
+      document.querySelector('#solTrack [data-card="skills"] button').click();
+      document.querySelector('#summonInput').value = 'G1 demo';
+      document.querySelector('#summonBtn').click();
+      return {
+        ids, count: buttons.length,
+        valid: questions.every(q => q && !q.includes('directory.')),
+        source: window.__smSource, text: document.querySelector('#contactForm textarea').value
+      };
+    })()`,
+    returnByValue: true,
+  });
+  const service = directory.result?.result?.value || {};
+  check('美区首发场景按项目优先级排列', service.ids?.join(',') === 'events,enterprise,skills,education');
+  check('服务与行业入口都有首问', service.count === 17 && service.valid);
+  check('技能咨询带入地区、来源和用户回答', service.source === 'card:skills:US' && service.text?.includes('G1 demo'));
+
+  console.log('6f) 卡 02：自由提问与服务首问交接 / 防叠加 / 改口清 ref / 草稿隔离 / 实际请求');
+  await send('Page.navigate', { url: BASE + '/' });
+  await sleep(1200);
+  const c02Zh = await send('Runtime.evaluate', {
+    expression: `(async () => {
+      const sent = [];
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async (url, init) => {
+        if (String(url).includes('/api/contact')) {
+          const body = JSON.parse(init && init.body || '{}');
+          const res = await origFetch(url, init);
+          sent.push({ status: res.status, body });
+          return res;
+        }
+        return origFetch(url, init);
+      };
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      const market = document.querySelector('#projectMarket');
+      market.value = 'global';
+      market.dispatchEvent(new Event('change'));
+      const sIn = document.querySelector('#summonInput');
+      sIn.value = '上海展位需要一台人形机器人讲解两天';
+      sIn.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#summonBtn').click();
+      await wait(3200);
+      const oldRef = (document.querySelector('#resultId') || {}).textContent.trim();
+
+      document.querySelector('.hero__cta [data-open-contact]').click();
+      await wait(350);
+      const m1 = document.querySelector('#contactForm textarea[name="message"]').value;
+      document.querySelector('.modal__x').click();
+      await wait(450);
+
+      document.querySelector('.hero__cta [data-open-contact]').click();
+      await wait(350);
+      const m2 = document.querySelector('#contactForm textarea[name="message"]').value;
+      document.querySelector('.modal__x').click();
+      await wait(450);
+
+      // 改口后旧 ref 应被清除且不混入旧预填
+      sIn.value = '改为深圳商场开业活动';
+      sIn.dispatchEvent(new Event('input', { bubbles: true }));
+      const staleShown = document.querySelector('#summonResult').classList.contains('is-shown');
+      document.querySelector('.hero__cta [data-open-contact]').click();
+      await wait(350);
+      const mRev = document.querySelector('#contactForm textarea[name="message"]').value;
+
+      // 用户手改补充后重开保留且不叠加
+      const f = document.querySelector('#contactForm');
+      const ta = f.querySelector('textarea[name="message"]');
+      ta.value = ta.value + '\\n补充：预算待确认';
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('.modal__x').click();
+      await wait(450);
+      document.querySelector('.hero__cta [data-open-contact]').click();
+      await wait(350);
+      const mEdited = ta.value;
+
+      // 实际提交自由提问表单
+      f.querySelector('[name="name"]').value = 'C02 Free ZH';
+      f.querySelector('[name="email"]').value = 'c02-free-zh@example.com';
+      f.querySelector('button[type="submit"]').click();
+      await wait(700);
+      const freeReq = sent[sent.length - 1];
+
+      // 合作伙伴表单独立不串草稿，并独立提交
+      document.querySelector('[data-open-partner]').click();
+      await wait(350);
+      const partnerEmpty = ta.value === '';
+      f.querySelector('[name="name"]').value = 'C02 Partner';
+      f.querySelector('[name="email"]').value = 'c02-partner@example.com';
+      ta.value = '我们可以提供上海本地交付';
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      f.querySelector('button[type="submit"]').click();
+      await wait(700);
+      const partnerReq = sent[sent.length - 1];
+
+      // 切换另一场景不串直接联系草稿，直接联系独立提交
+      document.querySelector('.directory [data-flow="events"]').click();
+      sIn.value = '展会三天互动';
+      document.querySelector('#summonBtn').click();
+      await wait(350);
+      const eventsMsg = ta.value;
+      document.querySelector('.modal__x').click();
+      await wait(450);
+      document.querySelector('.nav__cta[data-open-contact]').click();
+      await wait(350);
+      // 此时选中的是 events，清回自由空态再测直接联系
+      document.querySelector('.modal__x').click();
+      await wait(450);
+      document.querySelector('#serviceContext button').click();
+      sIn.value = '';
+      sIn.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('.nav__cta[data-open-contact]').click();
+      await wait(350);
+      const directEmpty = ta.value === '';
+      f.querySelector('[name="name"]').value = 'C02 Direct';
+      f.querySelector('[name="email"]').value = 'c02-direct@example.com';
+      ta.value = 'A'.repeat(2001);
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      f.querySelector('button[type="submit"]').click();
+      await wait(700);
+      const tooLongReq = sent[sent.length - 1];
+      const tooLongState = {
+        hidden: document.querySelector('#formErr').hidden,
+        err: document.querySelector('#formErr').textContent,
+        modalHidden: document.querySelector('#modal').hidden,
+        len: ta.value.length,
+      };
+      // 精简后同一直接联系表单正常提交
+      ta.value = '直接联系简短需求';
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      f.querySelector('button[type="submit"]').click();
+      await wait(700);
+      const directOkReq = sent[sent.length - 1];
+
+      return { oldRef, m1, m2, staleShown, mRev, mEdited, freeReq, partnerEmpty, partnerReq, eventsMsg, directEmpty, tooLongReq, tooLongState, directOkReq };
+    })()`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const cz = c02Zh.result?.result?.value || {};
+  check('中文自由提问带入原话、地区与参考编号', /上海展位/.test(cz.m1 || '') && /项目地区/.test(cz.m1 || '') && cz.m1?.includes(cz.oldRef), cz.m1);
+  check('自由提问重开不叠加摘要', cz.m2 === cz.m1);
+  check('改口后隐藏旧结果并清除旧 ref/旧预填', cz.staleShown === false && /改为深圳商场开业活动/.test(cz.mRev || '') && !cz.mRev?.includes(cz.oldRef) && !/上海展位/.test(cz.mRev || ''), cz.mRev);
+  check('手改补充后重开保留且不叠加', /预算待确认/.test(cz.mEdited || '') && (cz.mEdited || '').split('改为深圳商场开业活动').length === 2);
+  check('自由提问最终请求携带 source/lang/message', cz.freeReq?.status === 202 && cz.freeReq?.body?.source === 'free:global' && cz.freeReq?.body?.lang === 'zh' && /改为深圳商场开业活动/.test(cz.freeReq?.body?.message || ''), JSON.stringify(cz.freeReq));
+  check('合作伙伴表单不串草稿且可独立提交', cz.partnerEmpty === true && cz.partnerReq?.status === 202 && cz.partnerReq?.body?.kind === 'partner' && cz.partnerReq?.body?.source === 'partner', JSON.stringify(cz.partnerReq));
+  check('另一场景与直接联系不串草稿', /展会三天互动/.test(cz.eventsMsg || '') && cz.directEmpty === true);
+  check('超 2000 字返回 400 并保留草稿提示', cz.tooLongReq?.status === 400 && cz.tooLongState?.hidden === false && /2000/.test(cz.tooLongState?.err || '') && cz.tooLongState?.modalHidden === false && cz.tooLongState?.len === 2001, JSON.stringify(cz.tooLongState));
+  check('直接联系缩短后可独立提交', cz.directOkReq?.status === 202 && cz.directOkReq?.body?.source === 'cta' && cz.directOkReq?.body?.message === '直接联系简短需求', JSON.stringify(cz.directOkReq));
+
+  await send('Page.navigate', { url: BASE + '/en/' });
+  await sleep(1000);
+  const c02En = await send('Runtime.evaluate', {
+    expression: `(async () => {
+      const sent = [];
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async (url, init) => {
+        if (String(url).includes('/api/contact')) {
+          const body = JSON.parse(init && init.body || '{}');
+          const res = await origFetch(url, init);
+          sent.push({ status: res.status, body });
+          return res;
+        }
+        return origFetch(url, init);
+      };
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      document.querySelector('.directory [data-flow="skills"]').click();
+      document.querySelector('#summonInput').value = 'Have G1, need English booth guide';
+      document.querySelector('#summonBtn').click();
+      await wait(350);
+      const f = document.querySelector('#contactForm');
+      f.querySelector('[name="name"]').value = 'C02 EN';
+      f.querySelector('[name="email"]').value = 'c02-en@example.com';
+      f.querySelector('button[type="submit"]').click();
+      await wait(700);
+      return sent[sent.length - 1];
+    })()`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const ce = c02En.result?.result?.value || {};
+  check('英文技能咨询实际请求正确', ce?.status === 202 && ce?.body?.lang === 'en' && /^directory:skills:/.test(ce?.body?.source || '') && /Skill upgrades/.test(ce?.body?.message || '') && /Have G1, need English booth guide/.test(ce?.body?.message || ''), JSON.stringify(ce));
+
+  await send('Page.navigate', { url: BASE + '/ja/' });
+  await sleep(1000);
+  const c02Ja = await send('Runtime.evaluate', {
+    expression: `(async () => {
+      const sent = [];
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async (url, init) => {
+        if (String(url).includes('/api/contact')) {
+          const body = JSON.parse(init && init.body || '{}');
+          const res = await origFetch(url, init);
+          sent.push({ status: res.status, body });
+          return res;
+        }
+        return origFetch(url, init);
+      };
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      document.querySelector('.directory [data-flow="cleaning"]').click();
+      document.querySelector('#summonInput').value = '東京のオフィスビル清掃';
+      document.querySelector('#summonBtn').click();
+      await wait(350);
+      const f = document.querySelector('#contactForm');
+      f.querySelector('[name="name"]').value = 'C02 JA';
+      f.querySelector('[name="email"]').value = 'c02-ja@example.com';
+      f.querySelector('button[type="submit"]').click();
+      await wait(700);
+      return sent[sent.length - 1];
+    })()`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const cj = c02Ja.result?.result?.value || {};
+  check('日文清洁咨询实际请求正确', cj?.status === 202 && cj?.body?.lang === 'ja' && /^directory:cleaning:/.test(cj?.body?.source || '') && /業務清掃/.test(cj?.body?.message || '') && /東京のオフィスビル清掃/.test(cj?.body?.message || ''), JSON.stringify(cj));
+
   check('公共首页无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
 
   if (fail.length) {
