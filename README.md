@@ -72,6 +72,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── admin-rules.js          # 后台规则保存/导入校验（结构 + worker 正则）
 │   ├── admin-leads.js          # 线索域：看板 / 列表 / 更新 / 删除 / CSV
 │   ├── project-followup.js     # 独立项目阶段、跟进时间、历史与筛选
+│   ├── advisor-metrics.js      # 第一方咨询事件、匿名关联、去重与保留期
 │   ├── admin-analytics.js      # 看板分析 / 无 Cookie 流量 / 批量操作 / 隐私擦除
 │   ├── admin-data.js           # 数据域：全量导出 / 导入恢复
 │   ├── admin-backups.js        # 备份快照查询与手动触发

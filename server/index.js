@@ -24,6 +24,7 @@ const { PUBLIC_HEADERS: SECURITY_HEADERS } = require('./security');
 const { send, readJson } = require('./http');
 const { createStatic } = require('./static');
 const mediaProxy = require('./media-proxy');
+const advisorMetrics = require('./advisor-metrics');
 
 const PORT = config.PORT;
 const ROOT = path.resolve(__dirname, '..');
@@ -112,7 +113,7 @@ function route(req, res) {
     const advisor = require('./advisor').publicModelCapability();
     return send(res, 200, {
       settings: Object.assign({}, base, { ai: { llmEnabled: !!advisor } }),
-      capabilities: { projectVersion: 1, advisor },
+      capabilities: { projectVersion: 1, advisor, consultationMetrics: config.ADVISOR_METRICS_ENABLED },
     });
   }
 
@@ -153,6 +154,8 @@ function route(req, res) {
         config.CONTACT_GLOBAL_MAX)) return;
     return handleContact.handleRequest(req, res);
   }
+
+  if (pathname === '/api/advisor/events') return advisorMetrics.handle(req, res);
 
   /* D3: 前端错误上报（填补"后端挂了无感知"的反向盲区：前端 JS 故障可观测） */
   if (pathname === '/api/log' && req.method === 'POST') {
@@ -225,6 +228,8 @@ async function backupData() {
   } catch (e) { console.error('[backup]', e.message); }
 }
 setInterval(function () { backupData(); }, 24 * 3600 * 1000).unref();
+setInterval(advisorMetrics.maintain, 3600000).unref();
+setImmediate(advisorMetrics.maintain);
 
 /* ── 最后一道防线 ──
    这是个无状态静态服务：单个请求的异常没有理由拖死整站，所以先记日志、继续服务。
