@@ -85,17 +85,12 @@ async function handle(req, res, pathname, ip) {
       try { leadLines = store.leadLinesFromItems(body.leads); }
       catch (e) { return send(res, 400, { error: 'leads: ' + e.message }); }
     }
-    if (body.products !== undefined) {
-      const err = products.validateProducts(body.products);
-      if (err) return send(res, 400, { error: 'products: ' + err });
-    }
-    if (body.productsBase !== undefined) {
-      const err = products.validateProducts(body.productsBase);
-      if (err) return send(res, 400, { error: 'productsBase: ' + err });
-    }
-    if (body.productsOverrides !== undefined) {
-      const err = validateOverridesShape(body.productsOverrides);
-      if (err) return send(res, 400, { error: 'productsOverrides: ' + err });
+    for (const [field, validate] of [['products', products.validateProducts],
+      ['productsBase', products.validateProducts], ['productsOverrides', validateOverridesShape]]) {
+      if (body[field] === undefined) continue;
+      if (field === 'productsBase' && body[field] === null) return send(res, 400, { error: 'productsBase must be an object' });
+      const err = validate(body[field]);
+      if (err) return send(res, 400, { error: field + ': ' + err });
     }
     if (body.advisorKnowledge !== undefined) {
       const base = body.productsBase === undefined ? readRawJson('products.base.json') : body.productsBase;
