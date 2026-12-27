@@ -10,6 +10,8 @@
 
 ## 1. 快速开始
 
+接手小召 Agent 时，按 [开发交接](docs/xiaozhao/START.md) 复跑测试，从 [当前任务](docs/xiaozhao/progress.md) 继续开发。
+
 ### 本地预览
 
 ```bash
@@ -417,20 +419,8 @@ CDN 国家头（`CF-IPCountry` / `X-Vercel-IP-Country` / `X-Country-Code`，无 
 
 ## 8. 已知事项
 
-- **联系表单后端已就位（2026-09）**：http(s) 环境下提交到 `POST /api/contact`
-  （`main.js` 的 `CONTACT_ENDPOINT`）；后端不可达 / `file://` 打开时静默回退为本地成功体验，
-  静态托管场景不受影响。反垃圾为双保险：隐藏蜜罐字段（`.hp-field`）+ 提交速度检测，
-  命中时后端返回假成功（202）但只落盘标记、不通知。后端详见 §9。
-- **首屏 AI 提问条已可接真实后端（2026-09）**：http(s) 环境下默认请求同源
-  `POST /api/recommend`（`main.js` 的 `SUMMON_ENDPOINT` 自动赋值）；`file://` 下
-  保持本地关键词演示（`pickSet()`）。后端契约：
-  ```
-  POST JSON  { need: "用户原话", lang: "zh" | "en" | "ja" }
-  → 200 JSON { robot, scene, deploy, delivery, ref? }
-  ```
-  四个字段可以是纯字符串，也可以是 `{ zh, en, ja }` 对象（`readSlot()` 两种都吃）。
-  `ref` 缺省时前端自生成 `REF SM-####`。8s 超时；后端不可用会**静默降级成本地演示结果**，
-  首屏不会出现错误态（所以后端挂了也不会露馅，但也意味着故障不易察觉——排查时先看 Network）。
+- **联系表单**在 HTTP(S) 下提交至同源 `POST /api/contact`，收到有效的 202 回执才显示成功。请求失败时保留表单并显示重试和邮箱，直接打开静态文件时可通过邮箱联系。
+- **首屏小召**每轮请求一次同源 `POST /api/advisor/turn`。四格摘要、追问和待核实项使用同一份响应。请求超时或失败时保留输入，提供重试和人工入口。直接打开静态文件时显示人工联系方式。当前进度和专项回归见 [小召开发交接](docs/xiaozhao/START.md)。
 - **首屏 AI 提问条的布局约束**（改之前务必先量，别按纸面推）：
   - `.hero` 是 `min-height:100svh`，左栏内容必须装进 `100vh − padding(130+52) − .hero__foot(54)`。
     1920×1080 下默认态正好 1080（刚好装满）；出结果后首屏会高约 53px 可滚。
@@ -530,7 +520,8 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 |------|------|------|
 | `/api/health` | GET | 存活探针 `{ok,uptime,ts}` |
 | `/api/contact` | POST | 线索收集：校验 → 蜜罐/速度反垃圾 → `server/data/leads.jsonl` 落盘 → 可选 Webhook 通知。蜜罐命中返回假成功（202），非法请求 400，超频 429 |
-| `/api/recommend` | POST | 首屏 AI 匹配，契约见 §8。由 `RECOMMEND_PROVIDER` 决定谁来回答（`server/ai-provider.js`）：`auto`（默认）= 主库 AI（配了 `MAIN_AI_URL` 才用，6s 超时）→ OpenAI 兼容大模型（配了 `LLM_API_KEY` 才用）→ 内置三语规则引擎；`local` = 一键只用规则。任何远端失败（超时/4xx/5xx/坏数据）都回落规则，响应始终只有四段式 + `ref/source`，不透传主库的 `answer/machines` |
+| `/api/advisor/turn` | POST | 公开多轮咨询仅用本地规则，返回客户事实、下一问、评估草案和待核实项。咨询轮次本身不会写入线索。 |
+| `/api/recommend` | POST | 旧页面兼容入口。接收 `need` 与 `lang`，用本地规则返回四段三语评估提示及 `ref`、`source`、`mode`、`reasonCode`。 |
 | `/media/main/*` | GET/HEAD | 主库图片同源代理（`MAIN_MEDIA_BASE` 留空即关闭）。只转发白名单 host + 路径前缀下的位图，不跟 302、不转发凭证，SVG 415、超大 413、404/超时 302 到 `/assets/img/logo-mark.png`。详见 `docs/MAIN-RUNBOOK.md` |
 
 ### 管理后台（/admin）
@@ -677,7 +668,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | 面 | 官网侧 | main 侧 | 失败时 |
 |---|---|---|---|
 | 商品目录 | `products.base.json`（快照，只读）+ `products.overrides.json`（官网差异） | `GET /api/platform/website/catalog` | 同步失败不落盘、保留旧快照；单条坏数据只隔离该条 |
-| AI 召唤 | `server/ai-provider.js` 链路 | `POST /api/platform/website/recommend` | 超时/4xx/5xx/坏数据 → 依次回落 LLM → 内置规则，前台永远有结果 |
+| AI 召唤 | `server/advisor/` 提供公开咨询，后台模拟可使用 `server/ai-provider.js` | `POST /api/platform/website/recommend` 供已配置的后台适配器使用 | 公开咨询使用本地规则，接口故障时保留输入并提供人工入口 |
 | 商品图片 | `/media/main/*` 同源代理 | 主库图片（公网可读） | 404/超时 → 302 本地占位图，不阻塞首屏 |
 
 契约细节在 `docs/MAIN-CONTRACT.md`；**操作手册（开关总表 / 灰度顺序 / 同步命令 / 回滚 / 排障 / token 轮换）在 `docs/MAIN-RUNBOOK.md`**。
