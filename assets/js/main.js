@@ -936,6 +936,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         return;
       }
       forgetProject();
+      trackConsultation('confirm', advisorSession);
       pendingProject = {
         submissionId: makeSubmissionId(),
         draftId: advisorSession.draftId,
@@ -990,6 +991,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     advisorReqSeq++;
     if (advisorSession && advisorSession.cancel) advisorSession.cancel();
     advisorSession = null;
+    if (metricDraftObserver) metricDraftObserver.disconnect();
     pendingProject = null;
     lastPayload = null;
     lastNeed = lastRawInput = '';
@@ -1119,6 +1121,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     form.classList.add('is-done');
     live.textContent = [badge.textContent, summary.scene, summary.robot, summary.deploy].filter(Boolean).join(' · ');
     renderAdvisorBox();
+    watchConsultationDraft(advisorSession);
   }
 
   function showTurnError(session, invalid) {
@@ -1253,6 +1256,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       source: selection ? selection.source : '', data: null, queue: [], inputs: {},
       prefillFacts: selection?.catalogProduct ? { model: selection.catalogProduct, ownership: selection.flow } : null
     };
+    trackConsultation('start', advisorSession);
     sendNextTurn(advisorSession);
   }
 
@@ -1564,13 +1568,15 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     formErr.appendChild(fallback);
   }
 
-  function submitContact(payload) {
+  function submitContact(payload, advisorSessionId) {
     if (!CONTACT_ENDPOINT) return Promise.reject(new Error('static'));
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, CONTACT_TIMEOUT_MS);
+    var headers = { 'Content-Type': 'application/json' };
+    if (advisorSessionId) headers['X-SM-Advisor-Session'] = advisorSessionId;
     return fetch(CONTACT_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify(payload),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (r) {
@@ -1755,7 +1761,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       setFormError(mode === 'partner' ? 'modal.failPartner' : 'modal.fail');
       toast(t(mode === 'partner' ? 'toast.failPartner' : 'toast.fail').replace('{email}', contactEmailFallback()));
     }
-    submitContact(payload).then(function (receipt) {
+    submitContact(payload, project && canTrackConsultation() ? metricSessionId(project.draftId) : '').then(function (receipt) {
       done(true, null, receipt);
     })['catch'](function (err) {
       done(false, err);
@@ -1889,6 +1895,14 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     fetch('/api/settings').then(function (r) { return r.json(); }).then(function (d) {
       projectProtocol = d && d.capabilities && d.capabilities.projectVersion;
       renderModelConsent(d?.capabilities?.advisor?.consentVersion);
+      metricsEnabled = d?.capabilities?.consultationMetrics === true;
+      if (canTrackConsultation()) {
+        watchConsultationCards();
+        if (advisorSession) {
+          trackConsultation('start', advisorSession);
+          watchConsultationDraft(advisorSession);
+        }
+      }
       var c = ((d || {}).settings || {}).contact || {};
       var eb = $('#siteEmailBiz'), e = $('#siteEmail'), p = $('#sitePhone');
       if (eb && c.email) { eb.textContent = c.email; eb.href = 'mailto:' + c.email; }
@@ -1925,6 +1939,82 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       }
     })['catch'](function () { /* 无后端则保持内置默认 */ });
   }
+
+  var metricsEnabled = false, metricCardObserver, metricDraftObserver;
+  var metricsSent = new Set();
+  var metricsTabId = '';
+
+  function canTrackConsultation() {
+    return metricsEnabled && /^https?:$/.test(location.protocol) &&
+      navigator.doNotTrack !== '1' && window.doNotTrack !== '1' && navigator.globalPrivacyControl !== true;
+  }
+
+  function metricSessionId(draftId) {
+    var id = typeof draftId === 'string' ? draftId.replace(/^prj-/, '') : '';
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id) ? id : '';
+  }
+
+  function sendMetric(event, id, flow, region, entry, card) {
+    if (!id || !canTrackConsultation()) return;
+    var key = id + ':' + event + (card ? ':' + region + ':' + card : '');
+    if (metricsSent.has(key)) return;
+    metricsSent.add(key);
+    var body = { v: 1, event: event, session: id, flow: flow, market: region, entry: entry };
+    if (card) body.card = card;
+    fetch('/api/advisor/events', { method: 'POST', keepalive: true, credentials: 'omit',
+      referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (response) { if (!response.ok) metricsSent.delete(key); })
+      .catch(function () { metricsSent.delete(key); });
+  }
+
+  function trackConsultation(event, session) {
+    if (!session) return;
+    var entry = (session.source || 'free').split(':')[0];
+    sendMetric(event, metricSessionId(session.draftId),
+      session.data?.flow || session.flow || 'other', session.market, entry);
+  }
+
+  function watchConsultationDraft(session) {
+    if (metricDraftObserver) metricDraftObserver.disconnect();
+    if (!canTrackConsultation() || !session?.data?.draft || !('IntersectionObserver' in window)) return;
+    var target = $('.result__grid', result);
+    if (!target) return;
+    metricDraftObserver = new IntersectionObserver(function (entries) {
+      if (advisorSession !== session || !result.classList.contains('is-done') || document.hidden) return;
+      if (entries.some(function (entry) { return entry.isIntersecting && entry.intersectionRatio >= 0.25; })) {
+        trackConsultation('draft', session);
+      }
+    }, { threshold: 0.25 });
+    metricDraftObserver.observe(target);
+  }
+
+  function watchConsultationCards() {
+    if (metricCardObserver) metricCardObserver.disconnect();
+    if (!canTrackConsultation() || !('IntersectionObserver' in window)) return;
+    if (!metricsTabId) {
+      try {
+        metricsTabId = metricSessionId(sessionStorage.getItem('sm-consultation-metrics')) || metricSessionId(makeSubmissionId());
+        if (metricsTabId) sessionStorage.setItem('sm-consultation-metrics', metricsTabId);
+      } catch (error) { metricsTabId ||= metricSessionId(makeSubmissionId()); }
+    }
+    var region = market.value;
+    metricCardObserver = new IntersectionObserver(function (entries) {
+      if (region !== market.value || document.hidden) return;
+      entries.forEach(function (entry) {
+        var card = entry.target;
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.35 || !card.isConnected) return;
+        sendMetric('impression', metricsTabId, $('button[data-flow]', card)?.dataset.flow || 'other',
+          region, 'card', card.dataset.card);
+      });
+    }, { threshold: 0.35 });
+    $$('#solTrack article[data-card], #robotGrid article[data-card]').forEach(function (card) { metricCardObserver.observe(card); });
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !canTrackConsultation()) return;
+    watchConsultationCards();
+    watchConsultationDraft(advisorSession);
+  });
 
   /* ── 场景方案卡：后台「场景方案」可编辑/添加，保存后前台动态渲染。
      拉取失败（静态托管 / file://）时保留 index.html 内置的静态卡片。 ── */
@@ -2121,6 +2211,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       }
     });
     addCatalogCards(grid);
+    watchConsultationCards();
     $('.directory a').hidden = $('#robots').hidden;
     track.scrollLeft = 0;
     track.dispatchEvent(new Event('scroll'));

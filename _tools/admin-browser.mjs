@@ -15,6 +15,7 @@ import { checkAdvisor, checkVersionedPlans } from './advisor-browser.mjs';
 import { checkOperations } from './advisor-operations-browser.mjs';
 import { checkModelConsent } from './advisor-consent-browser.mjs';
 import { checkProjectFollowup } from './project-followup-browser.mjs';
+import { checkAdvisorMetrics } from './advisor-metrics-browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'BrowserPass-12345';
@@ -102,6 +103,7 @@ const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], 
        卡 02 连续验证中文自由/合作/直接/超长与英日咨询共 7 次 POST，提高临时测试服限频阈值避免误撞 429。 */
     PRODUCTS_OVERLAY: '1', PRODUCTS_SYNC_ALLOW_APPLY: '1', CONTACT_RATE_MAX: '50',
     NOTIFY_WEBHOOK_URL: '', OFFSITE_DIR: '',
+    ADVISOR_METRICS_ENABLED: process.argv.includes('--metrics-only') ? '1' : '0',
   }),
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -226,6 +228,8 @@ try {
     await checkModelConsent({ send, check, base: BASE });
   } else if (process.argv.includes('--followup-only')) {
     await checkProjectFollowup({ send, check, base: BASE });
+  } else if (process.argv.includes('--metrics-only')) {
+    await checkAdvisorMetrics({ send, check, base: BASE, dataDir: DATA_DIR });
   } else {
 
   console.log('4) 线索表无内联事件，事件委托可用');

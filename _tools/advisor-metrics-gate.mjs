@@ -101,15 +101,37 @@ try {
   fs.writeFileSync(metricsDir, 'simulate unavailable event directory');
   await start();
   assert.equal((await event()).status, 503);
-  const response = await post('/api/contact', {
+  const project = {
     name: 'Sample', email: 'metrics-failure@example.test', lang: 'en', kind: 'client',
     elapsedMs: 9000, submissionId: 'metrics-fixture-outage',
     project: { v: 1, original: 'Chicago booth', market: 'US', flow: 'events', revision: 0,
       facts: { city: 'Chicago' }, customerConfirmed: true },
-  });
+  };
+  const contact = (body, session = fixture.session) => post('/api/contact', body, { 'x-sm-advisor-session': session });
+  const response = await contact(project);
   assert.equal(response.status, 202);
   assert.ok((await response.json()).id);
   console.log('✓ 采集目录不可用时仍真实建单');
+  await stop();
+
+  fs.unlinkSync(metricsDir);
+  fs.renameSync(metricsDir + '-fixture', metricsDir);
+  await start();
+  // The earlier success is counted only when its persisted receipt can be linked.
+  assert.equal((await contact(project)).status, 202);
+  assert.equal((await contact(project)).status, 202);
+  const second = { ...project, submissionId: 'metrics-fixture-second' };
+  assert.equal((await contact(second)).status, 202);
+  assert.equal((await contact({ ...project, submissionId: 'metrics-fixture-spam', website: 'fixture' })).status, 202);
+  assert.equal((await contact({ ...project, submissionId: 'metrics-fixture-unlinked' }, randomUUID())).status, 202);
+  assert.equal((await contact({ name: project.name, email: 'direct@example.test', message: 'direct fixture', kind: 'client' })).status, 202);
+  assert.equal(stored().filter(row => row.event === 'start').length, 1);
+  const linked = stored().filter(row => row.event === 'submitted');
+  assert.equal(linked.length, 2);
+  assert.equal(new Set(linked.map(row => row.session)).size, 1);
+  assert.equal(new Set(linked.map(row => row.project)).size, 2);
+  assert.ok(!fs.readFileSync(dayFile, 'utf8').includes(project.email));
+  console.log('✓ 真实项目回执、同会话两项目、重试去重，排除独立直联、垃圾和无会话记录');
 } finally {
   await stop();
   fs.rmSync(directory, { recursive: true, force: true });

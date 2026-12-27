@@ -13,6 +13,7 @@ const config = require('./config');
 const { readJsonBody, send } = require('./http');
 const notifySvc = require('./notify');
 const projectSvc = require('./advisor/project');
+const advisorMetrics = require('./advisor-metrics');
 
 /* IP 哈希盐：环境变量优先；未配置时在 DATA_DIR 生成一次并持久化，
    不再使用仓库里人人皆知的固定盐。旧线索里的哈希不会被“还原”，
@@ -93,6 +94,7 @@ async function handleContact(body, req) {
         return { status: 409, body: { error: 'submission was deleted', code: 'SUBMISSION_DELETED' } };
       }
       if (existing.lead.projectFingerprint === fp) {
+        if (!existing.lead.spam) advisorMetrics.linkProject(req, req.headers['x-sm-advisor-session'], existing.lead.id);
         return { status: 202, body: { ok: true, id: existing.lead.id, projectVersion: 1, replayed: true } };
       }
       return { status: 409, body: { error: 'submissionId reused with different payload', code: 'SUBMISSION_CONFLICT' } };
@@ -127,7 +129,10 @@ async function handleContact(body, req) {
       ua: clean(req.headers['user-agent'], 200),
     };
     try { appendLead(projLead); } catch (e) { console.error('[store]', e); return { status: 500, body: { error: 'storage failed' } }; }
-    if (!spam) notify(projLead);
+    if (!spam) {
+      advisorMetrics.linkProject(req, req.headers['x-sm-advisor-session'], projLead.id);
+      notify(projLead);
+    }
     else console.log('[contact] spam project dropped silently:', projLead.id);
     return { status: 202, body: { ok: true, id: projLead.id, projectVersion: 1, replayed: false } };
   }
