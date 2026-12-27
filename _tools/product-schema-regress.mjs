@@ -53,6 +53,31 @@ check('商品库超过 4MB 被拒绝', /4MB/.test(validateProducts({
   products: Array.from({ length: 140 }, (_, i) => Object.assign({}, heavy, { id: 'P-heavy-' + i })),
 })));
 
+const localized = (zh, en = zh, ja = zh) => ({ zh, en, ja });
+const profile = {
+  v: 1, spuId: 'CLEAN-101', model: 'Model M', brand: 'Fixture Brand', supplier: 'Internal Vendor',
+  categories: localized(['清洁', '洗地'], ['Cleaning', 'Floor scrubbers'], ['清掃', '床洗浄']),
+  specification: localized('双刷', 'Twin brushes', 'ブラシ2個'), images: ['/assets/img/eco-service.webp'],
+  documents: ['/assets/docs/example.pdf'], offers: { rent: localized('按项目评估', 'Scope by project', '案件ごとに確認') },
+};
+const product = copy({ sku: 'SCRUB-ONE', catalogProfile: profile });
+check('结构化商品与旧记录兼容', validateProducts({ products: [product, sample.products[1]] }) === null);
+check('同组商品可用不同 SKU', validateProducts({ products: [product, { ...product, id: 'P-SECOND', sku: 'SCRUB-TWO' }] }) === null);
+check('结构化 SKU 与既有 SKU 冲突被拒绝', /sku 重复/.test(validateProducts({
+  products: [copy({ sku: 'scrub-one', id: 'P-OLD' }), product],
+})));
+for (const [name, patch, field] of [
+  ['缺日文规格', { specification: { zh: '测试', en: 'Test' } }, 'specification'],
+  ['分类层级不一致', { categories: localized(['清洁'], ['Cleaning', 'Floor scrubbers'], ['清掃']) }, 'categories'],
+  ['非公开图片路径', { images: ['/server/data/products.json'] }, 'images'],
+  ['含凭证的资料链接', { documents: ['https://example.test/a.pdf?token=mock'] }, 'documents'],
+  ['非 HTTPS 的资料链接', { documents: ['javascript:noop'] }, 'documents'],
+  ['无租售方式', { offers: {} }, 'offers'],
+]) {
+  const error = validateProducts({ products: [{ ...product, catalogProfile: { ...profile, ...patch } }] });
+  check(name, String(error).includes(field), String(error));
+}
+
 const failed = results.filter((r) => !r.ok);
 if (failed.length) {
   console.error('✗ 商品 schema 回归失败：' + failed.length + ' 项');

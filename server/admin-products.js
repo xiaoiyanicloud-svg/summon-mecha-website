@@ -32,6 +32,21 @@ function readRaw(name) {
   catch (e) { return undefined; }
 }
 
+function removedProductReference(before, after) {
+  const kept = new Set(after.map(p => p?.id));
+  const removed = new Set(before.map(p => p?.id).filter(id => id && !kept.has(id)));
+  if (!removed.size) return '';
+  const knowledge = require('./advisor/knowledge');
+  const active = knowledge.activeDocument(knowledge.readRaw());
+  for (const group of knowledge.COLLECTIONS) {
+    for (const row of (active[group] || [])) {
+      if (removed.has(row?.productId) || (Array.isArray(row?.candidateIds) &&
+          row.candidateIds.some(id => removed.has(id)))) return row.id;
+    }
+  }
+  return '';
+}
+
 const FIELDS = ['name', 'scenarios', 'qty', 'scene', 'deploy', 'delivery', 'dailyRate', 'visible', 'sort'];
 
 /* 列表每行同时给出 base 值与 effective 值：编辑器用 base 做占位、用 effective 做初值。 */
@@ -91,6 +106,7 @@ function summary() {
     overrides: { version: ov.version, count: Object.keys(ov.items).length, siteOnly: ov.siteOnly.length, items: ov.items },
     products: list,
     localProducts: localProducts,
+    localVersion: String(localRaw?.version || ''),
     siteOnly: ov.siteOnly,
     orphans: effective ? effective.orphans : [],
     issues: issues,
@@ -194,6 +210,27 @@ async function handle(req, res, pathname, ip) {
     try {
       /* 先用合并层试一遍：坏条目只会被记 issue、回退 base，不会拖垮线上。 */
       const baseRaw = readRaw('products.base.json');
+      const prior = readRaw('products.overrides.json');
+      if (body.expectedVersion !== undefined && body.expectedVersion !== String(prior?.version || '')) {
+        return send(res, 409, { error: '官网差异已更新，请重新打开后编辑' });
+      }
+      const reference = removedProductReference(Array.isArray(prior?.siteOnly) ? prior.siteOnly : [], out.siteOnly);
+      if (reference) return send(res, 409, { error: '设备仍关联在线资料 ' + reference + '，可以先下架或撤回关联后再删除' });
+      const baseRows = Array.isArray(baseRaw?.products) ? baseRaw.products : [];
+      if (out.siteOnly.some(row => row?.catalogProfile)) {
+        const ids = new Set(baseRows.map(row => row.id));
+        const skus = new Set(baseRows.flatMap(row => [row.sku, row.sourceSkuId]).filter(Boolean).map(key => String(key).toLowerCase()));
+        for (const row of out.siteOnly) {
+          if (!row) continue;
+          const sku = String(row.sku || '').toLowerCase();
+          if (row.catalogProfile && (ids.has(row.id) || skus.has(sku))) {
+            return send(res, 400, { error: '商品编号或 SKU 已存在：' + row.id });
+          }
+          ids.add(row.id); skus.add(sku);
+        }
+        const profilesError = products.validateProducts({ products: out.siteOnly });
+        if (profilesError) return send(res, 400, { error: profilesError });
+      }
       const probe = overlay.merge(
         { version: baseRaw && baseRaw.version, products: baseRaw && Array.isArray(baseRaw.products) ? baseRaw.products : [] },
         out
@@ -212,6 +249,10 @@ async function handle(req, res, pathname, ip) {
   if (pathname === '/api/admin/products/local' && req.method === 'PUT') {
     const body = await readBody(req, res, LOCAL_PRODUCTS_MAX_BYTES); if (body === null) return true;
     if (!Array.isArray(body.products)) return send(res, 400, { error: 'products 必须是数组' });
+    const prior = readRaw('products.json');
+    if (body.expectedVersion !== undefined && body.expectedVersion !== String(prior?.version || '')) {
+      return send(res, 409, { error: '本地机型库已更新，请重新打开后编辑' });
+    }
     const stamp = Date.now();
     const list = body.products.map(function (raw, i) {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
@@ -234,6 +275,8 @@ async function handle(req, res, pathname, ip) {
       source: 'admin-local',
       products: list,
     };
+    const reference = removedProductReference(Array.isArray(prior?.products) ? prior.products : [], list);
+    if (reference) return send(res, 409, { error: '设备仍关联在线资料 ' + reference + '，可以先下架或撤回关联后再删除' });
     if (list.length > 0) {
       const err = products.validateProducts(payload);
       if (err) return send(res, 400, { error: err });

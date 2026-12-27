@@ -120,6 +120,10 @@ function route(req, res) {
   if (pathname === '/api/content/solutions' && req.method === 'GET') {
     return send(res, 200, { solutions: require('./content').getSolutions() });
   }
+  if (pathname === '/api/content/catalog' && req.method === 'GET') {
+    try { return send(res, 200, { items: products.publicCatalog() }, { 'Cache-Control': 'no-store' }); }
+    catch { return send(res, 503, { error: 'catalog unavailable' }); }
+  }
 
   /* 管理后台（登录 + 会话内 API + 页面） */
   if (pathname === '/admin' || pathname.startsWith('/admin/')

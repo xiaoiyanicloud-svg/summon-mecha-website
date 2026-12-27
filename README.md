@@ -125,6 +125,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── limits.js               # 单桶/双桶限频
 │   ├── net.js                  # 客户端 IP / 代理信任
 │   ├── products.js             # 商品库读取（stat 预检 4MB）
+│   ├── product-profile.js      # 结构化商品字段校验与公开投影
 │   ├── product-schema.js       # 商品库字段完整性 + 4MB/1000 条/单字段长度上限（后台导入 / 同步工具共用）
 │   ├── product-source.js       # main 商品契约 → 官网 catalog 适配（三语 / 单条隔离 / 价格类型）
 │   ├── products-overlay.js     # base + overrides 合并（官网差异编辑，不污染主库）
@@ -522,6 +523,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | `/api/health` | GET | 存活探针 `{ok,uptime,ts}` |
 | `/api/contact` | POST | 线索收集：校验 → 蜜罐/速度反垃圾 → `server/data/leads.jsonl` 落盘 → 可选 Webhook 通知。蜜罐命中返回假成功（202），非法请求 400，超频 429 |
 | `/api/advisor/turn` | POST | 公开多轮咨询仅用本地规则，返回客户事实、下一问、评估草案和待核实项。咨询轮次本身不会写入线索。 |
+| `/api/content/catalog` | GET | 已上架的结构化商品，每次最多 24 款，仅公开三语名称、分类、规格、租售说明和附件。供应方只在后台维护。 |
 | `/api/recommend` | POST | 旧页面兼容入口。接收 `need` 与 `lang`，用本地规则返回四段三语评估提示及 `ref`、`source`、`mode`、`reasonCode`。 |
 | `/media/main/*` | GET/HEAD | 主库图片同源代理（`MAIN_MEDIA_BASE` 留空即关闭）。只转发白名单 host + 路径前缀下的位图，不跟 302、不转发凭证，SVG 415、超大 413、404/超时 302 到 `/assets/img/logo-mark.png`。详见 `docs/MAIN-RUNBOOK.md` |
 

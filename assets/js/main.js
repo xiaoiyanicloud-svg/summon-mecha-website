@@ -944,7 +944,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
           v: 1,
           market: d.market === 'US' ? 'US' : 'global',
           flow: d.flow || 'other',
-          cardId: selection && selection.source ? selection.source.replace(/^card:/, '') : '',
+          cardId: selection && selection.source && !selection.catalogProduct ? selection.source.replace(/^card:/, '') : '',
           revision: d.revision || 0,
           original: advisorSession.original || lastNeed || input.value.trim(),
           facts: d.confirmed || {},
@@ -1179,7 +1179,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     var item = session.queue[0];
     var body = {
       v: 1, lang: session.lang, market: session.market, original: session.original,
-      flow: prev ? prev.flow : session.flow, facts: prev ? prev.confirmed : {},
+      flow: prev ? prev.flow : session.flow, facts: prev ? prev.confirmed : (session.prefillFacts || {}),
       skipped: prev ? prev.skipped : [], utterance: item ? item.text : session.freshCheck ? '' : session.original,
       revision: prev ? prev.revision + 1 : 0, turnCount: prev ? prev.revision + 2 : 1,
       remoteAllowed: !!(remoteConsent && remoteConsent.checked && consentVersion && !item && !session.freshCheck)
@@ -1250,7 +1250,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     advisorSession = {
       draftId: makeSubmissionId(), original: need, lang: window.I18N ? window.I18N.lang : 'zh',
       market: market.value, flow: selection ? selection.flow : undefined,
-      source: selection ? selection.source : '', data: null, queue: [], inputs: {}
+      source: selection ? selection.source : '', data: null, queue: [], inputs: {},
+      prefillFacts: selection?.catalogProduct ? { model: selection.catalogProduct, ownership: selection.flow } : null
     };
     sendNextTurn(advisorSession);
   }
@@ -2018,6 +2019,67 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch];
     });
   }
+  var curatedProducts = [];
+  function addCatalogCards(grid) {
+    if (!curatedProducts.length) return;
+    var lang = window.I18N.lang;
+    var fragment = document.createDocumentFragment();
+    curatedProducts.forEach(function (product) {
+      var name = pickLangObj(product.name, lang) || product.id;
+      var card = document.createElement('article');
+      card.className = 'ind ind--robot in';
+      card.dataset.catalogId = product.id;
+      if (Array.isArray(product.images) && typeof product.images[0] === 'string' && product.images[0].startsWith('/assets/img/')) {
+        var media = document.createElement('div');
+        media.className = 'ind__media';
+        var image = document.createElement('img');
+        image.src = product.images[0];
+        image.alt = name;
+        image.loading = 'lazy';
+        image.width = 1280;
+        image.height = 720;
+        media.appendChild(image);
+        card.appendChild(media);
+      }
+      var body = document.createElement('div');
+      body.className = 'ind__body';
+      function paragraph(tag, text, className) {
+        var el = document.createElement(tag);
+        if (className) el.className = className;
+        el.textContent = text;
+        body.appendChild(el);
+      }
+      paragraph('span', (product.categories?.[lang] || []).join(' / '), 'tag');
+      paragraph('h3', name);
+      paragraph('p', [product.brand, product.model].filter(Boolean).join(' · '));
+      paragraph('p', pickLangObj(product.specification, lang));
+      (product.documents || []).slice(0, 6).forEach(function (path) {
+        if (typeof path !== 'string' || !/^(?:https:\/\/|\/assets\/docs\/)/i.test(path)) return;
+        var doc = document.createElement('a');
+        doc.href = path;
+        doc.target = '_blank';
+        doc.rel = 'noopener noreferrer';
+        doc.textContent = t('robot.catalogDocument');
+        body.appendChild(doc);
+      });
+      ['rent', 'buy'].forEach(function (mode) {
+        if (!product.offers?.[mode]) return;
+        paragraph('p', pickLangObj(product.offers[mode], lang));
+        var action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'card__quote';
+        action.dataset.flow = mode;
+        action.dataset.name = name;
+        action.dataset.catalogProduct = product.id;
+        action.textContent = t('directory.' + mode);
+        body.appendChild(action);
+      });
+      card.appendChild(body);
+      fragment.appendChild(card);
+    });
+    grid.prepend(fragment);
+    grid.closest('section').hidden = false;
+  }
   function renderSolutions() {
     var track = $('#solTrack');
     var grid = $('#robotGrid');
@@ -2058,6 +2120,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         container.replaceChildren.apply(container, group.map(function (c) { return c.node; }));
       }
     });
+    addCatalogCards(grid);
     $('.directory a').hidden = $('#robots').hidden;
     track.scrollLeft = 0;
     track.dispatchEvent(new Event('scroll'));
@@ -2222,11 +2285,20 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     selectService({
       flow: button.dataset.flow,
       name: button.dataset.device ? button.textContent : button.dataset.name,
-      source: card ? 'card:' + card.dataset.card : 'directory:' + (button.dataset.device || button.dataset.flow)
+      source: button.dataset.catalogProduct ? 'catalog:' + button.dataset.catalogProduct
+        : card ? 'card:' + card.dataset.card : 'directory:' + (button.dataset.device || button.dataset.flow),
+      catalogProduct: button.dataset.catalogProduct
     });
   });
   document.addEventListener('langchange', updatePrompt);
   safe(applyMarket);
+  if (/^https?:$/.test(location.protocol)) {
+    fetch('/api/content/catalog').then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
+      if (!Array.isArray(data?.items)) return;
+      curatedProducts = data.items.filter(function (product) { return product && typeof product.id === 'string'; });
+      renderSolutions();
+    })['catch'](function () { /* 静态类型卡保持可用 */ });
+  }
   try {
     var savedConsultations = JSON.parse(sessionStorage.getItem(CONSULT_DRAFT_KEY) || '[]');
     if (Array.isArray(savedConsultations)) consultDrafts = savedConsultations.filter(function (d) {

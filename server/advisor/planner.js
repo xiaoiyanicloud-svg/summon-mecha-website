@@ -21,6 +21,7 @@ function lookupCatalogModel(catalog, modelName) {
     const p = catalog[i];
     if (!p || typeof p !== 'object' || !normalized(p.id) || p.visible === false || p.isolated) continue;
     const names = p.name && typeof p.name === 'object' ? [p.name.zh, p.name.en, p.name.ja] : [p.name];
+    if (p.catalogProfile) names.push(p.catalogProfile.model);
     const aliases = Array.isArray(p.aliases) ? p.aliases : [];
     const rank = [p.id, p.sku, p.sourceSkuId].some(v => normalized(v) === target) ? 1
       : names.concat(aliases).some(v => normalized(v) === target) ? 0 : -1;
@@ -74,7 +75,9 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
 
   /* 1. 机型匹配（目录外绝不偷偷替换） */
   const match = lookupCatalogModel(catalog, c.model);
-  const matchedProduct = match.product;
+  const allowsMode = product => !product?.catalogProfile || !['rent', 'buy'].includes(c.ownership) ||
+    !!product.catalogProfile.offers[c.ownership];
+  const matchedProduct = allowsMode(match.product) ? match.product : null;
   const scene = selectScene(kb.scenes, flow, c.taskGoal);
   const evidence = matchEvidence({ knowledge: kb, product: matchedProduct, confirmed: c, market, flow, guaranteeAsk, now });
   if (c.model && matchedProduct) {
@@ -91,6 +94,8 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
     trace.push({ step: 'planner.catalog', status: 'matched', id: matchedProduct.id });
   } else if (match.ambiguous) {
     pending.push(langPick({ zh: '有多个匹配机型，请确认具体型号或设备编号。', en: 'Multiple models match. Please confirm the model or device ID.', ja: '複数の機種が該当します。機種名または機材IDをご確認ください。' }, useLang));
+  } else if (match.product) {
+    pending.push(langPick({ zh: '该机型当前未列出所选租购方式，请由顾问确认。', en: 'This model is not listed for the selected rental or purchase mode. An advisor can confirm.', ja: 'この機種は選択したレンタル・購入方法に未掲載です。担当者にご確認ください。' }, useLang));
   } else if (c.model) {
     pending.push(langPick({
       zh: '型号 ' + c.model + ' 不在当前已发布目录中，需顾问核实适配性与资源',
@@ -101,7 +106,7 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
   } else if (scene && !scene.assessmentOnly && ['rent', 'buy'].includes(c.ownership) && !c.serviceOnly) {
     const allowed = new Set(scene.candidateIds);
     const eligible = new Map((catalog || []).filter(p => p && allowed.has(p.id) &&
-      p.visible !== false && !p.isolated).map(p => [p.id, p]));
+      p.visible !== false && !p.isolated && allowsMode(p)).map(p => [p.id, p]));
     for (const id of new Set(scene.candidateIds)) {
       const product = eligible.get(id);
       if (!product) continue;

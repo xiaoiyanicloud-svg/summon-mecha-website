@@ -799,6 +799,9 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 .advisor-fact-edit input,.advisor-fact-edit select{ display:block; max-width:100%; }
 .advisor-confirm{ display:flex; align-items:baseline; gap:8px; margin-top:12px; font-size:.875rem; }
 .advisor-confirm input{ flex:none; }
+[data-catalog-id] .ind__media img{ width:100%; height:100%; object-fit:cover; }
+[data-catalog-id] .ind__body > a{ color:var(--blue-ink); text-decoration:underline; }
+[data-catalog-id] .ind__body > p{ overflow-wrap:anywhere; }
 .advisor-model{ min-width:0; overflow-wrap:anywhere; }
 .advisor-model input{ margin-right:6px; }
 #smConsultDrafts > span{ display:flex; flex-wrap:wrap; gap:6px; }

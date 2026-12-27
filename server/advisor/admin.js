@@ -32,7 +32,7 @@ async function handle(req, res, pathname, ip) {
   }
   if (pathname === '/api/admin/advisor/knowledge/preview' && req.method === 'POST') {
     const body = await readBody(req, res, 512 * 1024); if (body === null) return true;
-    const validation = knowledge.publishError(body.knowledge, require('../products').all(), require('../content').getSolutions());
+    const validation = knowledge.publishError(body.knowledge, require('../products').allIncludingHidden(), require('../content').getSolutions());
     return send(res, validation ? 422 : 200, validation ? { error: validation } : { ok: true });
   }
   if (pathname === '/api/admin/advisor/knowledge/history' && req.method === 'GET') {
@@ -48,7 +48,7 @@ async function handle(req, res, pathname, ip) {
     const err = knowledge.validateKnowledge(data);
     if (err) return send(res, 422, { error: err });
     const active = knowledge.activeDocument(data);
-    const validation = knowledge.publishError(active, require('../products').all(), require('../content').getSolutions());
+    const validation = knowledge.publishError(active, require('../products').allIncludingHidden(), require('../content').getSolutions());
     if (validation) return send(res, 422, { error: validation });
     configHistory.snapshot('advisor-knowledge', previous);
     const saved = knowledge.save(data, { active: Object.assign({}, active, { version: 'kb-' + require('crypto').randomUUID() }) });
@@ -93,7 +93,7 @@ async function handle(req, res, pathname, ip) {
           }
         }
         const validation = knowledge.publishError(body.sceneId === undefined && body.collection === undefined ? doc : active,
-          require('../products').all(), require('../content').getSolutions());
+          require('../products').allIncludingHidden(), require('../content').getSolutions());
         if (validation) return send(res, 422, { error: validation });
       }
       if (prev && prev.version && prev.version !== 'empty') configHistory.snapshot('advisor-knowledge', prev);

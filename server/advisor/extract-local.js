@@ -110,6 +110,7 @@ function detectModel(text, catalog) {
       const p = catalog[i];
       if (!p || typeof p !== 'object' || p.visible === false || p.isolated) continue;
       if (typeof p.sku === 'string' && p.sku.trim().length >= 2) candidates.push(p.sku.trim());
+      if (typeof p.catalogProfile?.model === 'string') candidates.push(p.catalogProfile.model);
       if (Array.isArray(p.aliases)) {
         for (const alias of p.aliases) if (typeof alias === 'string' && alias.trim().length >= 2) candidates.push(alias.trim());
       }

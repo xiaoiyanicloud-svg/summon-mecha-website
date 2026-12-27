@@ -3,7 +3,6 @@ import { api, esc, toast } from './app-core.js';
 
 var I18N = [['name', '名称'], ['scene', '部署场景'], ['deploy', '部署计划'], ['delivery', '服务包含']];
 var LANGS = [['zh', '中文'], ['en', 'English'], ['ja', '日本語']];
-var KB_TABS = [['skills', '技能证据'], ['coverage', '城市覆盖'], ['rates', '核验费率'], ['schedules', '可用档期']];
 var S = null;
 var items = {};
 var siteOnly = [];
@@ -12,10 +11,9 @@ var openKey = '';
 var openModelIdx = -1;
 var modelLang = 'zh';
 var modelDirty = false;
+var modelFilter = { text: '', state: 'all', mode: 'all', category: '' };
+var stableModelIds = new Set();
 var lastSync = null;
-var kbData = null;
-var kbDirty = false;
-var kbTab = 'skills';
 var prodSub = 'models';
 
 export function renderProducts() {
@@ -24,16 +22,13 @@ export function renderProducts() {
   Promise.all([
     api('/api/admin/products'),
     api('/api/admin/products/status'),
-    api('/api/admin/advisor/knowledge').catch(function () { return null; }),
   ]).then(function (r) {
     S = { summary: r[0], status: r[1] };
-    kbData = r[2] && r[2].knowledge ? r[2].knowledge : { skills: [], coverage: [], rates: [], schedules: [], scenes: [] };
-    ['skills', 'coverage', 'rates', 'schedules', 'scenes'].forEach(function (k) { if (!Array.isArray(kbData[k])) kbData[k] = []; });
     items = JSON.parse(JSON.stringify((r[0].overrides && r[0].overrides.items) || {}));
     siteOnly = JSON.parse(JSON.stringify(r[0].siteOnly || []));
     localModels = JSON.parse(JSON.stringify(r[0].localProducts || []));
+    stableModelIds = new Set(activeModels().map(function (model) { return model.id; }));
     modelDirty = false;
-    kbDirty = false;
     draw(el);
   }).catch(function (e) { el.innerHTML = '<p class="danger">' + esc(e.message) + '</p>'; });
 }
@@ -114,7 +109,8 @@ function modelEditorHtml(m, i) {
     + '<button type="button" class="btn btn--ghost btn--sm" data-mact="filllang" data-mi="' + i + '">中文补齐空白英/日</button>'
     + '</div>'
     + '<div class="ai-grid mb-10">'
-    + '<label class="form-field">机型 ID / SKU<input class="input-code" data-mf="id" data-mi="' + i + '" value="' + esc(m.id || '') + '" placeholder="P-unitree-g1"/></label>'
+    + '<label class="form-field">机型内部编号<input class="input-code" data-mf="id" data-mi="' + i + '" value="' + esc(m.id || '') + '" placeholder="P-unitree-g1"' + (stableModelIds.has(m.id) ? ' readonly' : '') + '/></label>'
+    + '<label class="form-field">SKU<input class="input-code" data-mf="sku" value="' + esc(m.sku || '') + '"/></label>'
     + '<label class="form-field">推荐数量<input data-mf="qty" data-mi="' + i + '" value="' + esc(m.qty || '') + '" placeholder="×1 / ×2"/></label>'
     + '<label class="form-field">日租金（数字）<input data-mf="dailyRate" data-mi="' + i + '" value="' + (m.dailyRate === null || m.dailyRate === undefined ? '' : esc(m.dailyRate)) + '" placeholder="面议留空"/></label>'
     + '<label class="form-field">匹配关键词（逗号分隔）<input class="input-code" data-mf="scenarios" data-mi="' + i + '" value="' + esc((m.scenarios || []).join(', ')) + '" placeholder="展会, 迎宾, 人形"/></label>'
@@ -133,7 +129,34 @@ function modelEditorHtml(m, i) {
     });
     h += '</div></div>';
   });
-  return h;
+  return h + commercialEditor(m);
+}
+
+function commercialEditor(m) {
+  var data = m.catalogProfile || {};
+  function input(key, label) {
+    return '<label class="form-field">' + label + '<input data-commercial="' + key + '" value="' + esc(data[key] || '') + '"></label>';
+  }
+  return '<details class="fold"' + (m.catalogProfile ? ' open' : '') + '><summary class="fold__sum">商品、规格与公开资料</summary><div class="fold__body">'
+    + '<label class="checkbox-line"><input type="checkbox" data-commercial="enabled"' + (m.catalogProfile ? ' checked' : '') + '> 填写商品档案并用于官网展示</label>'
+    + '<div class="grid-2">' + input('spuId', '商品组编号（SPU）') + input('model', '制造商型号')
+    + input('brand', '品牌') + input('supplier', '供应方（仅后台）') + '</div>'
+    + ['images', 'documents'].map(function (key) {
+      return '<label class="form-field">' + (key === 'images' ? '图片资源路径（每行一条）' : '公开技术资料链接（每行一条）')
+        + '<textarea data-commercial="' + key + '" rows="2">' + esc((data[key] || []).join('\n')) + '</textarea></label>';
+    }).join('')
+    + '<div class="row row--wrap">' + [['rent', '可咨询租赁'], ['buy', '可咨询采购']].map(function ([key, label]) {
+      return '<label class="checkbox-line"><input type="checkbox" data-commercial="' + key + '"' +
+        (data.offers?.[key] ? ' checked' : '') + '> ' + label + '</label>';
+    }).join('') + '</div>'
+    + LANGS.map(function ([lang, title]) {
+      var fields = [['categories', '分类（用 / 分隔层级）', (data.categories?.[lang] || []).join(' / ')],
+        ['specification', '规格说明', data.specification?.[lang]], ['rentTerms', '租赁说明', data.offers?.rent?.[lang]],
+        ['buyTerms', '采购说明', data.offers?.buy?.[lang]]];
+      return '<fieldset class="card"><legend>' + title + '</legend><div class="grid-2">' + fields.map(function ([key, label, value]) {
+        return '<label class="form-field">' + label + '<input data-commercial="' + key + '-' + lang + '" value="' + esc(value || '') + '"></label>';
+      }).join('') + '</div></fieldset>';
+    }).join('') + '</div></details>';
 }
 
 function modelsPaneHtml() {
@@ -148,12 +171,20 @@ function modelsPaneHtml() {
   if (!list.length) {
     h += '<div class="panel"><p class="empty-state">暂未添加自建机型。点击右上角「＋ 新增机型」即可录入并供 AI 推荐引用。</p></div>';
   } else {
+    var categories = Array.from(new Set(list.flatMap(function (model) { return model.catalogProfile?.categories?.zh || []; }))).sort();
+    h += '<div class="form-grid mb-10">'
+      + '<label class="form-field">搜索机型<input data-model-filter="text" value="' + esc(modelFilter.text) + '" placeholder="名称、SKU、品牌、供应方"></label>'
+      + '<label class="form-field">分类<select data-model-filter="category"><option value="">全部分类</option>' +
+      categories.map(function (c) { return '<option value="' + esc(c) + '"' + (modelFilter.category === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>'
+      + '<label class="form-field">状态<select data-model-filter="state">' + filterOptions('state', [['all', '全部状态'], ['visible', '上架'], ['hidden', '隐藏']]) + '</select></label>'
+      + '<label class="form-field">租售<select data-model-filter="mode">' + filterOptions('mode', [['all', '全部方式'], ['rent', '租赁'], ['buy', '采购']]) + '</select></label></div>';
     h += '<div class="table-wrap"><table class="table"><thead><tr><th>ID / SKU</th><th>机型名称</th><th>关键词</th><th>数量</th><th>日租金</th><th>状态</th><th></th></tr></thead><tbody>';
     list.forEach(function (m, i) {
       var miss = modelMiss(m);
-      h += '<tr><td class="nowrap"><code>' + esc(m.id || '—') + '</code></td>'
+      h += '<tr data-model-row="' + i + '"><td class="nowrap"><code>' + esc(m.id || '—') + '</code><div>' + esc(m.sku || '') + '</div></td>'
         + '<td>' + esc(nm(m.name) || '（未命名）') + '<div class="badge badge--muted">' + esc((m.name && m.name.en) || '') + '</div></td>'
-        + '<td>' + esc((m.scenarios || []).slice(0, 4).join(' / ') || '—') + '</td>'
+        + '<td>' + esc(m.catalogProfile ? [m.catalogProfile.brand].concat(m.catalogProfile.categories.zh).join(' / ') :
+          (m.scenarios || []).slice(0, 4).join(' / ') || '—') + '</td>'
         + '<td class="nowrap">' + esc(m.qty || '—') + '</td>'
         + '<td class="nowrap">' + esc(rate(m.dailyRate)) + '</td>'
         + '<td>' + chip(m.visible !== false ? 'success' : 'muted', m.visible !== false ? '上架' : '隐藏')
@@ -165,7 +196,7 @@ function modelsPaneHtml() {
         + '<button type="button" class="btn btn--danger btn--sm" data-mact="del" data-mi="' + i + '">删除</button>'
         + '</td></tr>';
       if (openModelIdx === i) {
-        h += '<tr class="detail-row"><td colspan="7">' + modelEditorHtml(m, i) + '</td></tr>';
+        h += '<tr class="detail-row" data-model-row="' + i + '"><td colspan="7">' + modelEditorHtml(m, i) + '</td></tr>';
       }
     });
     h += '</tbody></table></div>';
@@ -173,94 +204,30 @@ function modelsPaneHtml() {
   return h;
 }
 
-function kbStatusChip(st) {
-  if (st === 'published') return chip('success', '已发布');
-  if (st === 'revoked') return chip('danger', '已撤回');
-  return chip('muted', '草稿');
+function filterOptions(key, options) {
+  return options.map(function ([value, label]) {
+    return '<option value="' + value + '"' + (modelFilter[key] === value ? ' selected' : '') + '>' + label + '</option>';
+  }).join('');
 }
 
-function kbTableHtml(cat) {
-  var rows = (kbData && Array.isArray(kbData[cat])) ? kbData[cat] : [];
-  if (!rows.length) return '<div class="panel"><p class="empty-state">该分类暂无记录。可使用下方快速录入或点击「加载演示样本」。</p></div>';
-  var cols = {
-    skills: ['ID', '型号', '固件', '任务', '证据', '状态', '有效期'],
-    coverage: ['ID', '城市', '服务商', '备注', '状态', '有效期'],
-    rates: ['ID', '标签', '城市', '金额', '计价', '状态', '有效期'],
-    schedules: ['ID', '城市', '可用台数', '备注', '状态', '有效期'],
-  }[cat];
-  var h = '<div class="table-wrap"><table class="table table--compact"><thead><tr>'
-    + cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '<th></th></tr></thead><tbody>';
-  rows.forEach(function (it, idx) {
-    var st = it.status || 'draft';
-    var nextLabel = st === 'published' ? '撤回' : '发布';
-    var cells = '';
-    if (cat === 'skills') {
-      cells = '<td><code>' + esc(it.id) + '</code></td><td>' + esc(it.model) + '</td><td>' + esc(it.firmware || '—') + '</td><td>' + esc(it.task) + '</td><td>' + esc(it.evidence || '—') + '</td>';
-    } else if (cat === 'coverage') {
-      cells = '<td><code>' + esc(it.id) + '</code></td><td>' + esc(it.city) + '</td><td>' + esc(it.providerName) + '</td><td class="cell-muted">' + esc(it.internalNote || '—') + '</td>';
-    } else if (cat === 'rates') {
-      var amt = (it.currency || 'USD') + ' ' + ((it.currency === 'JPY' ? it.amountMinor : (it.amountMinor / 100)).toLocaleString('en-US'));
-      cells = '<td><code>' + esc(it.id) + '</code></td><td>' + esc(it.label) + '</td><td>' + esc(it.city || '全部') + '</td><td>' + esc(amt) + '</td><td>' + esc(it.unit) + '</td>';
-    } else {
-      cells = '<td><code>' + esc(it.id) + '</code></td><td>' + esc(it.city) + '</td><td>' + esc(String(it.availableUnits)) + '</td><td class="cell-muted">' + esc(it.internalNote || '—') + '</td>';
-    }
-    h += '<tr>' + cells
-      + '<td>' + kbStatusChip(st) + '</td>'
-      + '<td class="nowrap cell-muted">' + esc(it.validUntil || '长期') + '</td>'
-      + '<td class="nowrap">'
-      + '<button type="button" class="btn btn--ghost btn--sm" data-kact="toggle" data-kcat="' + cat + '" data-ki="' + idx + '">' + nextLabel + '</button> '
-      + '<button type="button" class="btn btn--danger btn--sm" data-kact="del" data-kcat="' + cat + '" data-ki="' + idx + '">删除</button>'
-      + '</td></tr>';
+function applyModelFilters(el) {
+  var models = activeModels();
+  var query = modelFilter.text.trim().toLowerCase();
+  el.querySelectorAll('[data-model-row]').forEach(function (row) {
+    var p = models[Number(row.dataset.modelRow)];
+    var meta = p.catalogProfile || {};
+    var type = p.visible === false ? 'hidden' : 'visible';
+    var words = [p.id, p.sku, nm(p.name), p.name?.en, p.name?.ja, meta.brand, meta.model, meta.supplier, meta.spuId,
+      ...(meta.categories?.zh || []), ...(p.scenarios || [])].filter(Boolean).join(' ').toLowerCase();
+    row.hidden = (query && !words.includes(query)) || (modelFilter.state !== 'all' && modelFilter.state !== type)
+      || (modelFilter.mode !== 'all' && !meta.offers?.[modelFilter.mode])
+      || (modelFilter.category && !(meta.categories?.zh || []).includes(modelFilter.category));
   });
-  return h + '</tbody></table></div>';
 }
-
-function kbQuickAddHtml(cat) {
-  var fields = '';
-  if (cat === 'skills') {
-    fields = '<input data-kf="model" class="min-110 grow" placeholder="型号（如 G1）"/>'
-      + '<input data-kf="firmware" class="min-110" placeholder="固件（可选）"/>'
-      + '<input data-kf="task" class="min-110 grow" placeholder="任务（如 英文讲解）"/>'
-      + '<input data-kf="evidence" class="min-110 grow" placeholder="测试证据编号/说明"/>';
-  } else if (cat === 'coverage') {
-    fields = '<input data-kf="city" class="min-110 grow" placeholder="城市（如 Las Vegas）"/>'
-      + '<input data-kf="providerName" class="min-110 grow" placeholder="服务商名称"/>'
-      + '<input data-kf="internalNote" class="min-110 grow" placeholder="内部备注（仅后台可见）"/>';
-  } else if (cat === 'rates') {
-    fields = '<input data-kf="label" class="min-110 grow" placeholder="费率项（如 展位参考日租）"/>'
-      + '<input data-kf="city" class="min-110" placeholder="城市（如 Las Vegas）"/>'
-      + '<select data-kf="currency" class="fixed-120"><option value="USD">USD</option><option value="CNY">CNY</option><option value="JPY">JPY</option><option value="EUR">EUR</option></select>'
-      + '<input data-kf="amount" type="number" class="min-110" placeholder="金额（元/美元）"/>'
-      + '<select data-kf="unit" class="fixed-120"><option value="day">/ day</option><option value="project">/ project</option><option value="unit">/ unit</option></select>';
-  } else {
-    fields = '<input data-kf="city" class="min-110 grow" placeholder="城市（如 Las Vegas）"/>'
-      + '<input data-kf="availableUnits" type="number" min="0" class="min-110" placeholder="可用台数"/>';
-  }
-  return '<div class="card mt-12"><div class="panel__title">快速新增条目</div>'
-    + '<div class="form-grid form-grid--center" id="kbAddForm">'
-    + fields
-    + '<input data-kf="validUntil" type="date" class="fixed-140" title="有效期至"/>'
-    + '<button type="button" class="btn btn--ghost" data-kact="add" data-kcat="' + cat + '">＋ 加入列表</button>'
-    + '</div></div>';
-}
-
 function knowledgePaneHtml() {
-  var kb = kbData || { skills: [], coverage: [], rates: [], schedules: [] };
-  return '<div class="toolbar">'
-    + '<div class="filter-bar mb-0">'
-    + KB_TABS.map(function (t) {
-      return '<button type="button" class="filter-pill' + (kbTab === t[0] ? ' is-active' : '') + '" data-kact="tab" data-kcat="' + t[0] + '">' + t[1] + ' (' + (kb[t[0]] || []).length + ')</button>';
-    }).join('')
-    + '</div>'
-    + '<span class="toolbar__group"><span id="kbErr" class="danger-small"></span>'
-    + '<button type="button" class="btn btn--ghost btn--sm" data-kact="sample">加载演示样本</button>'
-    + '<button type="button" class="btn' + (kbDirty ? ' btn--dirty' : '') + '" id="kbSave">' + (kbDirty ? '保存能力库 ●' : '保存能力库') + '</button></span></div>'
-    + kbTableHtml(kbTab)
-    + kbQuickAddHtml(kbTab)
-    + '<details class="fold mt-12"><summary class="fold__sum">高级 · 检视 / 批量粘贴原始 JSON</summary><div class="fold__body">'
-    + '<textarea id="kbJson" class="input-code ai-prompt" rows="8" data-kf="json">' + esc(JSON.stringify(kb, null, 2)) + '</textarea>'
-    + '<div class="mt-6"><button type="button" class="btn btn--ghost btn--sm" data-kact="applyjson">应用 JSON 到上方列表</button></div>'
-    + '</div></details>';
+  return '<div class="card"><div class="panel__title">交付证据</div>'
+    + '<p class="panel__note">技能、地区覆盖、费率和可用时段在小召工作台分开维护。发布时核验机型、任务和证据有效期。</p>'
+    + '<button type="button" class="btn" id="openEvidenceWorkspace">打开证据编辑器</button></div>';
 }
 
 function syncPaneHtml() {
@@ -387,7 +354,12 @@ function readModelFromEditor(el, m) {
     copy[f][lg] = inp.value.trim();
   });
   var idInp = el.querySelector('[data-mf="id"]');
-  if (idInp) { copy.id = idInp.value.trim(); copy.sku = copy.id; copy.sourceSkuId = copy.id; }
+  if (idInp) {
+    copy.id = idInp.value.trim();
+    if (!stableModelIds.has(m.id)) copy.sourceSkuId = copy.id;
+  }
+  var skuInp = el.querySelector('[data-mf="sku"]');
+  if (skuInp) copy.sku = skuInp.value.trim() || copy.id;
   var qtyInp = el.querySelector('[data-mf="qty"]'); if (qtyInp) copy.qty = qtyInp.value.trim();
   var scInp = el.querySelector('[data-mf="scenarios"]'); if (scInp) copy.scenarios = scInp.value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
   var rn = el.querySelector('[data-mf="rateNull"]'), dr = el.querySelector('[data-mf="dailyRate"]');
@@ -395,6 +367,21 @@ function readModelFromEditor(el, m) {
   else if (dr && dr.value.trim() !== '') copy.dailyRate = Number(dr.value.trim());
   else copy.dailyRate = null;
   var vis = el.querySelector('[data-mf="visible"]'); if (vis) copy.visible = vis.checked;
+  var control = key => el.querySelector('[data-commercial="' + key + '"]');
+  if (control('enabled')?.checked) {
+    var text = key => control(key).value.trim();
+    var lines = key => text(key).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    var localized = (key, transform = value => value) => Object.fromEntries(
+      LANGS.map(([lang]) => [lang, transform(text(key + '-' + lang))]));
+    var offers = {};
+    if (control('rent').checked) offers.rent = localized('rentTerms');
+    if (control('buy').checked) offers.buy = localized('buyTerms');
+    copy.catalogProfile = {
+      v: 1, spuId: text('spuId'), model: text('model'), brand: text('brand'), supplier: text('supplier'),
+      categories: localized('categories', value => value.split(/[\/／]/).map(s => s.trim())),
+      specification: localized('specification'), images: lines('images'), documents: lines('documents'), offers,
+    };
+  } else delete copy.catalogProfile;
   return copy;
 }
 
@@ -409,11 +396,17 @@ function syncHtml(r) {
 
 function markDirty() { var b = document.getElementById('psave'); if (b) { b.textContent = '保存官网差异 ●'; b.classList.add('btn--dirty'); } }
 function markModelDirty() { modelDirty = true; var b = document.getElementById('msave'); if (b) { b.textContent = '保存机型库 ●'; b.classList.add('btn--dirty'); } }
-function markKbDirty() { kbDirty = true; var b = document.getElementById('kbSave'); if (b) { b.textContent = '保存能力库 ●'; b.classList.add('btn--dirty'); } }
 
 function bind(el) {
   var errEl = function () { return document.getElementById('perr'); };
   var merrEl = function () { return document.getElementById('merr'); };
+  applyModelFilters(el);
+  el.oninput = function (event) {
+    if (event.target.dataset.modelFilter) {
+      modelFilter[event.target.dataset.modelFilter] = event.target.value;
+      applyModelFilters(el);
+    } else if (event.target.dataset.commercial) markModelDirty();
+  };
 
   var subnav = document.getElementById('prodSubnav');
   if (subnav) {
@@ -426,12 +419,12 @@ function bind(el) {
     };
   }
 
-  var kbSave = document.getElementById('kbSave');
-  if (kbSave) kbSave.onclick = function () {
-    var kerr = document.getElementById('kbErr'); if (kerr) kerr.textContent = '';
-    api('/api/admin/advisor/knowledge', { method: 'PUT', body: JSON.stringify({ knowledge: kbData }) })
-      .then(function (r) { kbData = r.knowledge; kbDirty = false; toast('可核验能力库已保存'); draw(el); })
-      .catch(function (e) { if (kerr) kerr.textContent = e.message; });
+  var evidence = document.getElementById('openEvidenceWorkspace');
+  if (evidence) evidence.onclick = function () {
+    var tab = document.querySelector('[data-tab="rules"]');
+    if (!tab) return;
+    document.getElementById('tab-rules').dataset.openEvidence = 'true';
+    tab.click();
   };
 
   var madd = document.getElementById('madd');
@@ -449,15 +442,22 @@ function bind(el) {
     for (var i = 0; i < list.length; i++) {
       var miss = modelMiss(list[i]);
       if (miss.length) {
+        openModelIdx = i; draw(el);
         if (merrEl()) merrEl().textContent = '第 ' + (i + 1) + ' 款待补：' + miss.slice(0, 6).join('、');
-        openModelIdx = i; draw(el); return;
+        return;
       }
     }
+    msave.disabled = true;
     var req = useSiteOnly()
-      ? api('/api/admin/products/overrides', { method: 'PUT', body: JSON.stringify({ overrides: { items: items, siteOnly: siteOnly } }) })
-      : api('/api/admin/products/local', { method: 'PUT', body: JSON.stringify({ products: localModels }) });
+      ? api('/api/admin/products/overrides', { method: 'PUT', body: JSON.stringify({
+        expectedVersion: S.summary.overrides.version, overrides: { items: items, siteOnly: siteOnly }
+      }) })
+      : api('/api/admin/products/local', { method: 'PUT', body: JSON.stringify({
+        expectedVersion: S.summary.localVersion, products: localModels
+      }) });
     req.then(function () { modelDirty = false; toast('机型库已保存：' + list.length + ' 款'); renderProducts(); })
-      .catch(function (e) { if (merrEl()) merrEl().textContent = e.message; });
+      .catch(function (e) { if (merrEl()) merrEl().textContent = e.message; })
+      .finally(function () { msave.disabled = false; });
   };
 
   function doSync(dryRun) {
@@ -485,7 +485,9 @@ function bind(el) {
   };
   document.getElementById('psave').onclick = function () {
     errEl().textContent = '';
-    api('/api/admin/products/overrides', { method: 'PUT', body: JSON.stringify({ overrides: { items: items, siteOnly: siteOnly } }) })
+    api('/api/admin/products/overrides', { method: 'PUT', body: JSON.stringify({
+      expectedVersion: S.summary.overrides.version, overrides: { items: items, siteOnly: siteOnly }
+    }) })
       .then(function (r) { toast('官网差异已保存：' + r.items + ' 条'); renderProducts(); })
       .catch(function (e) { errEl().textContent = e.message; });
   };
@@ -496,60 +498,6 @@ function bind(el) {
       modelLang = ml.dataset.mltab;
       el.querySelectorAll('[data-mltab]').forEach(function (x) { x.classList.toggle('is-active', x.dataset.mltab === modelLang); });
       el.querySelectorAll('[data-mlpane]').forEach(function (p) { p.classList.toggle('is-active', p.dataset.mlpane === modelLang); });
-      return;
-    }
-
-    var kbBtn = ev.target.closest ? ev.target.closest('[data-kact]') : null;
-    if (kbBtn) {
-      var ka = kbBtn.dataset.kact, kc = kbBtn.dataset.kcat || kbTab;
-      if (ka === 'tab') { kbTab = kc; draw(el); }
-      else if (ka === 'toggle') {
-        var row = kbData[kc][+kbBtn.dataset.ki];
-        if (row) { row.status = row.status === 'published' ? 'revoked' : 'published'; markKbDirty(); draw(el); }
-      } else if (ka === 'del') {
-        if (!confirm('删除此条目？保存能力库后生效。')) return;
-        kbData[kc].splice(+kbBtn.dataset.ki, 1); markKbDirty(); draw(el);
-      } else if (ka === 'sample') {
-        kbData = {
-          skills: [{ id: 'sk-g1-en', model: 'G1', firmware: 'v2.0', task: '英文讲解', evidence: 'internal-test-doc', status: 'published', validUntil: '2027-12-31' }],
-          coverage: [{ id: 'cv-vegas', city: 'Las Vegas', providerName: 'US Demo Partner', status: 'published', validUntil: '2027-12-31', internalNote: '仅后台可见' }],
-          rates: [{ id: 'rt-vegas-day', label: '展位参考日租', city: 'Las Vegas', market: 'US', currency: 'USD', amountMinor: 250000, unit: 'day', status: 'published', validUntil: '2027-12-31' }],
-          schedules: [{ id: 'sc-vegas', city: 'Las Vegas', availableUnits: 4, status: 'published', validUntil: '2027-12-31' }],
-          scenes: [],
-        };
-        markKbDirty(); draw(el); toast('已加载演示样本，点击「保存能力库」生效');
-      } else if (ka === 'applyjson') {
-        var ta = document.getElementById('kbJson'), kerr = document.getElementById('kbErr');
-        try {
-          var parsed = JSON.parse((ta && ta.value) || '{}');
-          ['skills', 'coverage', 'rates', 'schedules', 'scenes'].forEach(function (k) { if (!Array.isArray(parsed[k])) parsed[k] = []; });
-          kbData = parsed; markKbDirty(); draw(el); toast('已应用 JSON');
-        } catch (e) { if (kerr) kerr.textContent = 'JSON 无效：' + e.message; }
-      } else if (ka === 'add') {
-        var form = document.getElementById('kbAddForm');
-        var q = function (k) { var n = form && form.querySelector('[data-kf="' + k + '"]'); return n ? n.value.trim() : ''; };
-        var kerr2 = document.getElementById('kbErr'); if (kerr2) kerr2.textContent = '';
-        var id = kc.slice(0, 2) + '-' + Date.now().toString(36);
-        var entry = { id: id, status: 'draft', validUntil: q('validUntil') || '' };
-        if (kc === 'skills') {
-          if (!q('model') || !q('task')) { if (kerr2) kerr2.textContent = '型号与任务必填'; return; }
-          entry.model = q('model'); entry.firmware = q('firmware'); entry.task = q('task'); entry.evidence = q('evidence');
-        } else if (kc === 'coverage') {
-          if (!q('city') || !q('providerName')) { if (kerr2) kerr2.textContent = '城市与服务商必填'; return; }
-          entry.city = q('city'); entry.providerName = q('providerName'); entry.internalNote = q('internalNote');
-        } else if (kc === 'rates') {
-          var amtNum = Number(q('amount'));
-          if (!q('label') || !Number.isFinite(amtNum) || amtNum < 0) { if (kerr2) kerr2.textContent = '费率项与合法金额必填'; return; }
-          var cur = q('currency') || 'USD';
-          entry.label = q('label'); entry.city = q('city'); entry.market = cur === 'USD' ? 'US' : 'global';
-          entry.currency = cur; entry.amountMinor = Math.round(amtNum * (cur === 'JPY' ? 1 : 100)); entry.unit = q('unit') || 'day';
-        } else {
-          var units = Number(q('availableUnits'));
-          if (!q('city') || !Number.isInteger(units) || units < 0) { if (kerr2) kerr2.textContent = '城市与非负整数台数必填'; return; }
-          entry.city = q('city'); entry.availableUnits = units;
-        }
-        kbData[kc].push(entry); markKbDirty(); draw(el);
-      }
       return;
     }
 
@@ -597,7 +545,12 @@ function bind(el) {
 
   el.onchange = function (ev) {
     var t = ev.target;
-    if (t.dataset && t.dataset.mf && openModelIdx >= 0) {
+    if (t.dataset.modelFilter) {
+      modelFilter[t.dataset.modelFilter] = t.value;
+      applyModelFilters(el);
+      return;
+    }
+    if ((t.dataset.mf || t.dataset.commercial) && openModelIdx >= 0) {
       var list = activeModels();
       if (list[openModelIdx]) { list[openModelIdx] = readModelFromEditor(el, list[openModelIdx]); markModelDirty(); }
       return;

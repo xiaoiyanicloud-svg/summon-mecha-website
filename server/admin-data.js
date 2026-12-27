@@ -96,8 +96,8 @@ async function handle(req, res, pathname, ip) {
       const base = body.productsBase === undefined ? readRawJson('products.base.json') : body.productsBase;
       const overrides = body.productsOverrides === undefined ? readRawJson('products.overrides.json') : body.productsOverrides;
       const catalog = products.mode() === 'overlay' && base
-        ? merge(base, overrides).products
-        : body.products !== undefined ? (body.products?.products || []) : products.all();
+        ? merge(base, overrides).all
+        : body.products !== undefined ? (body.products?.products || []) : products.allIncludingHidden();
       const list = body.solutions && body.solutions.length ? body.solutions : content.getSolutions();
       const err = knowledge.backupError(body.advisorKnowledge, catalog, list);
       if (err) return send(res, 400, { error: 'advisorKnowledge: ' + err });

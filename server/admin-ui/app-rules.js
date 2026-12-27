@@ -27,7 +27,16 @@ export function renderRules() {
     var hist = (triple[1] && triple[1].history) || [];
     var aiCfg = triple[2];
     var rules = (r.rules && r.rules.length) ? r.rules : JSON.parse(JSON.stringify(r.defaults || []));
+    var evidenceRequested = el.dataset.openEvidence === 'true';
+    if (evidenceRequested) {
+      delete el.dataset.openEvidence;
+      aiSub = 'agent';
+    }
     drawRules(el, r, rules, hist, aiCfg);
+    if (evidenceRequested) {
+      loadEvidenceEditor();
+      document.getElementById('advEvidenceLoad').focus();
+    }
   }).catch(function (e) { el.innerHTML = '<p class="danger">' + esc(e.message) + '</p>'; });
 }
 
@@ -496,6 +505,7 @@ async function loadSceneEditor(focusId) {
   var root = document.getElementById('advKnowledge');
   if (!root) return;
   var endpoint = '/api/admin/advisor/knowledge';
+  root.textContent = '加载场景资料…';
   try {
     var state = await api(endpoint);
     var list = state.knowledge.scenes || [];
@@ -520,7 +530,8 @@ async function loadSceneEditor(focusId) {
       + '<label class="form-field">编号<input data-scene-field="id" maxlength="80"></label>'
       + select('flow', '流程', flows)
       + select('cardId', '官网卡片', flows.concat(refs.cards.map(function (c) { return [c.id, c.name?.zh || c.id]; })))
-      + select('candidate', '候选设备', [['', '仅评估']].concat(refs.products.map(function (p) { return [p.id, p.name?.zh || p.id]; })))
+      + '<label class="form-field">候选设备（可多选，留空仅评估）<select multiple size="4" data-scene-field="candidate">'
+      + options([['', '仅评估']].concat(refs.products.map(function (p) { return [p.id, p.name?.zh || p.id]; }))) + '</select></label>'
       + text('tasks', '任务编号（每行一个）') + text('questions', '问题编号（每行一个）') + '</div>'
       + languages.map(function ([lang, label]) {
         return '<fieldset class="card"><legend>' + label + '</legend><div class="form-grid">'
@@ -540,7 +551,9 @@ async function loadSceneEditor(focusId) {
       field('id').value = scene.id || '';
       field('flow').value = scene.flow || 'cleaning';
       field('cardId').value = scene.cardId || 'cleaning';
-      field('candidate').value = scene.candidateIds?.[0] || '';
+      Array.from(field('candidate').options).forEach(function (option) {
+        option.selected = (scene.candidateIds || []).includes(option.value);
+      });
       for (const k of ['tasks', 'questions']) field(k).value = (scene[k] || []).join('\n');
       for (const [key] of localized) for (const [lang] of languages) {
         var value = scene[key]?.[lang];
@@ -559,10 +572,10 @@ async function loadSceneEditor(focusId) {
           return;
         }
         if (action === 'revoke' && !pick.value) { feedback().textContent = '请选择要撤回的场景。'; return; }
-        var candidate = read('candidate');
+        var candidates = Array.from(field('candidate').selectedOptions).map(option => option.value).filter(Boolean);
         var scene = { id: id, schema: 1, flow: read('flow'), cardId: read('cardId'),
           status: { revoke: 'revoked', draft: 'draft' }[action] || 'published',
-          assessmentOnly: !candidate, candidateIds: candidate ? [candidate] : [], tasks: lines('tasks'), questions: lines('questions') };
+          assessmentOnly: !candidates.length, candidateIds: candidates, tasks: lines('tasks'), questions: lines('questions') };
         for (const [key] of localized) {
           scene[key] = {};
           for (const [lang] of languages) scene[key][lang] = key === 'goal' ? read(key + '-' + lang) : lines(key + '-' + lang);
@@ -593,6 +606,7 @@ async function loadEvidenceEditor(selectedGroup) {
   const root = document.getElementById('advEvidence');
   if (!root) return;
   const endpoint = '/api/admin/advisor/knowledge';
+  root.textContent = '加载证据资料…';
   try {
     const state = await api(endpoint);
     const common = ['evidence', 'validUntil'];
@@ -658,6 +672,8 @@ async function loadEvidenceEditor(selectedGroup) {
       editor.querySelectorAll('[data-ev-action]').forEach(button => {
         button.onclick = async function () {
           const action = button.dataset.evAction;
+          info.textContent = '';
+          editor.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute('aria-invalid'));
           button.disabled = true;
           try {
             let incoming;
@@ -692,7 +708,21 @@ async function loadEvidenceEditor(selectedGroup) {
               knowledge: merged(), collection: group, recordIds: ids, publish }) });
             await loadEvidenceEditor(group);
             root.querySelector('[data-ev-feedback]').textContent = publish ? '在线证据已更新。' : '草稿已保存。';
-          } catch (error) { info.textContent = error.message; }
+          } catch (error) {
+            info.textContent = error.message;
+            if (action === 'batch' || action === 'preview') {
+              const batch = editor.querySelector('[data-ev-batch]');
+              batch.setAttribute('aria-invalid', 'true');
+              batch.focus();
+            } else {
+              const key = ['productId'].concat(fields).find(name =>
+                new RegExp('(?:^|[.\\s])' + name + '(?=\\s|:|$)').test(error.message));
+              if (key) {
+                field(key).setAttribute('aria-invalid', 'true');
+                field(key).focus();
+              }
+            }
+          }
           finally { button.disabled = false; }
         };
       });

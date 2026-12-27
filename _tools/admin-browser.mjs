@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAdvisor, checkVersionedPlans } from './advisor-browser.mjs';
+import { checkOperations } from './advisor-operations-browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'BrowserPass-12345';
@@ -98,6 +99,7 @@ const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], 
     /* 商品库 tab 需要覆盖层与写入闸门都开着，才能走通「同步 → 覆盖 → 恢复」真实闭环。
        卡 02 连续验证中文自由/合作/直接/超长与英日咨询共 7 次 POST，提高临时测试服限频阈值避免误撞 429。 */
     PRODUCTS_OVERLAY: '1', PRODUCTS_SYNC_ALLOW_APPLY: '1', CONTACT_RATE_MAX: '50',
+    NOTIFY_WEBHOOK_URL: '', OFFSITE_DIR: '',
   }),
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -214,6 +216,11 @@ try {
   check('app-core 静态 import 走版本化 URL', coreVersioned,
     events.requests.filter(function (u) { return u.indexOf('/admin/app-core.js') >= 0; }).join(' | '));
   const initialRequests = events.requests.slice();
+  const opsOnly = process.argv.includes('--operations-only');
+  const evidenceOnly = process.argv.includes('--evidence-only');
+  if (opsOnly || evidenceOnly) {
+    await checkOperations({ send, check, full: opsOnly, base: BASE });
+  } else {
 
   console.log('4) 线索表无内联事件，事件委托可用');
   const clickTab = await send('Runtime.evaluate', {
@@ -976,6 +983,7 @@ try {
   check('后台现场编辑一份场景资料', typeof sceneEditor.result?.result?.value === 'string',
     sceneEditor.result?.exceptionDetails?.exception?.description || sceneEditor.result?.result?.value);
   await checkVersionedPlans({ send, check, base: BASE });
+  }
   check('公共首页无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
 
   if (fail.length) {

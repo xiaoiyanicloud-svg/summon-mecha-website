@@ -177,7 +177,12 @@ function version() {
 
 function all() {
   const d = load();
-  return (d && d.products) || [];
+  return ((d && d.products) || []).filter(p => p.visible !== false && !p.isolated);
+}
+
+function publicCatalog() {
+  const { publicItem } = require('./product-profile');
+  return all().filter(product => product.catalogProfile).slice(0, 24).map(publicItem);
 }
 
 /* 全量（含 hidden），只给后台/诊断用；前台与 AI 一律走 all()。 */
@@ -234,6 +239,7 @@ function buildContext(list, need) {
 function contextFor(need) { return buildContext(all(), need); }
 
 module.exports = {
+  publicCatalog,
   load, version, all, allIncludingHidden, mode, orphans, contextFor, buildContext,
   validateProducts, assertValid, readCatalog,
   FILE, BASE_FILE, OVERRIDES_FILE, OVERLAY_ENABLED,

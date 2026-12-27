@@ -5,6 +5,7 @@
    必须共用本文件，避免一个入口严格、另一个入口放行。 */
 
 const jsonUtil = require('./json-util');
+const { validateProfile } = require('./product-profile');
 
 const LANGS = ['zh', 'en', 'ja'];
 const TEXT_FIELDS = ['scene', 'deploy', 'delivery'];
@@ -41,6 +42,7 @@ function validateProducts(payload) {
     return '商品库超过 ' + Math.round(MAX_PRODUCTS_BYTES / 1024 / 1024) + 'MB';
   }
   const ids = new Set();
+  const skus = new Map();
   for (let i = 0; i < payload.products.length; i++) {
     const p = payload.products[i];
     const where = '第 ' + (i + 1) + ' 个商品';
@@ -49,6 +51,15 @@ function validateProducts(payload) {
     if (p.id.length > MAX_ID_CHARS) return where + ' id 超过 ' + MAX_ID_CHARS + ' 字符';
     if (ids.has(p.id)) return where + ' id 重复：' + p.id;
     ids.add(p.id);
+    if (p.catalogProfile !== undefined) {
+      const error = validateProfile(p.catalogProfile, p.sku);
+      if (error) return where + ' ' + error;
+    }
+    if (nonEmptyString(p.sku)) {
+      const sku = p.sku.trim().toLowerCase();
+      if (skus.has(sku) && (p.catalogProfile || skus.get(sku))) return where + ' sku 重复';
+      skus.set(sku, !!p.catalogProfile);
+    }
 
     if (!isObject(p.name)) return where + ' name 不是对象';
     for (const lg of LANGS) {
