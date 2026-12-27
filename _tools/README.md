@@ -52,6 +52,7 @@
 | `advisor-browser.mjs` | 由 admin-browser 执行小召三语、单次请求、并发、故障和 file:// 回归 |
 | `advisor-operations-browser.mjs` | 由 admin-browser --evidence-only 或 --operations-only 调用，使用空目录验收运营表单 |
 | `advisor-consent-browser.mjs` | 由 admin-browser --model-only 调用，使用本地返回值验收三语选择与模型建议 |
+| `project-followup-browser.mjs` | 由 admin-browser --followup-only 调用，实测项目首联、报价、阶段回退、组合筛选和 CSV |
 | `advisor-gate.mjs` | 小召三语评估与业务断言（单独运行，合成资料与临时目录） |
 | `advisor-replay.mjs` | 72 条三语真实咨询回放与 8 项模型防护，使用固定空目录与临时数据 |
 | `advisor-knowledge-gate.mjs` | 合成目录与资料测选型、技能覆盖、整段档期及参考费用 |

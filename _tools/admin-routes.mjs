@@ -30,7 +30,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
-  env: { ...process.env, PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, TRUST_PROXY: '' },
+  env: { ...process.env, PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, TRUST_PROXY: '',
+    NODE_ENV: 'test', CONTACT_RATE_MAX: '20', NOTIFY_WEBHOOK_URL: '', OFFSITE_DIR: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '';
@@ -394,6 +395,63 @@ try {
       email: 'partner@example.test', message: 'Workshop', elapsedMs: 9200 });
     const oldCsv = await (await fetch(BASE + '/api/admin/leads/export?filter=partner', { headers: { cookie } })).text();
     check('旧伙伴线索和旧 CSV 列可用', partner.r.status === 202 && oldCsv.includes('partner@example.test'));
+    const createFollowup = (suffix, flow, market, facts) => json('/api/contact', 'POST', {
+      name: 'Followup test', email: 'followup@example.test', lang: 'en', kind: 'client', elapsedMs: 9600,
+      source: 'advisor:' + flow + ':' + market, submissionId: 'routes-followup-' + suffix,
+      project: { v: 1, flow, market, revision: 0, original: 'Followup fixture ' + suffix, facts, customerConfirmed: true },
+    });
+    const tradeShow = await createFollowup('trade-show', 'events', 'US', { city: 'Chicago', state: 'IL', ownership: 'rent' });
+    const skillUpgrade = await createFollowup('skill-upgrade', 'skills', 'global', { city: 'Tokyo', ownership: 'owned' });
+    const firstProject = tradeShow.body?.id;
+    const secondProject = skillUpgrade.body?.id;
+    const updateLead = (id, patch) => json('/api/admin/leads/update', 'POST', { id, ...patch }, cookie);
+    const leadList = (query) => req('/api/admin/leads?' + query, { headers: { cookie } });
+    check('同邮箱的展会和技能项目分别建单', tradeShow.r.status === 202 && skillUpgrade.r.status === 202 &&
+      firstProject && secondProject && firstProject !== secondProject,
+      'HTTP ' + tradeShow.r.status + '/' + skillUpgrade.r.status);
+    const quoted = (await updateLead(firstProject, { status: 'contacted', projectStage: 'quoted' })).body?.lead;
+    const duplicate = (await updateLead(firstProject, { status: 'contacted', projectStage: 'quoted' })).body?.lead;
+    check('重复保存只保留一次阶段、联系与报价时间', Number.isFinite(Date.parse(quoted?.firstFollowUpAt)) &&
+      Number.isFinite(Date.parse(quoted?.firstQuotedAt)) && duplicate?.firstFollowUpAt === quoted.firstFollowUpAt &&
+      duplicate?.firstQuotedAt === quoted.firstQuotedAt && duplicate?.projectStageChangedAt === quoted.projectStageChangedAt &&
+      duplicate?.projectStageHistory?.length === 1 && duplicate?.history?.length === 1);
+    await json('/api/admin/leads/batch', 'POST', { ids: [secondProject], action: 'status', value: 'contacted' }, cookie);
+    const lost = (await updateLead(firstProject, { projectStage: 'lost', closeReason: 'budget' })).body?.lead;
+    const beforeArchiveCsv = await (await fetch(BASE + '/api/admin/leads/export?q=' + firstProject, { headers: { cookie } })).text();
+    check('CSV 追加里程碑、原因和阶段历史', lost?.closeReason === 'budget' &&
+      beforeArchiveCsv.includes('projectStageChangedAt,firstFollowUpAt,firstQuotedAt,closeReason,projectStageHistory') &&
+      beforeArchiveCsv.includes(lost.firstFollowUpAt) && beforeArchiveCsv.includes(lost.firstQuotedAt) &&
+      beforeArchiveCsv.includes(',budget,') && beforeArchiveCsv.includes('""to"":""lost""'));
+    const reopened = (await updateLead(firstProject, { projectStage: 'quotable' })).body?.lead;
+    const other = (await leadList('q=' + secondProject)).body?.leads?.[0];
+    check('回退阶段保留历史且不影响同邮箱项目', reopened?.projectStage === 'quotable' &&
+      reopened?.closeReason === '' && reopened?.firstQuotedAt === quoted?.firstQuotedAt &&
+      reopened?.projectStageHistory?.map(step => step.to).join(',') === 'quoted,lost,quotable' &&
+      reopened?.projectStageHistory[1].closeReason === 'budget' &&
+      other?.id === secondProject && other?.status === 'contacted' && !other.firstQuotedAt &&
+      !other.projectStageHistory && Number.isFinite(Date.parse(other.firstFollowUpAt)));
+    const ordinary = await json('/api/contact', 'POST', { name: 'Ordinary', kind: 'client', lang: 'en',
+      email: 'ordinary-follow@example.test', message: 'Workshop', elapsedMs: 9500 });
+    const verifiedOld = await Promise.all([ordinary.body?.id, partner.body?.id].map(id =>
+      updateLead(id, { status: 'contacted', projectStage: 'lost', closeReason: 'budget' })));
+    check('普通客户和伙伴继续只维护旧状态', verifiedOld.every(({ body, r }) => r.status === 200 &&
+      body?.lead?.status === 'contacted' && body.lead.history?.length === 1 &&
+      !body.lead.projectStage && !body.lead.closeReason && !body.lead.firstFollowUpAt));
+    await updateLead(secondProject, { projectStage: 'needs_info', owner: 'Test operator', nextFollowUpAt: '2027-01-02' });
+    const chicagoQuery = 'filter=project&q=followup%40example.test&projectRegion=Chicago&projectFlow=events' +
+      '&projectOwnership=rent&projectStage=quotable&projectBlocker=rawDate&projectAssignment=unassigned';
+    const tokyoQuery = 'filter=project&q=followup%40example.test&projectRegion=Tokyo&projectFlow=skills' +
+      '&projectOwnership=owned&projectStage=needs_info&projectBlocker=model&projectAssignment=assigned';
+    const [chicago, tokyo, empty, reset, partnerSearch] = await Promise.all([
+      leadList(chicagoQuery), leadList(tokyoQuery), leadList(tokyoQuery.replace('Tokyo', 'Osaka')),
+      leadList('filter=project&q=followup%40example.test'), leadList('filter=partner&q=partner%40example.test'),
+    ]);
+    const chicagoCsv = await (await fetch(BASE + '/api/admin/leads/export?' + chicagoQuery, { headers: { cookie } })).text();
+    check('组合筛选分别列出同邮箱两个项目且 CSV 同步', chicago.body?.total === 1 && chicago.body.leads[0].id === firstProject &&
+      tokyo.body?.total === 1 && tokyo.body.leads[0].id === secondProject &&
+      tokyo.body.leads[0].nextFollowUpAt === '2027-01-02' && chicagoCsv.includes(firstProject) && !chicagoCsv.includes(secondProject));
+    check('项目筛选空结果、重置和伙伴列表兼容', empty.body?.total === 0 && reset.body?.total === 2 &&
+      partnerSearch.body?.total === 1 && partnerSearch.body.leads[0].kind === 'partner');
     const archiveDir = path.join(DATA_DIR, 'archive');
     fs.mkdirSync(archiveDir, { recursive: true });
     fs.renameSync(path.join(DATA_DIR, 'leads.jsonl'), path.join(archiveDir, 'leads-2026-01-02T00-00-00.jsonl'));
@@ -402,6 +460,10 @@ try {
     const update = await json('/api/admin/leads/update', 'POST', { id: archived.body?.leads?.[0]?.id, note: 'test' }, cookie);
     check('已归档项目可查询且修改返回只读提示', archived.body?.leads?.[0]?.archived === true &&
       update.r.status === 409 && update.body?.archived === true);
+    const archivedFollowup = (await leadList('q=' + firstProject)).body?.leads?.[0];
+    check('归档保留项目时间和历史并禁止推进', archivedFollowup?.archived && archivedFollowup?.projectStageHistory?.length === 3 &&
+      (await updateLead(firstProject, { projectStage: 'won' })).r.status === 409);
+    check('归档项目仍匹配相同筛选条件', (await leadList(chicagoQuery)).body?.leads?.[0]?.archived === true);
     const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'products.sample.json'), 'utf8')).products[0];
     const cleaningProduct = { ...fixture, id: 'SCRUB-1' };
     const importedCatalog = await json('/api/admin/import', 'POST', { products: { products: [cleaningProduct] } }, cookie);

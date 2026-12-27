@@ -9,7 +9,7 @@ const store = require('./store');
 const config = require('./config');
 const { send, logAct, readBody } = require('./admin-shared');
 
-const PROJECT_STAGES = ['', 'needs_info', 'pending_vendor', 'quotable', 'quoted', 'won', 'lost'];
+const { STAGES, CLOSE_REASONS, isProject, applyFollowup, filterProjects } = require('./project-followup');
 
 /* 汇总数据 */
 function summary() {
@@ -92,14 +92,14 @@ function filterLeads(list, url) {
     });
   }
   if (filter === 'spam') out = out.filter(function (l) { return l.spam; });
-  if (filter === 'project') out = out.filter(function (l) { return !!(l.project || l.recordType === 'project'); });
+  if (filter === 'project') out = out.filter(isProject);
   if (filter === 'client' || filter === 'partner') out = out.filter(function (l) { return l.kind === filter; });
   if (q) out = out.filter(function (l) {
     return [l.id, l.name, l.email, l.company, l.message, l.owner, l.region, l.submissionId].some(function (v) {
       return typeof v === 'string' && v.toLowerCase().indexOf(q) >= 0;
     });
   });
-  return out;
+  return filterProjects(out, url.searchParams);
 }
 
 async function handle(req, res, pathname, ip) {
@@ -112,6 +112,7 @@ async function handle(req, res, pathname, ip) {
     const leads = filterLeads(store.readAllLeads().reverse(), url);
     const head = ['id', 'receivedAt', 'name', 'email', 'company', 'message', 'kind', 'lang', 'status', 'projectStage', 'spam', 'note', 'owner', 'region', 'nextFollowUpAt', 'source', 'referrer', 'submissionId', 'dupCount'];
     head.push('projectMarket', 'projectFlow', 'projectOriginal', 'projectFacts', 'projectPending', 'projectSelectedIds');
+    head.push('projectStageChangedAt', 'firstFollowUpAt', 'firstQuotedAt', 'closeReason', 'projectStageHistory');
     logAct(ip, 'leads.export', 'rows=' + leads.length);
     const rows = leads.map(function (l) {
       const p = l.project;
@@ -120,6 +121,7 @@ async function handle(req, res, pathname, ip) {
         projectFacts: JSON.stringify(p.facts || {}), projectPending: JSON.stringify(p.pending || []),
         projectSelectedIds: JSON.stringify(p.selectedIds || []),
       } : {};
+      values.projectStageHistory = l.projectStageHistory ? JSON.stringify(l.projectStageHistory) : '';
       return head.map(function (k) {
         const cell = values[k] ?? l[k];
         let v = cell == null ? '' : String(cell);
@@ -171,8 +173,12 @@ async function handle(req, res, pathname, ip) {
     if (['new', 'contacted', 'won', 'closed'].indexOf(body.status) >= 0) patch.status = body.status;
     if (body.projectStage !== undefined) {
       const st = String(body.projectStage || '').trim();
-      if (PROJECT_STAGES.indexOf(st) < 0) return send(res, 400, { error: 'invalid projectStage' });
+      if (!STAGES.includes(st)) return send(res, 400, { error: 'invalid projectStage' });
       patch.projectStage = st;
+    }
+    if (body.closeReason !== undefined) {
+      if (!CLOSE_REASONS.includes(body.closeReason)) return send(res, 400, { error: 'invalid closeReason' });
+      patch.closeReason = body.closeReason;
     }
     if (typeof body.note === 'string') patch.note = body.note.slice(0, 1000);
     if (typeof body.owner === 'string') patch.owner = body.owner.trim().slice(0, 60);
@@ -193,12 +199,9 @@ async function handle(req, res, pathname, ip) {
         ? send(res, 409, { error: '该线索已归档，只读；如需修改请先从导出/归档恢复', archived: true })
         : send(res, 404, { error: 'not found' });
     }
-    const patch2 = Object.assign({}, patch);
-    if (patch.status && patch.status !== hit.status) {
-      patch2.history = (hit.history || []).concat([{ at: new Date().toISOString(), from: hit.status || 'new', to: patch.status }]);
-    }
-    const merged = Object.assign({}, hit, patch2);
-    if (!store.appendMerge(body.id, patch2)) return send(res, 500, { error: 'write failed' });
+    applyFollowup(hit, patch, new Date().toISOString());
+    const merged = Object.assign({}, hit, patch);
+    if (Object.keys(patch).length && !store.appendMerge(body.id, patch)) return send(res, 500, { error: 'write failed' });
     logAct(ip, 'lead.update', body.id);
     const stillHot = store.readLeads().some(function (l) { return l.id === body.id; });
     return send(res, 200, { ok: true, lead: merged, archived: !stillHot });

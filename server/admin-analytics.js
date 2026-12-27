@@ -8,6 +8,7 @@
 const store = require('./store');
 const config = require('./config');
 const { send, logAct, readBody } = require('./admin-shared');
+const { applyFollowup } = require('./project-followup');
 
 async function handle(req, res, pathname, ip) {
   if (pathname === '/api/admin/traffic' && req.method === 'GET') {
@@ -92,9 +93,7 @@ async function handle(req, res, pathname, ip) {
       const hit = hotMap.get(id);
       if (!hit) { skipped++; continue; }
       const patch = Object.assign({}, patchBase);
-      if (patch.status && patch.status !== hit.status) {
-        patch.history = (hit.history || []).concat([{ at: nowIso, from: hit.status || 'new', to: patch.status }]);
-      }
+      applyFollowup(hit, patch, nowIso);
       if (store.appendMerge(id, patch)) updated++;
       else skipped++;
     }

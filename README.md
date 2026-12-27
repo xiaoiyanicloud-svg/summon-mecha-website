@@ -71,6 +71,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── admin-ui-assets.js      # 后台 UI 资源表与读取（CSS / 脚本）
 │   ├── admin-rules.js          # 后台规则保存/导入校验（结构 + worker 正则）
 │   ├── admin-leads.js          # 线索域：看板 / 列表 / 更新 / 删除 / CSV
+│   ├── project-followup.js     # 独立项目阶段、跟进时间、历史与筛选
 │   ├── admin-analytics.js      # 看板分析 / 无 Cookie 流量 / 批量操作 / 隐私擦除
 │   ├── admin-data.js           # 数据域：全量导出 / 导入恢复
 │   ├── admin-backups.js        # 备份快照查询与手动触发
@@ -522,7 +523,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 |------|------|------|
 | `/api/health` | GET | 存活探针 `{ok,uptime,ts}` |
 | `/api/contact` | POST | 线索收集：校验 → 蜜罐/速度反垃圾 → `server/data/leads.jsonl` 落盘 → 可选 Webhook 通知。蜜罐命中返回假成功（202），非法请求 400，超频 429 |
-| `/api/advisor/turn` | POST | 公开多轮咨询仅用本地规则，返回客户事实、下一问、评估草案和待核实项。咨询轮次本身不会写入线索。 |
+| `/api/advisor/turn` | POST | 公开多轮咨询默认使用本地规则，返回客户事实、下一问、评估草案和待核实项。独立模型配置启用并经访客选择后，可补充待确认的事实候选。咨询轮次本身不会写入线索。 |
 | `/api/content/catalog` | GET | 已上架的结构化商品，每次最多 24 款，仅公开三语名称、分类、规格、租售说明和附件。供应方只在后台维护。 |
 | `/api/recommend` | POST | 旧页面兼容入口。接收 `need` 与 `lang`，用本地规则返回四段三语评估提示及 `ref`、`source`、`mode`、`reasonCode`。 |
 | `/media/main/*` | GET/HEAD | 主库图片同源代理（`MAIN_MEDIA_BASE` 留空即关闭）。只转发白名单 host + 路径前缀下的位图，不跟 302、不转发凭证，SVG 415、超大 413、404/超时 302 到 `/assets/img/logo-mark.png`。详见 `docs/MAIN-RUNBOOK.md` |
