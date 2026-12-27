@@ -9,9 +9,10 @@ const path = require('path');
 const store = require('./store');
 const settings = require('./settings');
 const products = require('./products');
+const knowledge = require('./advisor/knowledge');
 const { send, logAct, readBody, IMPORT_MAX_BYTES } = require('./admin-shared');
 const { validateRules } = require('./admin-rules');
-const { validateOverridesShape } = require('./products-overlay');
+const { validateOverridesShape, merge } = require('./products-overlay');
 
 function readRawJson(name) {
   try {
@@ -25,7 +26,9 @@ function readRawJson(name) {
 async function handle(req, res, pathname, ip) {
   /* D4: 全量导出（数据迁移 / 备份） */
   if (pathname === '/api/admin/export' && req.method === 'GET') {
-    const all = store.readAllLeads();
+    const all = store.readAllLeads({ includeProjectTombstones: true });
+    const leadTotal = all.reduce((total, row) => total + (row._op === 'delete' ? 0 : 1), 0);
+    const hotTotal = store.leadCount();
     let settingsValue;
     try { settingsValue = settings.read(); }
     catch (e) { return send(res, 500, { error: e.message }); }
@@ -44,9 +47,10 @@ async function handle(req, res, pathname, ip) {
       products: productsValue,
       leads: all,
       leadsMeta: {
-        total: all.length,
-        hot: store.leadCount(),
-        archived: all.length - store.leadCount(),
+        total: leadTotal,
+        hot: hotTotal,
+        archived: leadTotal - hotTotal,
+        projectTombstones: all.length - leadTotal,
         archives: store.listArchives().map(function (a) { return a.name; }),
         format: 'folded',
       },
@@ -54,7 +58,7 @@ async function handle(req, res, pathname, ip) {
     if (productsBase !== undefined) payload.productsBase = productsBase;
     if (productsOverrides !== undefined) payload.productsOverrides = productsOverrides;
     if (advisorKnowledge !== undefined) payload.advisorKnowledge = advisorKnowledge;
-    logAct(ip, 'data.export', 'leads=' + all.length);
+    logAct(ip, 'data.export', 'leads=' + leadTotal);
     return send(res, 200, payload, {
       'Content-Disposition': 'attachment; filename="summonmecha-backup-' + new Date().toISOString().slice(0, 10) + '.json"',
     });
@@ -93,6 +97,16 @@ async function handle(req, res, pathname, ip) {
       const err = validateOverridesShape(body.productsOverrides);
       if (err) return send(res, 400, { error: 'productsOverrides: ' + err });
     }
+    if (body.advisorKnowledge !== undefined) {
+      const base = body.productsBase === undefined ? readRawJson('products.base.json') : body.productsBase;
+      const overrides = body.productsOverrides === undefined ? readRawJson('products.overrides.json') : body.productsOverrides;
+      const catalog = products.mode() === 'overlay' && base
+        ? merge(base, overrides).products
+        : body.products !== undefined ? (body.products?.products || []) : products.all();
+      const list = body.solutions && body.solutions.length ? body.solutions : content.getSolutions();
+      const err = knowledge.backupError(body.advisorKnowledge, catalog, list);
+      if (err) return send(res, 400, { error: 'advisorKnowledge: ' + err });
+    }
     if (typeof store.isSnapshotRunning === 'function' && store.isSnapshotRunning()) {
       return send(res, 409, { error: '快照进行中，请 30 秒后重试' });
     }
@@ -122,6 +136,10 @@ async function handle(req, res, pathname, ip) {
       configs.push({ name: 'products.overrides.json', value: body.productsOverrides });
       counts.productsOverrides = body.productsOverrides && body.productsOverrides.items
         ? Object.keys(body.productsOverrides.items).length : 0;
+    }
+    if (body.advisorKnowledge !== undefined) {
+      configs.push({ name: 'advisor-knowledge.json', value: body.advisorKnowledge });
+      counts.advisorKnowledge = 1;
     }
     try {
       const r = store.commitImport({ configs: configs, leadLines: leadLines });

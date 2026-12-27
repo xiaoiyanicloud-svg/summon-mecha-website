@@ -95,8 +95,8 @@ function filterLeads(list, url) {
   if (filter === 'project') out = out.filter(function (l) { return !!(l.project || l.recordType === 'project'); });
   if (filter === 'client' || filter === 'partner') out = out.filter(function (l) { return l.kind === filter; });
   if (q) out = out.filter(function (l) {
-    return [l.name, l.email, l.company, l.message, l.owner, l.region, l.submissionId].some(function (v) {
-      return (v || '').toLowerCase().indexOf(q) >= 0;
+    return [l.id, l.name, l.email, l.company, l.message, l.owner, l.region, l.submissionId].some(function (v) {
+      return typeof v === 'string' && v.toLowerCase().indexOf(q) >= 0;
     });
   });
   return out;
@@ -111,11 +111,19 @@ async function handle(req, res, pathname, ip) {
     const url = new URL(req.url, 'http://x');
     const leads = filterLeads(store.readAllLeads().reverse(), url);
     const head = ['id', 'receivedAt', 'name', 'email', 'company', 'message', 'kind', 'lang', 'status', 'projectStage', 'spam', 'note', 'owner', 'region', 'nextFollowUpAt', 'source', 'referrer', 'submissionId', 'dupCount'];
+    head.push('projectMarket', 'projectFlow', 'projectOriginal', 'projectFacts', 'projectPending', 'projectSelectedIds');
     logAct(ip, 'leads.export', 'rows=' + leads.length);
     const rows = leads.map(function (l) {
+      const p = l.project;
+      const values = p ? {
+        projectMarket: p.market, projectFlow: p.flow, projectOriginal: p.original,
+        projectFacts: JSON.stringify(p.facts || {}), projectPending: JSON.stringify(p.pending || []),
+        projectSelectedIds: JSON.stringify(p.selectedIds || []),
+      } : {};
       return head.map(function (k) {
-        let v = l[k] == null ? '' : String(l[k]);
-        if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+        const cell = values[k] ?? l[k];
+        let v = cell == null ? '' : String(cell);
+        if (/^[\t\r\n]|^\s*[=+\-@＝＋－＠]/.test(v)) v = "'" + v;
         if (/[",\r\n]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
         return v;
       }).join(',');

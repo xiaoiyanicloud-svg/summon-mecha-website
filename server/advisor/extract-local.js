@@ -108,8 +108,11 @@ function detectModel(text, catalog) {
   if (Array.isArray(catalog)) {
     for (let i = 0; i < catalog.length; i++) {
       const p = catalog[i];
-      if (!p || typeof p !== 'object') continue;
+      if (!p || typeof p !== 'object' || p.visible === false || p.isolated) continue;
       if (typeof p.sku === 'string' && p.sku.trim().length >= 2) candidates.push(p.sku.trim());
+      if (Array.isArray(p.aliases)) {
+        for (const alias of p.aliases) if (typeof alias === 'string' && alias.trim().length >= 2) candidates.push(alias.trim());
+      }
       if (p.name && typeof p.name === 'object') {
         ['zh', 'en', 'ja'].forEach(function (lg) {
           if (typeof p.name[lg] === 'string' && p.name[lg].trim().length >= 2) candidates.push(p.name[lg].trim());
@@ -139,7 +142,7 @@ function detectCity(text) {
 }
 
 function detectFlow(text) {
-  if (/技能|升级|接口|sdk|firmware|固件|narration|bilingual|双语讲解|英文讲解|二言語案内|アップグレード|更新できます/i.test(text)) return 'skills';
+  if (/技能|升级|接口|sdk|firmware|固件|narration|bilingual|upgrade|双语讲解|英文讲解|二言語案内|アップグレード|更新できます/i.test(text)) return 'skills';
   if (/课程|学校|实验室|实训|学生|师资|培训|class|lab|students|training|curriculum|授業|実習室|教員研修/i.test(text)) return 'education';
   if (/发布会|舞台|演出|主持人|彩排|排练|launch|stage|host|rehearsal|show\s*brief|発表会|演出|司会|リハーサル/i.test(text)) return 'enterprise';
   if (/展会|展位|展览|导览|expo|exhibition|trade\s*show|booth|展示会|ブース/i.test(text)) return 'events';
@@ -150,6 +153,9 @@ function detectFlow(text) {
   if (/餐饮|餐厅|送餐|restaurant|dining|飲食|配膳/i.test(text)) return 'restaurant';
   if (/工厂|产线|机械臂|工业|factory|automation|industrial|cobot|工場|産業/i.test(text)) return 'automation';
   if (/医院|院内|医疗|配送|hospital|healthcare|clinic|病院|医療/i.test(text)) return 'healthcare';
+  if (/配件|备件|spare parts|replacement part|交換部品/i.test(text)) return 'parts';
+  if (/运维|维修|保养|maintenance|repair|メンテナンス/i.test(text)) return 'support';
+  if (/定制开发|custom development|カスタム開発/i.test(text)) return 'develop';
   return '';
 }
 
@@ -190,6 +196,7 @@ function extractLocal(rawText, opt) {
   const options = opt || {};
   const facts = {};
   const revisedFields = [];
+  const ambiguousFields = [];
   const lockedFields = [];
   const evidence = {};
 
@@ -206,7 +213,12 @@ function extractLocal(rawText, opt) {
   if (intents.equipmentUnchanged) lockedFields.push('quantity', 'model', 'ownership');
 
   /* 1. 城市 / 州 / 市场 */
-  const cityHit = detectCity(text);
+  const locationCandidates = CITY_MAP.filter(entry => entry.re.test(text));
+  const alternative = /(?:或者|或是|还是|未定|待确认|\bor\b|\bTBD\b|not sure|または|もしくは|どちら|未定)/i.test(text);
+  const revisionTail = text.match(/(?:改到|改去|改为|改成|换成|(?:switch|change|move)\s+(?:.*?\s+)?to\s+|ではなく)\s*(.+)/i);
+  const cityHit = locationCandidates.length > 1 && alternative ? null
+    : (locationCandidates.length > 1 && revisionTail ? detectCity(revisionTail[1]) : detectCity(text));
+  if (!cityHit && locationCandidates.length > 1) ambiguousFields.push('city');
   if (cityHit) {
     facts.city = cityHit.city;
     if (cityHit.state) facts.state = cityHit.state;
@@ -215,7 +227,9 @@ function extractLocal(rawText, opt) {
   }
 
   /* 2. 机型（长名优先） */
-  const model = detectModel(text, options.catalog);
+  const modelChange = text.match(/(?:改为|改成|换成|更正为|change\s+.*?\s+to\s+)(.+)/i)
+    || text.match(/から\s*(.+?)\s*に(?:変更|訂正)/i);
+  const model = detectModel(modelChange ? modelChange[1] : text, options.catalog);
   if (model) {
     facts.model = model;
     evidence.model = model;
@@ -360,10 +374,11 @@ function extractLocal(rawText, opt) {
   return {
     facts,
     revisedFields: Array.from(new Set(revisedFields)),
+    ambiguousFields,
     lockedFields: Array.from(new Set(lockedFields)),
     evidence,
     intents,
-    flowHint: detectFlow(text),
+    flowHint: detectFlow(text) || (['rent', 'buy'].includes(facts.ownership) ? facts.ownership : ''),
   };
 }
 

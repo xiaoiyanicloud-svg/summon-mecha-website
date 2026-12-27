@@ -10,28 +10,44 @@
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
-function matchCatalogModel(catalog, modelName) {
-  if (!modelName || !Array.isArray(catalog)) return null;
-  const target = String(modelName).trim().toLowerCase();
+const { matchEvidence } = require('./evidence');
+function lookupCatalogModel(catalog, modelName) {
+  const normalized = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const target = normalized(modelName);
+  if (!target || !Array.isArray(catalog)) return { product: null, ambiguous: false };
+  let best = [];
+  let bestRank = -1;
   for (let i = 0; i < catalog.length; i++) {
     const p = catalog[i];
-    if (!p || typeof p !== 'object' || p.visible === false) continue;
-    const sku = String(p.sku || '').toLowerCase();
-    const id = String(p.id || '').toLowerCase();
-    const src = String(p.sourceSkuId || '').toLowerCase();
-    if (sku === target || id === target || src === target) return p;
-    if (p.name && typeof p.name === 'object') {
-      const hit = ['zh', 'en', 'ja'].some(function (lg) {
-        return String(p.name[lg] || '').trim().toLowerCase() === target;
-      });
-      if (hit) return p;
-    }
+    if (!p || typeof p !== 'object' || !normalized(p.id) || p.visible === false || p.isolated) continue;
+    const names = p.name && typeof p.name === 'object' ? [p.name.zh, p.name.en, p.name.ja] : [p.name];
+    const aliases = Array.isArray(p.aliases) ? p.aliases : [];
+    const rank = [p.id, p.sku, p.sourceSkuId].some(v => normalized(v) === target) ? 1
+      : names.concat(aliases).some(v => normalized(v) === target) ? 0 : -1;
+    if (rank < 0 || rank < bestRank) continue;
+    if (rank > bestRank) { best = []; bestRank = rank; }
+    best.push(p);
   }
-  return null;
+  return { product: best.length === 1 ? best[0] : null, ambiguous: best.length > 1 };
+}
+
+function matchCatalogModel(catalog, modelName) {
+  return lookupCatalogModel(catalog, modelName).product;
 }
 
 function langPick(obj, lang) {
   return obj[lang] || obj.zh || obj.en;
+}
+
+function selectScene(scenes, flow, goal) {
+  const available = (scenes || []).filter(scene => scene && scene.schema === 1 && scene.flow === flow);
+  const exact = String(goal || '').trim().toLowerCase();
+  if (exact) {
+    const choices = available.filter(scene => (scene.tasks || []).concat(Object.values(scene.goal || {}))
+      .some(task => String(task).trim().toLowerCase() === exact));
+    if (choices.length === 1) return choices[0];
+  }
+  return available.length === 1 && !exact ? available[0] : null;
 }
 
 function formatMoney(amountMinor, currency) {
@@ -40,7 +56,7 @@ function formatMoney(amountMinor, currency) {
   return cur + ' ' + (Number.isInteger(val) ? val.toLocaleString('en-US') : val.toFixed(2));
 }
 
-function planSolution({ flow, lang, market, confirmed, catalog, knowledge, invalidated, splitProjectHint, guaranteeAsk }) {
+function planSolution({ flow, lang, market, confirmed, catalog, knowledge, invalidated, splitProjectHint, guaranteeAsk, now }) {
   const useLang = ['zh', 'en', 'ja'].indexOf(lang) >= 0 ? lang : 'zh';
   const c = confirmed || {};
   const kb = knowledge || { skills: [], coverage: [], rates: [], schedules: [], scenes: [] };
@@ -57,7 +73,10 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
   };
 
   /* 1. 机型匹配（目录外绝不偷偷替换） */
-  const matchedProduct = matchCatalogModel(catalog, c.model);
+  const match = lookupCatalogModel(catalog, c.model);
+  const matchedProduct = match.product;
+  const scene = selectScene(kb.scenes, flow, c.taskGoal);
+  const evidence = matchEvidence({ knowledge: kb, product: matchedProduct, confirmed: c, market, flow, guaranteeAsk, now });
   if (c.model && matchedProduct) {
     verification.catalogMatched = true;
     const pName = typeof matchedProduct.name === 'string'
@@ -70,13 +89,26 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
       verified: true,
     });
     trace.push({ step: 'planner.catalog', status: 'matched', id: matchedProduct.id });
-  } else if (c.model && !matchedProduct) {
+  } else if (match.ambiguous) {
+    pending.push(langPick({ zh: '有多个匹配机型，请确认具体型号或设备编号。', en: 'Multiple models match. Please confirm the model or device ID.', ja: '複数の機種が該当します。機種名または機材IDをご確認ください。' }, useLang));
+  } else if (c.model) {
     pending.push(langPick({
       zh: '型号 ' + c.model + ' 不在当前已发布目录中，需顾问核实适配性与资源',
       en: 'Model ' + c.model + ' is not in the published catalog; advisor verification required',
       ja: '機種 ' + c.model + ' は公開カタログに未登録のため、担当者の確認が必要です',
     }, useLang));
     trace.push({ step: 'planner.catalog', status: 'not_in_catalog', model: c.model });
+  } else if (scene && !scene.assessmentOnly && ['rent', 'buy'].includes(c.ownership) && !c.serviceOnly) {
+    const allowed = new Set(scene.candidateIds);
+    const eligible = new Map((catalog || []).filter(p => p && allowed.has(p.id) &&
+      p.visible !== false && !p.isolated).map(p => [p.id, p]));
+    for (const id of new Set(scene.candidateIds)) {
+      const product = eligible.get(id);
+      if (!product) continue;
+      options.push({ id, label: typeof product.name === 'string' ? product.name : langPick(product.name || {}, useLang) || id,
+        kind: 'candidate', reason: langPick(scene.goal, useLang) });
+      if (options.length === 2) break;
+    }
   }
 
   /* 2. 技能证据与开发阻断 */
@@ -97,11 +129,7 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
     }, useLang));
     trace.push({ step: 'planner.skill', status: 'unverified_no_hardware' });
   } else if (c.model) {
-    const skillHit = (kb.skills || []).find(function (s) {
-      if (String(s.model || '').toLowerCase() !== String(c.model).toLowerCase()) return false;
-      if (c.firmware && s.firmware && String(s.firmware).toLowerCase() !== String(c.firmware).toLowerCase()) return false;
-      return true;
-    });
+    const skillHit = evidence.skill;
     if (skillHit) {
       verification.skillVerified = true;
       reasonCode = 'VERIFIED_EVIDENCE';
@@ -118,12 +146,10 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
 
   /* 3. 地区覆盖与档期 */
   if (c.city) {
-    const covHit = (kb.coverage || []).find(function (cv) {
-      return String(cv.city || '').toLowerCase() === String(c.city).toLowerCase();
-    });
+    const covHit = evidence.coverage;
     if (covHit) {
       verification.coverageVerified = true;
-      trace.push({ step: 'planner.coverage', status: 'verified', city: c.city });
+      trace.push({ step: 'planner.coverage', status: 'verified', city: c.city, id: covHit.id });
     } else {
       pending.push(langPick({
         zh: c.city + ' 地区服务覆盖待顾问确认',
@@ -132,14 +158,10 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
       }, useLang));
     }
 
-    const schedHit = (kb.schedules || []).find(function (sc) {
-      if (String(sc.city || '').toLowerCase() !== String(c.city).toLowerCase()) return false;
-      const needQty = Number(c.quantity) || 1;
-      return sc.availableUnits >= needQty;
-    });
+    const schedHit = evidence.schedule;
     if (schedHit && !guaranteeAsk) {
       verification.scheduleVerified = true;
-      trace.push({ step: 'planner.schedule', status: 'verified', units: schedHit.availableUnits });
+      trace.push({ step: 'planner.schedule', status: 'verified', units: schedHit.availableUnits, id: schedHit.id });
     } else {
       pending.push(langPick({
         zh: guaranteeAsk
@@ -186,21 +208,19 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
 
   /* 仅当存在已发布、未过期、显式币种且匹配地区的费率时，以整数计算参考小计 */
   if (!isOwnedOrServiceOnly && c.city) {
-    const rateHit = (kb.rates || []).find(function (r) {
-      if (r.city && String(r.city).toLowerCase() !== String(c.city).toLowerCase()) return false;
-      if (r.market && market && r.market !== 'all' && r.market !== market) return false;
-      return r.unit === 'day' && Number.isInteger(r.amountMinor) && r.currency;
-    });
+    const rateHit = evidence.rate;
     if (rateHit) {
-      const qty = Number(c.quantity) || 1;
-      const days = Number(c.durationDays) || 1;
+      const qty = c.quantity;
+      const days = c.durationDays;
       const subtotalMinor = rateHit.amountMinor * qty * days;
       verification.rateVerified = true;
       referenceEstimate = {
         currency: rateHit.currency,
         amountMinor: subtotalMinor,
         display: formatMoney(subtotalMinor, rateHit.currency),
-        basis: qty + '×' + days + 'd (' + rateHit.label + ')',
+        basis: qty + '×' + days + 'd',
+        taxIncluded: rateHit.taxIncluded,
+        scope: rateHit.scope,
         isFinalQuote: false,
       };
       trace.push({ step: 'planner.rate', status: 'estimated', rateId: rateHit.id, subtotalMinor });
@@ -220,14 +240,14 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
   }
   if (Array.isArray(invalidated) && invalidated.length) {
     pending.push(langPick({
-      zh: '因条件修订，以下旧结果已作废并需重新核实：' + invalidated.join(', '),
-      en: 'Due to your update, previous checks were invalidated: ' + invalidated.join(', '),
-      ja: '条件変更により、以下の旧確認結果は無効となりました：' + invalidated.join(', '),
+      zh: '需求已更新，受影响的选型、费用或档期需要重新核对。',
+      en: 'Your request changed. Any affected options, costs and dates require a new check.',
+      ja: 'ご要望が変わりました。影響する候補、費用、日程を再確認します。',
     }, useLang));
   }
 
   /* 6. 执行步骤与验收标准 */
-  const steps = isOwnedOrServiceOnly
+  const defaultSteps = isOwnedOrServiceOnly
     ? [
         langPick({ zh: '确认设备型号、固件版本与官方接口权限', en: 'Confirm model, firmware version and official API/SDK access', ja: '機種・ファームウェア・公式API／SDK権限を確認' }, useLang),
         langPick({ zh: '审定讲解脚本/动作边界与排除项', en: 'Finalize narration script, action scope and exclusions', ja: '案内台本・動作範囲・除外項目を確定' }, useLang),
@@ -239,6 +259,8 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
         langPick({ zh: '进场部署彩排、现场护航与验收交付', en: 'On-site deployment, rehearsal, live support and sign-off', ja: '搬入・リハーサル・現場運用・検収完了' }, useLang),
       ];
 
+  const steps = scene ? langPick(scene.steps, useLang) : defaultSteps;
+  if (scene) costItems.push(...langPick(scene.costItems, useLang));
   const headline = isOwnedOrServiceOnly
     ? langPick({ zh: '评估方案初稿（自有设备/专项服务，待核实）', en: 'Initial Assessment Brief (Owned / Service Only)', ja: '評価プラン初案（持込機材／専門サービス）' }, useLang)
     : langPick({ zh: '部署方案初稿（初步建议，待顾问核价与档期）', en: 'Initial Deployment Brief (Pending Human Quote & Schedule)', ja: '導入プラン初案（価格・日程は担当者確認後確定）' }, useLang);
@@ -252,9 +274,9 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
       options,
       costItems,
       referenceEstimate,
-      exclusions: Array.isArray(c.exclusions) ? c.exclusions : [],
+      exclusions: [...(Array.isArray(c.exclusions) ? c.exclusions : []), ...(scene ? langPick(scene.exclusions, useLang) : [])],
       pending,
-      acceptance: langPick({
+      acceptance: (scene ? langPick(scene.acceptance, useLang).join(useLang === 'en' ? '; ' : '；') : '') || langPick({
         zh: '按确认脚本/流程在目标场地完成一次完整联排并经双方签字验收',
         en: 'Complete one full rehearsal against the approved scope on target hardware/venue',
         ja: '承認済み台本・手順に基づき実機／会場で通しリハーサルを完了し検収',
@@ -264,4 +286,4 @@ function planSolution({ flow, lang, market, confirmed, catalog, knowledge, inval
   };
 }
 
-module.exports = { matchCatalogModel, planSolution, formatMoney };
+module.exports = { matchCatalogModel, lookupCatalogModel, planSolution, formatMoney };

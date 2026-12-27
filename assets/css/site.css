@@ -794,6 +794,14 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
 }
 .advisor-chip__k{ color:var(--fg-3); font-weight:500; }
 .advisor-chip__v{ color:var(--blue-ink); font-weight:600; }
+.advisor-chip[data-edit-fact]{ cursor:pointer; max-width:100%; }
+.advisor-chip[data-edit-fact] .advisor-chip__v{ overflow-wrap:anywhere; min-width:0; }
+.advisor-fact-edit input,.advisor-fact-edit select{ display:block; max-width:100%; }
+.advisor-confirm{ display:flex; align-items:baseline; gap:8px; margin-top:12px; font-size:.875rem; }
+.advisor-confirm input{ flex:none; }
+.advisor-model{ min-width:0; overflow-wrap:anywhere; }
+.advisor-model input{ margin-right:6px; }
+#smConsultDrafts > span{ display:flex; flex-wrap:wrap; gap:6px; }
 .advisor-plan{
   display:flex;
   flex-direction:column;

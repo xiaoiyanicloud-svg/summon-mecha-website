@@ -57,6 +57,18 @@ const Q_BANK = {
     type: 'number', skippable: true,
     label: { zh: '活动或使用持续几天？', en: 'How many days will it run?', ja: '実施日数は何日間ですか？' },
   },
+  hostCue: {
+    type: 'select', skippable: true,
+    label: { zh: '机器人需要配合主持人吗？', en: 'Should the robot follow the host’s cues?', ja: '司会者の合図に合わせる必要はありますか。' },
+    options: [
+      { value: true, label: { zh: '需要', en: 'Yes', ja: '必要' } },
+      { value: false, label: { zh: '不需要', en: 'No', ja: '不要' } },
+    ],
+  },
+  studentsCount: {
+    type: 'number', skippable: true,
+    label: { zh: '预计有多少名学员？', en: 'How many learners will participate?', ja: '受講者は何人ですか。' },
+  },
   triggerMode: {
     type: 'select', skippable: true,
     label: { zh: '现场需要怎么配合主持人触发动作/讲解？', en: 'How should the robot sync with your host?', ja: '司会者との連携トリガー方式はどうしますか？' },
@@ -109,15 +121,15 @@ const FLOW_ORDER = {
   events: ['city', 'rawDate', 'ownership', 'quantity', 'budget'],
   enterprise: ['city', 'rawDate', 'hostCue', 'triggerMode', 'rehearsalWindow', 'ownership'],
   skills: ['model', 'firmware', 'sdkAccess', 'hardwareTest', 'taskGoal'],
-  education: ['curriculumGoal', 'ownership', 'model', 'rawDate', 'budget'],
-  cleaning: ['city', 'venueArea', 'shifts', 'budget'],
+  education: ['curriculumGoal', 'ownership', 'studentsCount', 'model', 'rawDate', 'budget'],
+  cleaning: ['city', 'venueArea', 'ownership', 'shifts', 'budget'],
   retail: ['city', 'rawDate', 'ownership', 'taskGoal'],
   warehouse: ['city', 'payloadKg', 'ownership', 'budget'],
   hospitality: ['city', 'elevatorAccess', 'ownership', 'quantity'],
   restaurant: ['city', 'elevatorAccess', 'quantity', 'budget'],
   automation: ['city', 'taskGoal', 'payloadKg', 'budget'],
   healthcare: ['city', 'elevatorAccess', 'payloadKg', 'rawDate'],
-  rent: ['city', 'rawDate', 'quantity', 'budget'],
+  rent: ['city', 'rawDate', 'ownership', 'quantity', 'budget'],
   buy: ['city', 'taskGoal', 'quantity', 'budget'],
   develop: ['model', 'sdkAccess', 'hardwareTest', 'taskGoal'],
   parts: ['model', 'taskGoal', 'quantity'],
@@ -150,14 +162,13 @@ function selectQuestions({ flow, lang, confirmed, skipped, turnCount, handoffReq
       order.filter(function (k) { return k !== 'hostCue' && k !== 'triggerMode' && k !== 'rehearsalWindow'; })
     );
   } else {
-    order = order.filter(function (k) { return k !== 'hostCue' && k !== 'triggerMode'; });
+    order = order.filter(function (k) { return k !== 'triggerMode'; });
   }
   if (flow === 'skills') {
     order = ['model', 'firmware', 'sdkAccess', 'hardwareTest'].concat(order.filter(function (k) { return ['model', 'firmware', 'sdkAccess', 'hardwareTest'].indexOf(k) < 0; }));
   }
 
   const missing = order.filter(function (k) {
-    if (k === 'hostCue') return false;
     const incomplete = k === 'budget' && c.budget && c.budget.basis === 'unspecified';
     return (c[k] === undefined || incomplete) && !sk.has(k) && !!Q_BANK[k];
   });

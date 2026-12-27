@@ -143,7 +143,7 @@ function createSnapshot(options) {
       try { await fsp.rm(partial, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
       await fsp.mkdir(partial, { recursive: true });
       const files = ['leads.jsonl', 'settings.json', 'rules.json', 'solutions.json', 'products.json',
-        'products.base.json', 'products.overrides.json'];
+        'products.base.json', 'products.overrides.json', 'advisor-knowledge.json'];
       const copiedNames = [];
       let copied = 0;
       for (const f of files) {

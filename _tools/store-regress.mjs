@@ -644,6 +644,45 @@ await (async function testTombstone() {
     fs.existsSync(path.join(d, 'restore-journal.json.bad')), err ? err.code : '未抛错');
 })();
 
+await (async function testProjectRotation() {
+  console.log('16) 项目提交键跨轮换与重启');
+  const d = dir('project-rotate');
+  const env = { DATA_DIR: d, LEADS_MAX_BYTES: '1' };
+  let instance = load(env);
+  const req = { socket: { remoteAddress: '127.0.0.1' }, headers: {} };
+  const input = { name: 'Sample', email: 'sample@example.test', kind: 'client', elapsedMs: 9200,
+    submissionId: 'archive-project-A', project: { v: 1, market: 'US', flow: 'rent', revision: 0,
+      original: 'Demo', facts: { quantity: 2 }, customerConfirmed: true } };
+  const a = await instance.contact(input, req);
+  const expected = a.body.id;
+  const b = await instance.contact({ ...input, submissionId: 'archive-project-B' }, req);
+  check('A 已归档，B 在热文件', a.status === 202 && b.status === 202 && instance.store.listArchives().length === 1);
+  const retry = await instance.contact(input, req);
+  check('归档后的 A 重试编号不变且仅一份', retry.body.id === expected &&
+    instance.store.readAllLeads().filter(l => l.submissionId === input.submissionId).length === 1);
+  instance = load(env);
+  const restart = await instance.contact(input, req);
+  check('重启仍返回 A 的原编号', restart.body.id === expected && restart.body.replayed === true);
+  const conflict = await instance.contact({ ...input, message: 'Different scope' }, req);
+  check('归档提交键异文返回冲突', conflict.status === 409 && conflict.body.code === 'SUBMISSION_CONFLICT');
+
+  let reads = 0;
+  const read = fs.readFileSync;
+  fs.readFileSync = function (file, ...args) {
+    if (typeof file === 'string' && file.startsWith(d) && file.endsWith('.jsonl')) reads++;
+    return read.call(this, file, ...args);
+  };
+  try {
+    for (let i = 0; i < 12; i++) await instance.contact(input, req);
+    check('热索引重试不重新扫描 JSONL', reads === 0, '日志读盘次数=' + reads);
+  } finally { fs.readFileSync = read; }
+
+  check('删除热项目 B', instance.store.deleteLead(b.body.id));
+  instance = load(env);
+  const deleted = await instance.contact({ ...input, submissionId: 'archive-project-B' }, req);
+  check('重启仍认识归档墓碑，拒绝复活', deleted.status === 409 && deleted.body.code === 'SUBMISSION_DELETED');
+})();
+
 const failed = results.filter((r) => !r.pass);
 console.log('—'.repeat(52));
 console.log((failed.length ? '❌ ' : '✅ ') + (results.length - failed.length) + '/' + results.length + ' 条断言通过');

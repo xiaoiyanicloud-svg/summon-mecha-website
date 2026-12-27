@@ -51,6 +51,9 @@
 | `ai-provider-harness.mjs` | 门禁子进程专用 IPC，隔离远程诊断与公开请求 |
 | `advisor-browser.mjs` | 由 admin-browser 执行小召三语、单次请求、并发、故障和 file:// 回归 |
 | `advisor-gate.mjs` | 小召三语评估与业务断言（单独运行，合成资料与临时目录） |
+| `advisor-replay.mjs` | 72 条三语真实咨询回放与 8 项模型防护，使用固定空目录与临时数据 |
+| `advisor-knowledge-gate.mjs` | 合成目录与资料测选型、技能覆盖、整段档期及参考费用 |
+| `project-payload-gate.mjs` | I02 项目提交校验，真实联系路由和隔离 JSONL，覆盖 400、413、202 与旧表单兼容 |
 | `ai-adapter-gate.mjs` | AI provider 适配与公开入口零外发门禁（假上游不联网：契约四段式 / main 现有格式映射 / 缺字段·版本不符·机型不在目录拒绝 / 超时 / 5xx 重试 1 次 / 坏 JSON / 401·404·429 / 熔断 / `local` 开关 / `auto` 顺序 / 不透传 answer·machines） |
 | `media-proxy-gate.mjs` | 主库图片代理门禁 31 项（假主库不联网：URL 改写白名单 / 200 与安全头 / 缓存与 304 / HEAD / 前缀外 403 / 穿越 400 / SVG 415 / 超大 413 / 404·超时·302 降级占位 / 关闭态 404 / CSP 不新增外部域名 / 私网判定） |
 | `observability-gate.mjs` | 可观测性门禁（回退率·p50/p95 聚合 / provider 归一 / 商品库库龄·隔离·孤儿（临时 DATA_DIR 真实读盘）/ 隔离适配器远端全挂时回退率 100% 与公开请求零外发 / 日志不含 need 原文与 token / 图片代理计数 / 仓库无 sk-·pat_ token 形态） |

@@ -25,7 +25,7 @@ function validBudget(value) {
 const fields = {
   ownership: oneOf('owned', 'rent', 'buy', 'unknown'),
   model: text(120), firmware: text(120), quantity: count(1000), attendees: count(100000),
-  city: text(160), state: text(80), market: oneOf('US', 'global'), rawDate: text(160),
+  city: text(160), state: text(80), country: text(80), market: oneOf('US', 'global'), rawDate: text(160),
   durationDays: count(365), actMinutes: count(1440), budget: validBudget,
   sdkAccess: oneOf('yes', 'none', 'unknown'), hardwareTest: oneOf('available', 'unavailable', 'unknown'),
   hostCue: v => typeof v === 'boolean', contentLangs: list(oneOf('zh', 'en', 'ja', 'bilingual')),

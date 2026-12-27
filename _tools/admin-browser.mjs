@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkAdvisor } from './advisor-browser.mjs';
+import { checkAdvisor, checkVersionedPlans } from './advisor-browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'BrowserPass-12345';
@@ -97,7 +97,7 @@ const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], 
     PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, NODE_ENV: 'production',
     /* 商品库 tab 需要覆盖层与写入闸门都开着，才能走通「同步 → 覆盖 → 恢复」真实闭环。
        卡 02 连续验证中文自由/合作/直接/超长与英日咨询共 7 次 POST，提高临时测试服限频阈值避免误撞 429。 */
-    PRODUCTS_OVERLAY: '1', PRODUCTS_SYNC_ALLOW_APPLY: '1', CONTACT_RATE_MAX: '20',
+    PRODUCTS_OVERLAY: '1', PRODUCTS_SYNC_ALLOW_APPLY: '1', CONTACT_RATE_MAX: '50',
   }),
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -919,6 +919,63 @@ try {
   check('交互后无 CSP violation', Array.isArray(af.csp) && af.csp.length === 0, JSON.stringify(af.csp));
 
   await checkAdvisor({ send, check, base: BASE, root: ROOT });
+  await send('Page.navigate', { url: BASE + '/admin' });
+  await sleep(1300);
+  const sceneEditor = await send('Runtime.evaluate', {
+    expression: String.raw`(async () => {
+      const q = s => document.querySelector(s);
+      const until = async (ready, why) => {
+        for (let n = 0; n < 100; n++) {
+          if (ready()) return;
+          await new Promise(r => setTimeout(r, 45));
+        }
+        throw new Error(why);
+      };
+      const field = key => q('[data-scene-field="' + key + '"]');
+      const action = key => q('[data-scene-action="' + key + '"]');
+      const notice = () => q('[data-scene-feedback]')?.textContent || '';
+      const active = async () => (await (await fetch('/api/admin/advisor/knowledge')).json()).active?.scenes || [];
+      q('[data-tab="rules"]').click();
+      await until(() => q('[data-asub="agent"]'), '缺小召后台工作台');
+      q('[data-asub="agent"]').click();
+      q('#advKnowledgeLoad').click();
+      await until(() => field('id'), '无场景编辑表单');
+      field('id').value = 'browser-cleaning-1';
+      field('flow').value = 'cleaning';
+      field('cardId').value = 'cleaning';
+      field('candidate').selectedIndex = 1;
+      if (!field('candidate').value) throw new Error('缺测试设备选项');
+      for (const lang of ['zh', 'en', 'ja']) field('goal-' + lang).value = 'Fixture ' + lang;
+      field('steps-zh').value = '确认地材';
+      field('steps-en').value = 'Inspect flooring';
+      action('preview').click();
+      await until(() => notice().includes('三语'), '没有定位缺译错误');
+      field('steps-ja').value = '床材を確認';
+      action('draft').click();
+      await until(() => notice() === '草稿已保存。', '没有保存草稿');
+      if ((await active()).some(s => s.id === 'browser-cleaning-1')) throw new Error('草稿提前生效');
+      q('#advKnowledgeLoad').click();
+      await until(() => field('pick')?.querySelector('option[value="browser-cleaning-1"]'), '重新加载没有草稿');
+      field('pick').value = 'browser-cleaning-1';
+      field('pick').dispatchEvent(new Event('change'));
+      if (field('steps-ja').value !== '床材を確認') throw new Error('草稿未还原');
+      const originalConfirm = window.confirm;
+      try {
+        window.confirm = () => true;
+        action('publish').click();
+        await until(() => notice() === '在线场景已更新。', '未发布场景');
+        if (!(await active()).some(s => s.id === 'browser-cleaning-1')) throw new Error('已发布场景没有生效');
+        action('revoke').click();
+        await until(() => notice() === '在线场景已更新。', '未撤回场景');
+        if ((await active()).some(s => s.id === 'browser-cleaning-1')) throw new Error('撤回后仍活跃');
+      } finally { window.confirm = originalConfirm; }
+      return '选设备、三语校验、保存重载、发布与撤回';
+    })()`,
+    awaitPromise: true, returnByValue: true,
+  });
+  check('后台现场编辑一份场景资料', typeof sceneEditor.result?.result?.value === 'string',
+    sceneEditor.result?.exceptionDetails?.exception?.description || sceneEditor.result?.result?.value);
+  await checkVersionedPlans({ send, check, base: BASE });
   check('公共首页无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
 
   if (fail.length) {

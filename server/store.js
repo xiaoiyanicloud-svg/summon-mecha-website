@@ -74,7 +74,7 @@ function pruneArchives(dir, keepN) {
 }
 
 /* 导出/迁移用：归档 + 当前文件，按时间顺序（归档文件名带 ISO 时间戳，天然有序） */
-function readAllLeads() {
+function readAllLeads({ includeProjectTombstones = false } = {}) {
   const out = [];
   listArchives().forEach(function (a) {
     try {
@@ -86,6 +86,7 @@ function readAllLeads() {
   });
   const hot = readLeads();
   for (let i = 0; i < hot.length; i++) out.push(hot[i]);
+  if (includeProjectTombstones) for (const row of projectLookup.deletedProjects()) out.push(row);
   return out;
 }
 
@@ -110,6 +111,7 @@ function rotateIfNeeded() {
     }
     fs.renameSync(LEADS_FILE, dst);
     invalidateLeads();
+    projectLookup.invalidateArchives();
     invalidateArchiveSummary();
     pruneArchives(ARCHIVE_DIR, ARCHIVE_KEEP);
     console.warn('[store] leads.jsonl 已达 ' + (size / 1048576).toFixed(1) + 'MB 上限，归档到 ' +
@@ -174,6 +176,7 @@ function moveArchiveDir(backup) {
   for (let n = 2; fs.existsSync(dst); n++) dst = backup + '-' + n;
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.renameSync(ARCHIVE_DIR, dst);
+  projectLookup.invalidateArchives();
   fsyncDir(path.dirname(dst));
   clearArchiveCache();
   invalidateArchiveSummary();
@@ -277,7 +280,9 @@ function syncCacheAfterWrite(apply) {
 function appendLead(lead) {
   ensureDir();
   rotateIfNeeded();
+  const signature = leadFileSig();
   appendDurable(LEADS_FILE, JSON.stringify(lead) + '\n');
+  projectLookup.afterAppend(lead, signature);
   syncCacheAfterWrite(function (list) { list.push(lead); });
   /* 首条线索落盘、且今天还没有快照时，立刻补一份 —— 不让"刚上线就丢数据"发生 */
   if (!hasSnapshot()) maybeSnapshot();
@@ -422,12 +427,14 @@ function leadsBytes() {
   try { return fs.statSync(LEADS_FILE).size; } catch (e) { return 0; }
 }
 
-const { findRecentByEmail, findLeadBySubmissionId } = require('./store/lead-lookup').createLeadLookup(leadsList, LEADS_FILE);
+const projectLookup = require('./store/lead-lookup').createLeadLookup(leadsList, LEADS_FILE, leadFileSig, ARCHIVE_DIR, listArchives);
+const { findRecentByEmail, findLeadBySubmissionId } = projectLookup;
 
 /* 线索改写：整读 → 修改 → 原子替换（tmp + rename） */
 function rewriteLeads(list) {
   ensureDir();
-  writeFileDurable(LEADS_FILE, list.map(function (l) { return JSON.stringify(l); }).join('\n') + (list.length ? '\n' : ''));
+  const rows = list.concat(projectLookup.compactTombstones());
+  writeFileDurable(LEADS_FILE, rows.map(l => JSON.stringify(l)).join('\n') + (rows.length ? '\n' : ''));
   invalidateLeads();
 }
 

@@ -9,10 +9,19 @@
 'use strict';
 
 const crypto = require('crypto');
+const { validateFacts } = require('./facts');
+const { selectQuestions } = require('./questions');
+const { planSolution } = require('./planner');
 
 const SUBMISSION_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{7,127}$/;
-const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const FORBIDDEN_PROJECT_KEYS = new Set(['verified', 'status', 'serverSnapshot', 'quoteAmount', 'finalPrice', 'confirmedPrice', 'id']);
+const CONTACT_KEYS = new Set([
+  'name', 'email', 'company', 'message', 'kind', 'lang', 'source', 'referrer',
+  'website', 'elapsedMs', 'project', 'submissionId',
+]);
+const PROJECT_KEYS = new Set([
+  'v', 'market', 'flow', 'cardId', 'revision', 'original', 'facts',
+  'selectedIds', 'pending', 'customerConfirmed', 'catalogVersion', 'knowledgeVersion',
+]);
 const VALID_MARKETS = new Set(['US', 'global']);
 const VALID_FLOWS = new Set([
   'rent', 'buy', 'skills', 'develop', 'parts', 'support', 'events', 'enterprise',
@@ -25,14 +34,17 @@ function isPlainObject(v) {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
-function hasDangerousKey(obj, depth) {
-  if (!obj || typeof obj !== 'object' || depth > 5) return false;
-  const keys = Object.keys(obj);
-  for (let i = 0; i < keys.length; i++) {
-    if (DANGEROUS_KEYS.has(keys[i])) return true;
-    if (hasDangerousKey(obj[keys[i]], depth + 1)) return true;
-  }
-  return false;
+function boundedText(value, max) {
+  return typeof value === 'string' && value.length <= max && !value.includes('\0');
+}
+
+function validList(items, maxItems, maxLength) {
+  return Array.isArray(items) && items.length <= maxItems &&
+    items.every(s => boundedText(s, maxLength) && !!s.trim());
+}
+
+function invalid(field, error) {
+  return { isProject: true, field, error: error || field + ' invalid' };
 }
 
 function validateProjectPayload(body) {
@@ -40,39 +52,43 @@ function validateProjectPayload(body) {
   const hasSubId = body.submissionId !== undefined;
   if (!hasProject && !hasSubId) return { isProject: false };
   if (hasProject !== hasSubId) {
-    return { isProject: true, error: 'project and submissionId must be provided together' };
+    return invalid(hasProject ? 'submissionId' : 'project', 'project and submissionId must be provided together');
   }
   if (typeof body.submissionId !== 'string' || !SUBMISSION_ID_RE.test(body.submissionId.trim())) {
-    return { isProject: true, error: 'submissionId invalid' };
+    return invalid('submissionId');
   }
-  const p = body.project;
-  if (!isPlainObject(p)) return { isProject: true, error: 'project must be an object' };
-  if (hasDangerousKey(p, 0)) return { isProject: true, error: 'project contains forbidden key' };
+  if (body.kind !== 'client') return invalid('kind', 'project kind must be client');
+  if (Object.keys(body).some(k => !CONTACT_KEYS.has(k))) return invalid('contact', 'unknown contact field');
 
-  const keys = Object.keys(p);
-  for (let i = 0; i < keys.length; i++) {
-    if (FORBIDDEN_PROJECT_KEYS.has(keys[i])) {
-      return { isProject: true, error: 'project cannot set server-owned field: ' + keys[i] };
-    }
-  }
-  if (p.v !== 1) return { isProject: true, error: 'project.v must be 1' };
-  if (!VALID_MARKETS.has(p.market)) return { isProject: true, error: 'project.market invalid' };
-  if (!VALID_FLOWS.has(p.flow)) return { isProject: true, error: 'project.flow invalid' };
+  const p = body.project;
+  if (!isPlainObject(p)) return invalid('project', 'project must be an object');
+  if (Object.keys(p).some(k => !PROJECT_KEYS.has(k))) return invalid('project', 'unknown project field');
+  if (p.v !== 1) return invalid('project.v', 'project.v must be 1');
+  if (!VALID_MARKETS.has(p.market)) return invalid('project.market');
+  if (!VALID_FLOWS.has(p.flow)) return invalid('project.flow');
   if (!Number.isInteger(p.revision) || p.revision < 0 || p.revision > 1000) {
-    return { isProject: true, error: 'project.revision invalid' };
+    return invalid('project.revision');
   }
-  if (typeof p.original !== 'string') return { isProject: true, error: 'project.original must be a string' };
-  if (Buffer.byteLength(p.original, 'utf8') > MAX_ORIGINAL_BYTES) {
-    return { isProject: true, error: 'project.original too long' };
+  if (!boundedText(p.original, 2000) || Buffer.byteLength(p.original, 'utf8') > MAX_ORIGINAL_BYTES) {
+    return invalid('project.original', 'project.original must be text of at most 2000 characters and 6000 UTF-8 bytes');
   }
-  if (!isPlainObject(p.facts)) return { isProject: true, error: 'project.facts must be an object' };
-  if (p.customerConfirmed !== true) return { isProject: true, error: 'project.customerConfirmed must be true' };
-  if (p.selectedIds !== undefined && (!Array.isArray(p.selectedIds) || p.selectedIds.length > 20)) {
-    return { isProject: true, error: 'project.selectedIds invalid' };
+  if (p.cardId !== undefined && !boundedText(p.cardId, 64)) return invalid('project.cardId');
+  if (p.customerConfirmed !== true) return invalid('project.customerConfirmed', 'project.customerConfirmed must be true');
+  try {
+    validateFacts(p.facts);
+  } catch (error) {
+    if (error.status !== 400 || !error.field) throw error;
+    return invalid(error.field === 'facts' ? 'project.facts' : 'project.facts.' + error.field);
   }
-  if (p.pending !== undefined && (!Array.isArray(p.pending) || p.pending.length > 30)) {
-    return { isProject: true, error: 'project.pending invalid' };
+  const original = p.original.trim();
+  if (!original && !p.facts.taskGoal) return invalid('project.original', 'project requires original text or confirmed taskGoal');
+  if (p.selectedIds !== undefined && !validList(p.selectedIds, 20, 128)) return invalid('project.selectedIds');
+  if (p.pending !== undefined && !validList(p.pending, 30, 512)) return invalid('project.pending');
+  for (const k of ['catalogVersion', 'knowledgeVersion']) {
+    if (p[k] !== undefined && !boundedText(p[k], 512)) return invalid('project.' + k);
   }
+  // 浏览器的 pending 仅用于兼容旧表单。待补字段从本次校验后的事实重算。
+  const { missing: pending } = selectQuestions({ flow: p.flow, confirmed: p.facts });
   return {
     isProject: true,
     error: null,
@@ -81,13 +97,15 @@ function validateProjectPayload(body) {
       v: 1,
       market: p.market,
       flow: p.flow,
-      cardId: typeof p.cardId === 'string' ? p.cardId.trim().slice(0, 64) : '',
+      cardId: (p.cardId || '').trim(),
       revision: p.revision,
-      original: p.original.trim(),
+      original,
       facts: JSON.parse(JSON.stringify(p.facts)),
-      selectedIds: Array.isArray(p.selectedIds) ? p.selectedIds.map(String).slice(0, 20) : [],
-      pending: Array.isArray(p.pending) ? p.pending.map(String).slice(0, 30) : [],
+      selectedIds: (p.selectedIds || []).slice(),
+      pending,
       customerConfirmed: true,
+      ...(p.catalogVersion !== undefined ? { catalogVersion: p.catalogVersion } : {}),
+      ...(p.knowledgeVersion !== undefined ? { knowledgeVersion: p.knowledgeVersion } : {}),
     },
   };
 }
@@ -119,7 +137,24 @@ function projectFingerprint({ name, email, company, message, lang, project }) {
   return crypto.createHash('sha256').update(stableStringify(canonical)).digest('hex');
 }
 
-function buildServerSnapshot(project, catalogVersion, knowledgeVersion) {
+function buildServerSnapshot(project, { catalogVersion, catalog, knowledge, lang }) {
+  const inputs = { flow: project.flow, market: project.market, lang, confirmed: project.facts, catalog, knowledge };
+  let assessment = planSolution(inputs);
+  const knowledgeVersion = knowledge.version || 'empty';
+  const validOptions = new Set(assessment.draft.options.map(option => option.id));
+  const changed = project.selectedIds.length > 1 || project.selectedIds.some(id => !validOptions.has(id)) ||
+    (project.catalogVersion !== undefined && project.catalogVersion !== catalogVersion) ||
+    (project.knowledgeVersion !== undefined && project.knowledgeVersion !== knowledgeVersion);
+  if (changed) {
+    return { review: true, catalogVersion, knowledgeVersion,
+      options: assessment.draft.options.map(({ id, label, kind, reason }) => ({ id, label, kind, reason })),
+      referenceEstimate: assessment.draft.referenceEstimate };
+  }
+  if (project.selectedIds.length && !project.facts.model) {
+    assessment = planSolution({ ...inputs, confirmed: { ...project.facts, model: project.selectedIds[0] } });
+  }
+  const evidence = assessment.trace.filter(item => ['verified', 'estimated'].includes(item.status))
+    .map(({ step, id, rateId }) => ({ step, id: id || rateId }));
   return {
     at: new Date().toISOString(),
     catalogVersion: String(catalogVersion || '0'),
@@ -128,10 +163,16 @@ function buildServerSnapshot(project, catalogVersion, knowledgeVersion) {
     quoteMode: 'manual',
     flow: project.flow,
     market: project.market,
+    verification: assessment.verification,
+    evidence,
+    optionIds: assessment.draft.options.map(option => option.id),
+    pending: assessment.draft.pending,
+    referenceEstimate: assessment.draft.referenceEstimate,
   };
 }
 
 module.exports = {
+  SUBMISSION_ID_RE,
   validateProjectPayload,
   projectFingerprint,
   buildServerSnapshot,

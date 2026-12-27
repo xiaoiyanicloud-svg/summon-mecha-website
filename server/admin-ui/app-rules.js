@@ -84,6 +84,11 @@ function modelPaneHtml(ai, eng) {
     + '<option value="local"' + ((ai.advisorMode || 'local') === 'local' ? ' selected' : '') + '>纯本地确定性引擎（零外发）</option>'
     + '<option value="assisted"' + (ai.advisorMode === 'assisted' ? ' selected' : '') + '>远端证据提取增强（P4 防幻觉）</option>'
     + '</select></label>'
+    + '<label class="form-field">小召兼容 API 地址<input id="advisorBaseUrl" value="' + esc(ai.advisorBaseUrl || '') + '"></label>'
+    + '<label class="form-field">小召模型标识<input id="advisorModel" value="' + esc(ai.advisorModel || '') + '"></label>'
+    + '<label class="form-field">小召独立密钥<input type="password" autocomplete="new-password" id="advisorKey" placeholder="' + esc(ai.advisorKeyHint || '未配置') + '"></label>'
+    + '<label><input type="checkbox" id="advisorClearKey">清除小召密钥</label>'
+    + '<label><input type="checkbox" id="advisorPublic"' + (ai.advisorPublic ? ' checked' : '') + '>允许客户主动选择增强</label>'
     + '<label class="form-field">服务商快速预设<select id="aiPreset">' + presetOpts + '</select></label>'
     + '<label class="form-field">LLM Base URL<input id="aiBaseUrl" class="input-code" value="' + esc(ai.llmBaseUrl || '') + '" placeholder="https://api.openai.com/v1"/></label>'
     + '<label class="form-field">模型名称（Model）<input id="aiModel" class="input-code" value="' + esc(ai.llmModel || '') + '" placeholder="gpt-4o-mini"/></label>'
@@ -143,7 +148,11 @@ function agentPaneHtml() {
     + '<p class="panel__note">验证槽位分离（台数/人数/天数/分钟）、预算口径、修订失效传播以及反幻觉/防注入红线。</p>'
     + '<button type="button" class="btn" id="advEvalBtn">一键运行 80 项评测</button>'
     + '<div id="advEvalOut" class="test-output is-hidden"></div>'
-    + '</div></div>';
+    + '</div></div>'
+    + '<section class="card"><div class="panel__title">小召场景资料</div>'
+    + '<button type="button" class="btn" id="advKnowledgeLoad">加载场景编辑器</button><div id="advKnowledge"></div></section>'
+    + '<section class="card"><div class="panel__title">交付证据</div>'
+    + '<button type="button" class="btn" id="advEvidenceLoad">加载证据编辑器</button><div id="advEvidence"></div></section>';
 }
 
 function rulesPaneHtml(r, rules, hist, eng, isCustom) {
@@ -363,6 +372,11 @@ function bindAiEvents() {
       var payload = {
         provider: document.getElementById('aiProvider').value,
         advisorMode: document.getElementById('aiAdvisorMode').value,
+        advisorBaseUrl: document.getElementById('advisorBaseUrl').value,
+        advisorModel: document.getElementById('advisorModel').value,
+        advisorApiKey: document.getElementById('advisorKey').value,
+        clearAdvisorKey: document.getElementById('advisorClearKey').checked,
+        advisorPublic: document.getElementById('advisorPublic').checked,
         llmBaseUrl: document.getElementById('aiBaseUrl').value.trim(),
         llmModel: document.getElementById('aiModel').value.trim(),
         llmApiKey: document.getElementById('aiApiKey').value,
@@ -412,6 +426,10 @@ function bindAiEvents() {
     };
   }
 
+  var knowledgeLoad = document.getElementById('advKnowledgeLoad');
+  if (knowledgeLoad) knowledgeLoad.onclick = function () { loadSceneEditor(); };
+  var evidenceLoad = document.getElementById('advEvidenceLoad');
+  if (evidenceLoad) evidenceLoad.onclick = function () { loadEvidenceEditor(); };
   var advState = { facts: {}, skipped: [], revision: 0, turnCount: 0, original: '' };
   var advSend = document.getElementById('advSend');
   var advReset = document.getElementById('advReset');
@@ -472,6 +490,215 @@ function bindAiEvents() {
         + (bad.length ? '<div class="hint danger mt-6">' + bad.map(function (x) { return esc(x.id + ': ' + x.input); }).join('<br>') + '</div>' : '');
     }).catch(function (e) { out.innerHTML = '<p class="danger">' + esc(e.message) + '</p>'; });
   };
+}
+
+async function loadSceneEditor(focusId) {
+  var root = document.getElementById('advKnowledge');
+  if (!root) return;
+  var endpoint = '/api/admin/advisor/knowledge';
+  try {
+    var state = await api(endpoint);
+    var list = state.knowledge.scenes || [];
+    var refs = state.references;
+    var languages = [['zh', '中文'], ['en', '英文'], ['ja', '日文']];
+    var localized = [['goal', '适用目标'], ['steps', '执行步骤'], ['acceptance', '验收条件'],
+      ['costItems', '费用项'], ['exclusions', '排除项']];
+    function options(items) {
+      return items.map(function ([id, label]) {
+        return '<option value="' + esc(id) + '">' + esc(label) + '</option>';
+      }).join('');
+    }
+    function select(key, label, items) {
+      return '<label class="form-field">' + label + '<select data-scene-field="' + key + '">' + options(items) + '</select></label>';
+    }
+    function text(key, label) {
+      return '<label class="form-field">' + label + '<textarea rows="2" data-scene-field="' + key + '"></textarea></label>';
+    }
+    var flows = refs.flows.map(function (f) { return [f, f]; });
+    root.innerHTML = '<p class="hint">在线版本 ' + esc(state.active.version) + '</p><div class="form-grid">'
+      + select('pick', '场景', [['', '新建场景']].concat(list.map(function (s) { return [s.id, s.id]; })))
+      + '<label class="form-field">编号<input data-scene-field="id" maxlength="80"></label>'
+      + select('flow', '流程', flows)
+      + select('cardId', '官网卡片', flows.concat(refs.cards.map(function (c) { return [c.id, c.name?.zh || c.id]; })))
+      + select('candidate', '候选设备', [['', '仅评估']].concat(refs.products.map(function (p) { return [p.id, p.name?.zh || p.id]; })))
+      + text('tasks', '任务编号（每行一个）') + text('questions', '问题编号（每行一个）') + '</div>'
+      + languages.map(function ([lang, label]) {
+        return '<fieldset class="card"><legend>' + label + '</legend><div class="form-grid">'
+          + localized.map(function ([key, label]) { return text(key + '-' + lang, label); }).join('') + '</div></fieldset>';
+      }).join('')
+      + '<div class="row row--wrap">'
+      + [['preview', '预览校验'], ['draft', '保存草稿'], ['publish', '保存并发布'], ['revoke', '撤回选中场景']]
+        .map(function ([action, label]) { return '<button type="button" class="btn btn--sm" data-scene-action="' + action + '">' + label + '</button>'; }).join('')
+      + '</div><p role="status" data-scene-feedback></p>';
+    var field = function (name) { return root.querySelector('[data-scene-field="' + name + '"]'); };
+    var read = name => field(name).value.trim();
+    var lines = name => read(name).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    var pick = field('pick');
+    var feedback = () => root.querySelector('[data-scene-feedback]');
+    pick.onchange = function () {
+      var scene = list.find(s => s.id === pick.value) || {};
+      field('id').value = scene.id || '';
+      field('flow').value = scene.flow || 'cleaning';
+      field('cardId').value = scene.cardId || 'cleaning';
+      field('candidate').value = scene.candidateIds?.[0] || '';
+      for (const k of ['tasks', 'questions']) field(k).value = (scene[k] || []).join('\n');
+      for (const [key] of localized) for (const [lang] of languages) {
+        var value = scene[key]?.[lang];
+        field(key + '-' + lang).value = Array.isArray(value) ? value.join('\n') : value || '';
+      }
+    };
+    pick.value = focusId || '';
+    pick.onchange();
+    root.querySelectorAll('[data-scene-action]').forEach(function (button) {
+      button.onclick = async function () {
+        var action = button.dataset.sceneAction;
+        var id = read('id');
+        if (!id || (pick.value ? pick.value !== id : list.some(s => s.id === id))) {
+          feedback().textContent = '请输入唯一编号。已保存编号不可修改。';
+          field('id').focus();
+          return;
+        }
+        if (action === 'revoke' && !pick.value) { feedback().textContent = '请选择要撤回的场景。'; return; }
+        var candidate = read('candidate');
+        var scene = { id: id, schema: 1, flow: read('flow'), cardId: read('cardId'),
+          status: { revoke: 'revoked', draft: 'draft' }[action] || 'published',
+          assessmentOnly: !candidate, candidateIds: candidate ? [candidate] : [], tasks: lines('tasks'), questions: lines('questions') };
+        for (const [key] of localized) {
+          scene[key] = {};
+          for (const [lang] of languages) scene[key][lang] = key === 'goal' ? read(key + '-' + lang) : lines(key + '-' + lang);
+        }
+        var doc = Object.assign({}, state.knowledge, { scenes: list.filter(s => s.id !== id).concat(scene) });
+        var publish = action === 'publish' || action === 'revoke';
+        if (publish && !window.confirm('确认更新在线场景？')) return;
+        button.disabled = true;
+        try {
+          if (action === 'preview') {
+            await api(endpoint + '/preview', { method: 'POST', body: JSON.stringify({ knowledge: doc }) });
+            feedback().textContent = '校验通过。';
+          } else {
+            await api(endpoint, { method: 'PUT', body: JSON.stringify({
+              expectedVersion: state.knowledge.version, knowledge: doc, sceneId: id, publish: publish,
+            }) });
+            await loadSceneEditor(id);
+            feedback().textContent = publish ? '在线场景已更新。' : '草稿已保存。';
+          }
+        } catch (error) { feedback().textContent = error.message; }
+        finally { button.disabled = false; }
+      };
+    });
+  } catch (error) { root.textContent = error.message; }
+}
+
+async function loadEvidenceEditor(selectedGroup) {
+  const root = document.getElementById('advEvidence');
+  if (!root) return;
+  const endpoint = '/api/admin/advisor/knowledge';
+  try {
+    const state = await api(endpoint);
+    const common = ['evidence', 'validUntil'];
+    const region = ['providerId', 'market', 'country', 'state', 'city', 'timeZone'];
+    const groups = {
+      skills: ['技能', ['model', 'testEnvironment', 'verifiedBy', 'firmwareMin', 'firmwareMax', 'interfaceAuthorized']],
+      coverage: ['覆盖', region.concat(['providerName', 'serviceMode'])],
+      schedules: ['档期', region.concat(['resourceId', 'startsOn', 'endsBefore', 'checkedAt', 'availableUnits', 'verified'])],
+      rates: ['费率', region.concat(['label', 'scope', 'flow', 'currency', 'unit', 'amountMinor', 'taxIncluded'])],
+    };
+    const labels = {
+      id: '资料编号', task: '任务编号', evidence: '证据来源（仅后台）', validUntil: '到期时间 ISO 8601',
+      providerId: '供方编号', providerName: '供方名称', market: '市场', country: '国家代码', state: '州或省代码',
+      city: '城市', timeZone: 'IANA 时区', model: '机型', testEnvironment: '测试环境', verifiedBy: '核验人',
+      firmwareMin: '最低固件', firmwareMax: '最高固件', interfaceAuthorized: '已核验接口授权',
+      serviceMode: '交付方式', resourceId: '资源编号', startsOn: '起始日（含）', endsBefore: '结束日（不含）',
+      checkedAt: '核实时间 ISO 8601', availableUnits: '可用台数', verified: '已核实资源',
+      label: '费率名称', scope: '公开费用范围', flow: '场景流程', currency: '币种', unit: '计价单位',
+      amountMinor: '金额（最小货币单位）', taxIncluded: '包含税费',
+    };
+    const boolean = ['verified', 'interfaceAuthorized', 'taxIncluded'];
+    const number = ['availableUnits', 'amountMinor'];
+    const enums = { market: ['US', 'global'], serviceMode: ['onsite', 'remote'], flow: state.references.flows,
+      currency: state.currencies, unit: ['unit_day'] };
+    root.innerHTML = '<p class="hint">先保存草稿，再明确发布。已到期资料会自动退出有效匹配。</p>'
+      + '<label class="form-field">资料类型<select data-ev-group>' + Object.entries(groups).map(([key, group]) => '<option value="' + key + '">' + group[0] + '</option>').join('') + '</select></label>'
+      + '<div data-ev-editor></div>';
+    const groupEl = root.querySelector('[data-ev-group]');
+    const editor = root.querySelector('[data-ev-editor]');
+    groupEl.value = selectedGroup || 'skills';
+    groupEl.onchange = function () {
+      const group = groupEl.value;
+      const rows = state.knowledge[group] || [];
+      const fields = ['id', 'task'].concat(groups[group][1], common);
+      const input = key => '<label class="form-field">' + labels[key] + (enums[key]
+        ? '<select data-ev-field="' + key + '">' + enums[key].map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('') + '</select>'
+        : '<input data-ev-field="' + key + '" type="' + (boolean.includes(key) ? 'checkbox'
+          : number.includes(key) ? 'number' : 'text') + '">') + '</label>';
+      editor.innerHTML = '<label class="form-field">记录<select data-ev-select><option value="">新记录</option>'
+        + rows.map(row => '<option value="' + esc(row.id) + '">' + esc(row.id + ' · ' + row.status) + '</option>').join('')
+        + '</select></label><div class="form-grid"><label class="form-field">设备<select data-ev-field="productId"><option value="">选择设备</option>'
+        + state.references.products.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name?.zh || p.id) + '</option>').join('')
+        + '</select></label>' + fields.map(input).join('') + '</div>'
+        + '<div class="row row--wrap">' + [['draft', '保存草稿'], ['publish', '发布所选记录'], ['revoke', '撤回所选记录']]
+          .map(([code, label]) => '<button type="button" class="btn btn--sm" data-ev-action="' + code + '">' + label + '</button>').join('') + '</div>'
+        + (['rates', 'schedules'].includes(group)
+          ? '<label class="form-field">批量录入 JSON 数组（每次最多 20 条）<textarea data-ev-batch rows="4"></textarea></label>'
+            + '<div class="row"><button type="button" class="btn btn--sm" data-ev-action="preview">预演批量校验</button>'
+            + '<button type="button" class="btn btn--sm" data-ev-action="batch">确认并保存批量草稿</button></div>' : '')
+        + '<p data-ev-feedback role="status"></p>';
+      const pick = editor.querySelector('[data-ev-select]');
+      const field = key => editor.querySelector('[data-ev-field="' + key + '"]');
+      const info = editor.querySelector('[data-ev-feedback]');
+      pick.onchange = function () {
+        const row = rows.find(item => item.id === pick.value) || {};
+        for (const key of ['productId'].concat(fields)) {
+          const element = field(key);
+          if (boolean.includes(key)) element.checked = row[key] === true;
+          else element.value = row[key] ?? enums[key]?.[0] ?? '';
+        }
+      };
+      pick.onchange();
+      editor.querySelectorAll('[data-ev-action]').forEach(button => {
+        button.onclick = async function () {
+          const action = button.dataset.evAction;
+          button.disabled = true;
+          try {
+            let incoming;
+            if (action === 'batch' || action === 'preview') {
+              incoming = JSON.parse(editor.querySelector('[data-ev-batch]').value);
+              if (!Array.isArray(incoming) || !incoming.length || incoming.length > 20) throw Error('请输入 1 到 20 条资料对象。');
+              incoming = incoming.map(row => ({ ...row, schema: 1, status: 'published' }));
+            } else {
+              const row = { schema: 1, status: action === 'revoke' ? 'revoked' : action === 'draft' ? 'draft' : 'published' };
+              for (const key of ['productId'].concat(fields)) {
+                const element = field(key);
+                row[key] = boolean.includes(key) ? element.checked
+                  : number.includes(key) && element.value !== '' ? Number(element.value) : element.value.trim();
+              }
+              if (!row.id || (pick.value && pick.value !== row.id) || (!pick.value && rows.some(item => item.id === row.id))) {
+                throw Error('请输入唯一资料编号。已保存编号不可修改。');
+              }
+              if (action === 'revoke' && !pick.value) throw Error('请选择要撤回的记录。');
+              incoming = [row];
+            }
+            const ids = incoming.map(row => row.id);
+            const merged = () => Object.assign({}, state.knowledge, { [group]: rows.filter(row => !ids.includes(row.id)).concat(incoming) });
+            if (action === 'preview' || action === 'batch') {
+              await api(endpoint + '/preview', { method: 'POST', body: JSON.stringify({ knowledge: merged() }) });
+              if (action === 'preview') { info.textContent = ids.length + ' 条资料通过预演。'; return; }
+              if (!window.confirm('确认保存这些草稿？')) return;
+              incoming = incoming.map(row => ({ ...row, status: 'draft' }));
+            }
+            const publish = action === 'publish' || action === 'revoke';
+            if (publish && !window.confirm('确认更新在线证据？')) return;
+            await api(endpoint, { method: 'PUT', body: JSON.stringify({ expectedVersion: state.knowledge.version,
+              knowledge: merged(), collection: group, recordIds: ids, publish }) });
+            await loadEvidenceEditor(group);
+            root.querySelector('[data-ev-feedback]').textContent = publish ? '在线证据已更新。' : '草稿已保存。';
+          } catch (error) { info.textContent = error.message; }
+          finally { button.disabled = false; }
+        };
+      });
+    };
+    groupEl.onchange();
+  } catch (error) { root.textContent = error.message; }
 }
 
 function rMarkDirty() {

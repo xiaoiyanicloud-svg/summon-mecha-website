@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
 const config = require('./config');
+const { readJsonBody, send } = require('./http');
 const notifySvc = require('./notify');
 const projectSvc = require('./advisor/project');
 
@@ -58,7 +59,7 @@ function notify(lead) {
   notifySvc.sendLead(lead);
 }
 
-module.exports = async function handleContact(body, req) {
+async function handleContact(body, req) {
   if (typeof body !== 'object' || body === null) return { status: 400, body: { error: 'bad request' } };
 
   const name = clean(body.name, 80);
@@ -82,7 +83,7 @@ module.exports = async function handleContact(body, req) {
   /* P1 独立项目询盘：成对校验 + 稳定 submissionId 幂等去重 + 绝不与普通表单或同邮箱其他项目合并 */
   const projCheck = projectSvc.validateProjectPayload(body);
   if (projCheck.isProject) {
-    if (projCheck.error) return { status: 400, body: { error: projCheck.error } };
+    if (projCheck.error) return { status: 400, body: { error: projCheck.error, field: projCheck.field } };
     const fp = projectSvc.projectFingerprint({
       name, email, company, message, lang, project: projCheck.project,
     });
@@ -98,6 +99,16 @@ module.exports = async function handleContact(body, req) {
     }
     const products = require('./products');
     const knowledge = require('./advisor/knowledge');
+    let catalog = [], catalogVersion = '0';
+    try { catalog = products.all(); catalogVersion = products.version(); }
+    catch (error) { /* 目录暂不可用，仍允许人工评估项目 */ }
+    const snapshot = projectSvc.buildServerSnapshot(projCheck.project, {
+      catalog, catalogVersion, knowledge: knowledge.publishedActive(), lang,
+    });
+    if (snapshot.review) return {
+      status: 409,
+      body: { error: 'project requires current review', code: 'PROJECT_REVIEW_REQUIRED', review: snapshot },
+    };
     const projLead = {
       id: 'LD-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex'),
       receivedAt: new Date().toISOString(),
@@ -106,7 +117,7 @@ module.exports = async function handleContact(body, req) {
       projectFingerprint: fp,
       project: projCheck.project,
       projectStage: 'needs_info',
-      serverSnapshot: projectSvc.buildServerSnapshot(projCheck.project, products.version(), knowledge.version()),
+      serverSnapshot: snapshot,
       name, email, company, message, kind: 'client', lang,
       status: 'new',
       source,
@@ -161,4 +172,23 @@ module.exports = async function handleContact(body, req) {
 
   /* 统一 202：不给垃圾提交方任何可探测信号 */
   return { status: 202, body: { ok: true, id: lead.id } };
+}
+
+handleContact.handleRequest = async function handleContactRequest(req, res) {
+  try {
+    const parsed = await readJsonBody(req, 16 * 1024, {
+      onLimit: function () { send(res, 413, { error: 'payload too large' }, { Connection: 'close' }); },
+    });
+    if (!parsed.ok) {
+      if (parsed.error !== 'PAYLOAD_TOO_LARGE') send(res, 400, { error: 'bad request' });
+      return;
+    }
+    const result = await handleContact(parsed.value, req);
+    send(res, result.status, result.body);
+  } catch (error) {
+    console.error('[contact]', error);
+    send(res, 500, { error: 'internal error' });
+  }
 };
+
+module.exports = handleContact;

@@ -232,6 +232,10 @@ if (isDir) {
     ['rules.json', verifyArrayOrNull],
     ['solutions.json', verifyArrayOrNull],
     ['products.json', verifyProducts],
+    ['advisor-knowledge.json', (file) => {
+      try { return require('../server/advisor/knowledge').backupError(JSON.parse(fs.readFileSync(file, 'utf8'))); }
+      catch (error) { return error.message; }
+    }],
     ['admin.json', (f) => verifyJson(f, ['salt', 'hash', 'passwordHash'])],
   ];
   for (const [name, verify] of checks) {

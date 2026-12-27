@@ -78,6 +78,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── admin-ai.js             # AI 配置 / Webhook / 错误日志 / 站内图库
 │   ├── advisor/                # 小召 7 层可验证咨询 Agent
 │   │   ├── index.js            # POST /api/advisor/turn 总编排
+│   │   ├── evidence.js         # 技能、覆盖、档期、费率证据匹配
 │   │   ├── extract-local.js    # 三语确定性槽位与意图提取器
 │   │   ├── extract-llm.js      # P4 证据约束远端提取器（OpenAI / Gemini）
 │   │   ├── facts.js            # 公开咨询的字段、枚举与数量边界
@@ -499,7 +500,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 |------|------|
 | `store/lead-format.js` | JSONL 折叠（merge / delete）、导入记录序列化；纯函数，不碰 fs |
 | `store/durable.js` | fsync、追加写、tmp+rename 原子替换 |
-| `store/lead-lookup.js` | 热线索按邮箱或项目提交键查找 |
+| `store/lead-lookup.js` | 按邮箱查热线索，从热文件及归档重建项目提交键与删除记录 |
 | `store/archive.js` | 归档清单、条数缓存、归档总数 |
 | `store/snapshot.js` | 整库快照、`.partial` 完成标记、保留 28 份 |
 

@@ -14,6 +14,7 @@
      node _tools/restore-regress.mjs --leads 150000   # 压 21.9MB 量级
    ───────────────────────────────────────────────────────────── */
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -79,17 +80,17 @@ child.stderr.on('data', (d) => { serverLog += d; });
 let exited = null;
 child.on('exit', (code, sig) => { exited = { code, sig }; });
 
-async function waitUp() {
+async function waitUp(base = BASE) {
   for (let i = 0; i < 60; i++) {
-    try { const r = await fetch(BASE + '/api/health'); if (r.ok) return true; }
+    try { const r = await fetch(base + '/api/health'); if (r.ok) return true; }
     catch (e) { /* 还没起来 */ }
     await sleep(150);
   }
   return false;
 }
 
-async function login() {
-  const r = await fetch(BASE + '/api/admin/login', {
+async function login(base = BASE) {
+  const r = await fetch(base + '/api/admin/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password: 'restore-test-pw' }),
   });
@@ -99,16 +100,16 @@ async function login() {
 const require = (await import('node:module')).createRequire(import.meta.url);
 const store = require('../server/store');
 
-async function getDump(cookie) {
-  const r = await fetch(BASE + '/api/admin/export', { headers: { cookie } });
+async function getDump(cookie, base = BASE) {
+  const r = await fetch(base + '/api/admin/export', { headers: { cookie } });
   const text = await r.text();
   let body = null;
   try { body = JSON.parse(text); } catch (e) { /* 非 JSON 错误页 */ }
   return { status: r.status, body: body, text: text };
 }
 
-async function importDump(cookie, payload) {
-  const r = await fetch(BASE + '/api/admin/import', {
+async function importDump(cookie, payload, base = BASE) {
+  const r = await fetch(base + '/api/admin/import', {
     method: 'POST', headers: { 'Content-Type': 'application/json', cookie },
     body: JSON.stringify(payload),
   });
@@ -178,6 +179,89 @@ try {
     bad.status === 400 && afterBad.body.leads.length === beforeBad.body.leads.length,
     'HTTP ' + bad.status + ' leads ' + beforeBad.body.leads.length + '→' + afterBad.body.leads.length);
 
+  const sample = { name: 'Restore Fixture', email: 'project-restore@example.test', kind: 'client', lang: 'en',
+    elapsedMs: 9500, submissionId: 'restore-project-live', project: { v: 1, market: 'US',
+      flow: 'skills', revision: 0, original: 'Need G1 narration', facts: { model: 'G1' }, customerConfirmed: true } };
+  const removed = { ...sample, submissionId: 'restore-project-deleted' };
+  async function submit(payload, base = BASE) {
+    const r = await fetch(base + '/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload) });
+    return { status: r.status, body: await r.json() };
+  }
+  const live = await submit(sample);
+  const gone = await submit(removed);
+  const del = await fetch(BASE + '/api/admin/leads/delete', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ id: gone.body.id }) });
+  await del.text();
+  const kPath = '/api/admin/advisor/knowledge';
+  const getKnowledge = async (auth, base = BASE) => {
+    const response = await fetch(base + kPath, { headers: { cookie: auth } });
+    return response.json();
+  };
+  const sourceKnowledge = await getKnowledge(cookie);
+  const localized = value => ({ zh: value, en: value, ja: value });
+  const assessment = { id: 'restore-scene', schema: 1, flow: 'cleaning', cardId: 'cleaning',
+    status: 'published', assessmentOnly: true, goal: localized('Restore fixture'), candidateIds: [],
+    questions: ['venueArea'], tasks: [], steps: localized(['Inspect floor']),
+    exclusions: localized([]), costItems: localized([]), acceptance: localized([]) };
+  const savedKnowledge = await fetch(BASE + kPath, { method: 'PUT', headers: { 'Content-Type': 'application/json', cookie },
+    body: JSON.stringify({ expectedVersion: sourceKnowledge.knowledge.version, publish: true, knowledge: { scenes: [assessment] } }) });
+  await savedKnowledge.text();
+  const backup = await getDump(cookie);
+  check('备份导出含知识版本及场景', savedKnowledge.ok && backup.body.advisorKnowledge.scenes[0]?.id === assessment.id);
+  const project = backup.body.leads.find(row => row.id === live.body.id);
+  const tombstone = backup.body.leads.find(row => row.id === gone.body.id);
+  check('项目与普通线索混合导出，删除记录仅保留提交键', live.status === 202 && gone.status === 202 &&
+    del.ok && project?.recordType === 'project' && tombstone?._op === 'delete' &&
+    tombstone.submissionId === removed.submissionId && !tombstone.email);
+  const secondDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-restore-project-destination-'));
+  const secondPort = PORT + 1000;
+  const destination = 'http://127.0.0.1:' + secondPort;
+  const secondServer = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, stdio: 'ignore',
+    env: { ...process.env, PORT: String(secondPort), DATA_DIR: secondDir,
+      ADMIN_PASSWORD: 'restore-test-pw', NOTIFY_WEBHOOK_URL: '', OFFSITE_DIR: '' } });
+  try {
+    if (!(await waitUp(destination)) || secondServer.exitCode !== null) throw new Error('恢复目标未启动');
+    const target = (await login(destination)).cookie;
+    const old = await submit(sample, destination);
+    let imported = await importDump(target, backup.body, destination);
+    for (let attempt = 0; attempt < 30 && imported.status === 409 && /快照/.test(imported.body?.error); attempt++) {
+      await sleep(100);
+      imported = await importDump(target, backup.body, destination);
+    }
+    const restored = await submit(sample, destination);
+    const deletedRetry = await submit(removed, destination);
+    check('新目录恢复替换旧索引，重试返回备份的原项目号', old.body.id !== live.body.id &&
+      imported.status === 200 && restored.status === 202 && restored.body.replayed && restored.body.id === live.body.id,
+      'import=' + imported.status + ' ' + (imported.body?.error || '') + ' retry=' + restored.status);
+    check('恢复后的删除项目拒绝重放', deletedRetry.status === 409 && deletedRetry.body.code === 'SUBMISSION_DELETED');
+    const restoredKnowledge = await getKnowledge(target, destination);
+    check('知识资料恢复后活跃版本和内容一致', restoredKnowledge.active.version === backup.body.advisorKnowledge.version &&
+      restoredKnowledge.active.scenes[0]?.steps.en[0] === 'Inspect floor');
+    const legacyImport = await importDump(target, { settings: { legacy: true } }, destination);
+    check('旧备份未带知识资料时保留现有版本', legacyImport.status === 200 &&
+      (await getKnowledge(target, destination)).active.version === restoredKnowledge.active.version);
+    const badKnowledge = { ...backup.body.advisorKnowledge, scenes: [{ ...assessment, candidateIds: ['unknown'] }] };
+    const rejectedKnowledge = await importDump(target, { advisorKnowledge: badKnowledge }, destination);
+    check('引用不存在的资料包被拒且旧版保留', rejectedKnowledge.status === 400 &&
+      (await getKnowledge(target, destination)).active.version === restoredKnowledge.active.version);
+    const file = path.join(secondDir, 'leads.jsonl');
+    const bytes = fs.readFileSync(file);
+    const badShape = { ...project, project: { ...project.project, facts: { quantity: -1 } } };
+    const collision = { ...project, id: 'LD-CONFLICT' };
+    const badProject = await importDump(target, { leads: [badShape] }, destination);
+    const badKey = await importDump(target, { leads: [project, collision] }, destination);
+    check('无效项目和冲突提交键整批拒绝，旧数据逐字节未改动', badProject.status === 400 && badKey.status === 400 &&
+      bytes.equals(fs.readFileSync(file)));
+  } finally {
+    if (secondServer.exitCode === null && secondServer.signalCode === null) {
+      const exited = once(secondServer, 'exit');
+      secondServer.kill();
+      await exited;
+    }
+    fs.rmSync(secondDir, { recursive: true, force: true });
+  }
+
   /* 快照：先杀服务，避免并发写；父进程直接用同一个 DATA_DIR 调 store */
   child.kill();
   await sleep(300);
@@ -193,6 +277,7 @@ try {
     'dir=' + path.basename(snap.dir) + ' skipped=' + snap.skipped + ' products=' + fs.existsSync(path.join(snap.dir, 'products.json')) +
     ' complete=' + marker.complete + ' partial=' + partials.length);
 
+  check('快照文件含原知识版本', JSON.parse(fs.readFileSync(path.join(snap.dir, 'advisor-knowledge.json'), 'utf8')).version === backup.body.advisorKnowledge.version);
   const rt = spawnSync(process.execPath, [path.join(ROOT, '_tools', 'restore-test.mjs'), snap.dir], {
     cwd: ROOT, env: { ...process.env, DATA_DIR }, encoding: 'utf8',
   });

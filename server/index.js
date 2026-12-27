@@ -109,8 +109,10 @@ function route(req, res) {
       return send(res, 500, { error: 'settings unavailable' });
     }
     const base = (stored && typeof stored === 'object' && !Array.isArray(stored)) ? stored : {};
+    const advisor = require('./advisor').publicModelCapability();
     return send(res, 200, {
-      settings: Object.assign({}, base, { ai: { llmEnabled: false } }),
+      settings: Object.assign({}, base, { ai: { llmEnabled: !!advisor } }),
+      capabilities: { projectVersion: 1, advisor },
     });
   }
 
@@ -145,14 +147,7 @@ function route(req, res) {
     if (gate(res, 'c', req,
         config.CONTACT_RATE_MAX, 3600000,
         config.CONTACT_GLOBAL_MAX)) return;
-    return readJson(req, 16 * 1024)
-      .then(function (body) { return handleContact(body, req); })
-      .then(function (r) { send(res, r.status, r.body); })
-      .catch(function (e) {
-        if (e.message === 'BAD_JSON' || e.message === 'PAYLOAD_TOO_LARGE') return send(res, 400, { error: 'bad request' });
-        console.error('[contact]', e);
-        send(res, 500, { error: 'internal error' });
-      });
+    return handleContact.handleRequest(req, res);
   }
 
   /* D3: 前端错误上报（填补"后端挂了无感知"的反向盲区：前端 JS 故障可观测） */

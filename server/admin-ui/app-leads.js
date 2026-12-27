@@ -133,6 +133,19 @@ function loadLeads() {
   }).catch(function (e) { el.innerHTML = '<p class="danger">' + esc(e.message) + '</p>'; });
 }
 
+var projectFieldNames = {
+  ownership: '设备来源', model: '机型', firmware: '固件版本', quantity: '台数', city: '城市', state: '州或省',
+  market: '市场', rawDate: '日期', durationDays: '天数', budget: '预算', taskGoal: '任务', sdkAccess: 'SDK 权限',
+  hardwareTest: '真机条件', hostCue: '主持人提示', triggerMode: '触发方式', rehearsalWindow: '排练时间',
+  curriculumGoal: '教学目标', venueArea: '场地面积', shifts: '班次', payloadKg: '搬运载荷', elevatorAccess: '电梯对接',
+};
+var projectFlowNames = {
+  events: '展会活动', enterprise: '企业活动', skills: '技能升级', education: '教育实训', cleaning: '商业清洁',
+  retail: '商场零售', warehouse: '仓储物流', hospitality: '酒店服务', restaurant: '餐饮服务',
+  automation: '自动化', healthcare: '医疗场景', rent: '租赁', buy: '采购', develop: '定制开发',
+  parts: '备件', support: '运维支持', other: '其他',
+};
+
 function leadExpand(id) {
   var row = document.getElementById('det-' + id);
   if (row) { row.remove(); return; }
@@ -144,11 +157,23 @@ function leadExpand(id) {
   var projHtml = '';
   if (lead.project) {
     var p = lead.project;
+    var facts = Object.entries(p.facts || {}).map(function (entry) {
+      var value = entry[1];
+      if (entry[0] === 'budget' && value && typeof value === 'object') {
+        value = value.original || (value.status === 'undecided' ? '待定'
+          : (value.currency + ' ' + (value.amountMinor / (value.currency === 'JPY' ? 1 : 100)) +
+            ({ total: '（总额）', daily: '（每日）', unspecified: '（计价待确认）' }[value.basis] || '')));
+      } else if (Array.isArray(value)) value = value.join('、');
+      else if (typeof value === 'boolean') value = value ? '是' : '否';
+      return esc(projectFieldNames[entry[0]] || entry[0]) + '：' + esc(String(value ?? ''));
+    });
     projHtml = '<div class="card panel--info mt-10">'
-      + '<div class="panel__title">结构化项目卡（P1）</div>'
-      + '<div class="detail-line"><b>提交键：</b><code>' + esc(lead.submissionId || '—') + '</code> ｜ <b>市场：</b>' + esc(p.market || '—') + ' ｜ <b>流程：</b>' + esc(p.flow || '—') + '</div>'
-      + '<div class="detail-line"><b>已确认事实：</b><code>' + esc(JSON.stringify(p.facts || {})) + '</code></div>'
-      + ((p.pending && p.pending.length) ? '<div class="detail-line"><b>待核实：</b>' + esc(p.pending.join('；')) + '</div>' : '')
+      + '<div class="panel__title">项目详情</div>'
+      + '<div class="detail-line"><b>项目编号：</b><code>' + esc(id) + '</code> ｜ <b>提交键：</b><code>' + esc(lead.submissionId || '—') + '</code> ｜ <b>市场：</b>' + esc(p.market || '—') + ' ｜ <b>场景：</b>' + esc(projectFlowNames[p.flow] || p.flow || '—') + '</div>'
+      + '<div class="detail-line"><b>客户原话：</b>' + esc(p.original || '—').replace(/\r?\n/g, '<br>') + '</div>'
+      + '<div class="detail-line"><b>已确认项：</b>' + (facts.join('；') || '—') + '</div>'
+      + ((p.pending && p.pending.length) ? '<div class="detail-line"><b>待核实：</b>' + esc(p.pending.map(function (k) { return projectFieldNames[k] || k; }).join('；')) + '</div>' : '')
+      + (lead.archived ? '<p class="archive-note">该项目已归档，详情仅供查看。</p>' : '')
       + '<label class="form-field mt-6">项目阶段<select id="pstage-' + esc(id) + '" class="fixed-140">'
       + '<option value="">—</option>'
       + Object.keys(PROJECT_STAGE).map(function (k) { return '<option value="' + k + '"' + (lead.projectStage === k ? ' selected' : '') + '>' + PROJECT_STAGE[k] + '</option>'; }).join('')
@@ -170,6 +195,7 @@ function leadExpand(id) {
     + '<button class="btn btn--sm note-save" data-lead-note="' + esc(id) + '">保存备注</button></div>'
     + '</div></div></td>';
   var row1 = document.getElementById('row-' + id); if (row1) row1.after(tr);
+  if (lead.archived) tr.querySelectorAll('input, textarea, select, button').forEach(function (el) { el.disabled = true; });
 }
 
 function leadNote(id) {

@@ -49,12 +49,18 @@ function reduceState({ prevFacts, localExtract, llmExtract, answer, skipped, mar
 
   /* 1. 本地提取合并（显式修订优先，锁定字段不覆盖） */
   const localFacts = sanitizeFacts(localExtract && localExtract.facts);
+  for (const key of (localExtract && localExtract.ambiguousFields) || []) {
+    delete confirmed[key];
+    skippedSet.delete(key);
+  }
   Object.keys(localFacts).forEach(function (k) {
     if (locked.has(k) && confirmed[k] !== undefined) {
       trace.push({ step: 'state.locked', field: k, kept: confirmed[k] });
       return;
     }
-    const nextVal = localFacts[k];
+    const nextVal = k === 'exclusions' && Array.isArray(confirmed[k])
+      ? Array.from(new Set(confirmed[k].concat(localFacts[k])))
+      : localFacts[k];
     if (confirmed[k] === undefined || revised.has(k)) {
       confirmed[k] = nextVal;
       trace.push({ step: revised.has(k) ? 'state.revise' : 'state.local', field: k, value: nextVal });
@@ -107,6 +113,8 @@ function reduceState({ prevFacts, localExtract, llmExtract, answer, skipped, mar
   }
   if ((before.city !== undefined && confirmed.city !== before.city)
       || (market && before.market && market !== before.market)) {
+    if (localFacts.state === undefined) delete confirmed.state;
+    if (localFacts.market === undefined) delete confirmed.market;
     markInvalid('coverage');
     markInvalid('rateEstimate');
     markInvalid('schedule');
@@ -114,6 +122,8 @@ function reduceState({ prevFacts, localExtract, llmExtract, answer, skipped, mar
   if ((before.quantity !== undefined && confirmed.quantity !== before.quantity)
       || (before.durationDays !== undefined && confirmed.durationDays !== before.durationDays)) {
     markInvalid('costEstimate');
+    markInvalid('rateEstimate');
+    markInvalid('schedule');
   }
   if ((before.ownership !== 'owned' && confirmed.ownership === 'owned')
       || (!before.serviceOnly && confirmed.serviceOnly)) {

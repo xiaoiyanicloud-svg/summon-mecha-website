@@ -335,6 +335,15 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
 
   var advisorSession = null;
   var pendingProject = null;
+  var projectProtocol = 0;
+  var frozenProject = null;
+  var pendingContactReview = null;
+  var PROJECT_RETRY_KEY = 'sm-project-retry';
+  var PROJECT_RETRY_MS = 2 * 60 * 60 * 1000;
+  var CONSULT_DRAFT_KEY = 'sm-advisor-drafts';
+  var consultDrafts = [];
+  var consentVersion = '';
+  var remoteConsent = null;
   var advisorReqSeq = 0;
 
   function advisorLabels() {
@@ -435,6 +444,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       owned: { zh: '已有设备', en: 'Owned', ja: '所有済み' },
       rent: { zh: '租赁', en: 'Rental', ja: 'レンタル' },
       buy: { zh: '采购', en: 'Purchase', ja: '購入' },
+      unknown: { zh: '待确认', en: 'TBD', ja: '未確認' },
     },
     sdkAccess: {
       yes: { zh: '已具备', en: 'Available', ja: 'あり' },
@@ -444,6 +454,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     hardwareTest: {
       available: { zh: '可提供真机', en: 'Available', ja: '可能' },
       unavailable: { zh: '暂无真机', en: 'Unavailable', ja: '不可' },
+      unknown: { zh: '待确认', en: 'TBD', ja: '未確認' },
     },
     serviceOnly: {
       training: { zh: '仅师资培训', en: 'Training only', ja: '教員研修のみ' },
@@ -462,6 +473,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     },
     contentLangs: {
       bilingual: { zh: '双语', en: 'Bilingual', ja: '二言語' },
+      zh: { zh: '中文', en: 'Chinese', ja: '中国語' },
       en: { zh: '英文', en: 'English', ja: '英語' },
       ja: { zh: '日文', en: 'Japanese', ja: '日本語' },
     },
@@ -543,6 +555,125 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     return box;
   }
 
+  function showFactEditor(box, key, value, label, lang) {
+    if (busy) return;
+    var previous = $('.advisor-fact-edit', box);
+    if (previous) previous.remove();
+    var editor = document.createElement('div');
+    editor.className = 'advisor-fact-edit advisor-actions';
+    var fieldLabel = document.createElement('label');
+    fieldLabel.textContent = label;
+    var enums = ADVISOR_ENUM_LABELS[key];
+    var boolean = typeof value === 'boolean';
+    var many = Array.isArray(value);
+    var numeric = typeof value === 'number';
+    var field = document.createElement(enums || boolean ? 'select' : 'input');
+    field.className = 'advisor-input';
+    field.dataset.fact = key;
+    if (enums || boolean) {
+      field.multiple = many;
+      (boolean ? ['true', 'false'] : Object.keys(enums)).forEach(function (v) {
+        var option = document.createElement('option');
+        option.value = v;
+        option.textContent = boolean ? t(v === 'true' ? 'advisor.yes' : 'advisor.no') : pickLangObj(enums[v], lang);
+        option.selected = many ? value.includes(v) : String(value) === v;
+        field.appendChild(option);
+      });
+    } else {
+      field.required = true;
+      field.type = numeric ? 'number' : 'text';
+      if (numeric) { field.min = '1'; field.step = '1'; }
+      field.value = key === 'budget' ? (value.original || formatBudgetValue(value, 'en')) : value;
+    }
+    var save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'advisor-btn';
+    save.textContent = t('advisor.saveFact');
+    save.onclick = function () {
+      if (!field.reportValidity() || (!many && !field.value.trim())) { field.focus(); return; }
+      var val = many ? Array.from(field.selectedOptions).map(function (o) { return o.value; })
+        : boolean ? field.value === 'true' : numeric ? Number(field.value) : field.value.trim();
+      answerAdvisor({ id: key }, val);
+    };
+    field.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
+    fieldLabel.appendChild(field);
+    editor.appendChild(fieldLabel);
+    editor.appendChild(save);
+    $('.advisor-chips', box).insertAdjacentElement('afterend', editor);
+    field.focus();
+  }
+
+  function renderModelConsent(version) {
+    consentVersion = typeof version === 'string' ? version : '';
+    if (!consentVersion && remoteConsent) {
+      remoteConsent.closest('label').remove();
+      remoteConsent = null;
+    }
+    if (!consentVersion || remoteConsent) return;
+    var label = document.createElement('label');
+    label.className = 'advisor-confirm';
+    remoteConsent = document.createElement('input');
+    remoteConsent.type = 'checkbox';
+    remoteConsent.id = 'advisorModelConsent';
+    label.appendChild(remoteConsent);
+    var copy = document.createElement('span');
+    copy.setAttribute('data-i18n', 'advisor.modelConsent');
+    copy.textContent = t('advisor.modelConsent');
+    label.appendChild(copy);
+    form.insertAdjacentElement('afterend', label);
+    remoteConsent.addEventListener('change', function () {
+      var session = advisorSession;
+      if (remoteConsent.checked || !session) return;
+      if (session.remoteRequest && busy) {
+        if (session.cancel) session.cancel();
+        sendNextTurn(session);
+        return;
+      }
+      if (session.data) {
+        session.data.proposed = [];
+        session.data.conflicts = [];
+        if (!busy) paintTurn(session.data);
+      }
+    });
+  }
+
+  function showModelCandidates(box, session, response, lg) {
+    var entries = (response.proposed || []).concat((response.conflicts || []).map(function (c) {
+      return { field: c.field, value: c.proposed, evidence: c.evidence, conflict: true };
+    }));
+    if (!session.rejectedModel) session.rejectedModel = {};
+    entries.forEach(function (entry) {
+      if (!ADVISOR_FACT_LABELS[entry.field]) return;
+      var key = JSON.stringify([entry.field, entry.value, entry.evidence]);
+      if (session.rejectedModel[key]) return;
+      var row = document.createElement('div');
+      row.className = 'advisor-plan adviser-model-candidate';
+      var label = document.createElement('p');
+      var display = formatAdvisorFactValue(entry.field, entry.value, lg, response.confirmed);
+      label.textContent = t(entry.conflict ? 'advisor.modelConflict' : 'advisor.modelSuggestion') + ' · ' +
+        pickLangObj(ADVISOR_FACT_LABELS[entry.field], lg) + ' ' + display;
+      row.appendChild(label);
+      var cite = document.createElement('p');
+      cite.textContent = t('advisor.modelEvidence') + ' “' + entry.evidence + '”';
+      row.appendChild(cite);
+      [true, false].forEach(function (accepted) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'advisor-btn';
+        button.dataset.modelCandidate = accepted ? 'accept' : 'reject';
+        button.textContent = t(accepted ? 'advisor.modelAccept' : 'advisor.modelReject');
+        button.addEventListener('click', function () {
+          if (session !== advisorSession || busy) return;
+          session.rejectedModel[key] = true;
+          if (accepted) answerAdvisor({ id: entry.field }, entry.value);
+          row.remove();
+        });
+        row.appendChild(button);
+      });
+      box.appendChild(row);
+    });
+  }
+
   function renderAdvisorBox() {
     if (!result || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
     var box = ensureAdvisorBox();
@@ -573,8 +704,12 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         var valTxt = formatAdvisorFactValue(k, facts[k], lg, facts);
         if (!valTxt) return;
         var labelTxt = ADVISOR_FACT_LABELS[k] ? pickLangObj(ADVISOR_FACT_LABELS[k], lg) : k;
-        var sp = document.createElement('span');
+        var sp = document.createElement('button');
+        sp.type = 'button';
         sp.className = 'advisor-chip';
+        sp.dataset.editFact = k;
+        sp.setAttribute('aria-label', t('advisor.editFact').replace('{field}', labelTxt));
+        sp.addEventListener('click', function () { showFactEditor(box, k, facts[k], labelTxt, lg); });
         var sk = document.createElement('span');
         sk.className = 'advisor-chip__k';
         sk.textContent = labelTxt + (lg === 'en' ? ': ' : '：');
@@ -606,10 +741,25 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         optK.textContent = L.options;
         var optList = document.createElement('div');
         optList.className = 'advisor-models';
-        draft.options.forEach(function (o) {
-          var badgeEl = document.createElement('span');
+        var allowed = draft.options.slice(0, 2);
+        if (!allowed.some(function (o) { return o.id === advisorSession.selectedOption; })) advisorSession.selectedOption = '';
+        [{ id: '', label: t('advisor.manualOption') }].concat(allowed).forEach(function (o) {
+          var badgeEl = document.createElement('label');
           badgeEl.className = 'advisor-model';
-          badgeEl.textContent = o.label || o.id;
+          var radio = document.createElement('input');
+          radio.type = 'radio';
+          radio.name = 'advisor-plan-choice';
+          radio.value = o.id;
+          radio.checked = o.id === (advisorSession.selectedOption || '');
+          radio.addEventListener('change', function () {
+            if (radio.checked && advisorSession && advisorSession.data === d) {
+              advisorSession.selectedOption = o.id;
+              var confirm = $('#advisorReviewConfirm', box);
+              if (confirm) confirm.checked = false;
+            }
+          });
+          badgeEl.appendChild(radio);
+          badgeEl.appendChild(document.createTextNode((o.label || o.id) + (o.reason ? ' · ' + o.reason : '')));
           optList.appendChild(badgeEl);
         });
         optSec.appendChild(optK);
@@ -625,7 +775,10 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         amt.textContent = L.estimate + ' · ' + draft.referenceEstimate.display;
         var note = document.createElement('span');
         note.className = 'advisor-estimate__note';
-        note.textContent = (draft.referenceEstimate.basis ? (draft.referenceEstimate.basis + ' · ') : '') + L.estimateNote;
+        note.textContent = [draft.referenceEstimate.basis, draft.referenceEstimate.scope,
+          typeof draft.referenceEstimate.taxIncluded === 'boolean'
+            ? t(draft.referenceEstimate.taxIncluded ? 'advisor.taxIncluded' : 'advisor.taxExcluded') : '',
+          L.estimateNote].filter(Boolean).join(' · ');
         est.appendChild(amt);
         est.appendChild(note);
         planCard.appendChild(est);
@@ -665,6 +818,17 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         stSec.appendChild(stK);
         stSec.appendChild(stOl);
         planCard.appendChild(stSec);
+      }
+      if (draft.acceptance) {
+        var acceptance = document.createElement('p');
+        acceptance.textContent = t('advisor.acceptance') + ' ' + draft.acceptance;
+        planCard.appendChild(acceptance);
+      }
+      if (draft.exclusions && draft.exclusions.length) {
+        var exclusions = document.createElement('p');
+        exclusions.textContent = pickLangObj(ADVISOR_FACT_LABELS.exclusions, lg) + ' ' +
+          draft.exclusions.map(function (name) { return pickLangObj(ADVISOR_ENUM_LABELS.exclusions[name], lg) || name; }).join('、');
+        planCard.appendChild(exclusions);
       }
 
       box.appendChild(planCard);
@@ -745,17 +909,37 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       box.appendChild(pend);
     }
 
+    showModelCandidates(box, advisorSession, d, lg);
     var actions = document.createElement('div');
     actions.className = 'advisor-actions';
+    var review = document.createElement('label');
+    review.className = 'advisor-confirm';
+    var reviewed = document.createElement('input');
+    reviewed.type = 'checkbox';
+    reviewed.id = 'advisorReviewConfirm';
+    review.appendChild(reviewed);
+    review.appendChild(document.createTextNode(t('advisor.confirmFacts')));
+    box.appendChild(review);
 
     var cta = document.createElement('button');
     cta.type = 'button';
     cta.className = 'advisor-btn advisor-btn--primary';
     cta.textContent = L.submit;
     cta.addEventListener('click', function () {
-      if (!advisorSession.submissionId) advisorSession.submissionId = makeSubmissionId();
+      if (!reviewed.checked) {
+        toast(t('advisor.confirmFacts'));
+        reviewed.focus();
+        return;
+      }
+      if (frozenProject && !window.confirm(t('modal.projectNew'))) {
+        resumeProject();
+        return;
+      }
+      forgetProject();
       pendingProject = {
-        submissionId: advisorSession.submissionId,
+        submissionId: makeSubmissionId(),
+        draftId: advisorSession.draftId,
+        lang: d.lang,
         project: {
           v: 1,
           market: d.market === 'US' ? 'US' : 'global',
@@ -764,16 +948,24 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
           revision: d.revision || 0,
           original: advisorSession.original || lastNeed || input.value.trim(),
           facts: d.confirmed || {},
-          selectedIds: [],
+          selectedIds: advisorSession.selectedOption ? [advisorSession.selectedOption] : [],
           pending: (d.draft && Array.isArray(d.draft.pending)) ? d.draft.pending.slice(0, 30) : [],
-          customerConfirmed: true,
+          customerConfirmed: reviewed.checked,
+          catalogVersion: d.catalogVersion,
+          knowledgeVersion: d.knowledgeVersion,
         },
       };
       window.__smSource = 'advisor:' + (d.flow || 'other') + ':' + (d.market || 'global');
+      if (pendingContactReview && pendingContactReview.draftId === pendingProject.draftId) {
+        try { sessionStorage.setItem(DRAFT_KEY + ':project:' + pendingProject.submissionId, pendingContactReview.draft); }
+        catch (error) { /* 当前输入仍可继续填写 */ }
+        pendingContactReview = null;
+      }
       openModal('client');
       var summary = [
         d.draft && d.draft.headline ? d.draft.headline : '',
-        advisorSession.original || '',
+        advisorDetails(),
+        advisorSession.original ? t('advisor.original') + ' ' + advisorSession.original : '',
         (d.draft && d.draft.pending && d.draft.pending.length) ? (L.pending + ': ' + d.draft.pending.join('; ')) : '',
       ].filter(Boolean).join('\n');
       applyContactPrefill(summary);
@@ -793,7 +985,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     box.appendChild(actions);
   }
 
-  function clearAdvisor() {
+  function clearAdvisor(keepDraft) {
+    if (advisorSession && !keepDraft) removeConsultDraft(advisorSession.draftId);
     advisorReqSeq++;
     if (advisorSession && advisorSession.cancel) advisorSession.cancel();
     advisorSession = null;
@@ -808,6 +1001,89 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     result.classList.remove('is-done', 'is-shown', 'is-unavailable');
     var box = $('#advisorBox');
     if (box) box.textContent = '';
+    drawConsultDrafts();
+  }
+
+  function writeConsultDrafts() {
+    try {
+      if (consultDrafts.length) sessionStorage.setItem(CONSULT_DRAFT_KEY, JSON.stringify(consultDrafts));
+      else sessionStorage.removeItem(CONSULT_DRAFT_KEY);
+    } catch (error) { /* 内存草稿仍可用 */ }
+    drawConsultDrafts();
+  }
+
+  function removeConsultDraft(id) {
+    if (!id) return;
+    consultDrafts = consultDrafts.filter(function (d) { return d.id !== id; });
+    writeConsultDrafts();
+  }
+
+  function rememberConsultation(session) {
+    var d = session.data;
+    var draft = { id: session.draftId, original: session.original, raw: lastRawInput, flow: d.flow,
+      market: session.market, source: session.source, revision: d.revision, facts: d.confirmed, skipped: d.skipped,
+      expires: Date.now() + PROJECT_RETRY_MS };
+    consultDrafts = [draft].concat(consultDrafts.filter(function (v) { return v.id !== draft.id && v.expires > Date.now(); })).slice(0, 4);
+    writeConsultDrafts();
+  }
+
+  function openConsultDraft(draft) {
+    if (draft.expires <= Date.now()) { removeConsultDraft(draft.id); return; }
+    clearAdvisor(true);
+    market.value = draft.market;
+    applyMarket();
+    selection = draft.source ? { flow: draft.flow, source: draft.source } : null;
+    updatePrompt();
+    input.value = lastRawInput = draft.raw;
+    input.dataset.auto = '0';
+    lastNeed = draft.original;
+    advisorSession = {
+      draftId: draft.id, original: draft.original, lang: window.I18N.lang, market: draft.market,
+      flow: draft.flow, source: draft.source, queue: [], inputs: {}, freshCheck: true,
+      data: { flow: draft.flow, confirmed: draft.facts, skipped: draft.skipped, revision: draft.revision },
+    };
+    sendNextTurn(advisorSession);
+  }
+
+  function drawConsultDrafts() {
+    if (!/^https?:$/.test(location.protocol)) return;
+    var panel = $('#smConsultDrafts');
+    if (!consultDrafts.length) { if (panel) panel.remove(); return; }
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'smConsultDrafts';
+      panel.className = 'advisor-actions';
+      form.insertAdjacentElement('afterend', panel);
+    }
+    panel.textContent = '';
+    function action(label, key, handler, target) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'advisor-btn';
+      button.dataset.consultAction = key;
+      button.textContent = label;
+      button.onclick = handler;
+      target.appendChild(button);
+    }
+    consultDrafts.forEach(function (draft, i) {
+      var active = advisorSession && advisorSession.draftId === draft.id;
+      var row = document.createElement('span');
+      row.dataset.consultId = draft.id;
+      if (!active) action(t('advisor.resumeDraft') + ' ' + (i + 1) + ' · ' + t('directory.' + draft.flow), 'resume',
+        function () { openConsultDraft(draft); }, row);
+      action(t('advisor.clearDraft') + ' ' + (i + 1), 'clear', function () {
+        if (active) { clearAdvisor(); input.value = ''; }
+        else removeConsultDraft(draft.id);
+      }, row);
+      panel.appendChild(row);
+    });
+    if (advisorSession) action(t('advisor.newDraft'), 'new', function () {
+      clearAdvisor(true);
+      selection = null;
+      updatePrompt();
+      input.value = '';
+      input.focus();
+    }, panel);
   }
 
   function setMatching(active) {
@@ -904,11 +1180,14 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     var body = {
       v: 1, lang: session.lang, market: session.market, original: session.original,
       flow: prev ? prev.flow : session.flow, facts: prev ? prev.confirmed : {},
-      skipped: prev ? prev.skipped : [], utterance: item ? item.text : session.original,
+      skipped: prev ? prev.skipped : [], utterance: item ? item.text : session.freshCheck ? '' : session.original,
       revision: prev ? prev.revision + 1 : 0, turnCount: prev ? prev.revision + 2 : 1,
-      remoteAllowed: false
+      remoteAllowed: !!(remoteConsent && remoteConsent.checked && consentVersion && !item && !session.freshCheck)
     };
+    if (body.remoteAllowed) body.consentVersion = consentVersion;
+    session.remoteRequest = body.remoteAllowed;
     if (item) body.answer = { field: item.field, value: item.value };
+    if (session.freshCheck) body.turnCount = Math.min(1001, body.turnCount);
     setMatching(true);
     live.textContent = badge.textContent = t('summon.matching');
     var ctrl = window.AbortController ? new AbortController() : null;
@@ -927,12 +1206,16 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         return;
       }
       session.data = data;
+      session.freshCheck = false;
       if (item) {
         session.queue.shift();
         if (!data.missing.includes(item.field)) delete session.inputs[item.field];
       }
       if (session.queue.length) sendNextTurn(session);
-      else paintTurn(data);
+      else {
+        rememberConsultation(session);
+        paintTurn(data);
+      }
     }
     if (!/^https?:$/.test(location.protocol) || !window.fetch) { finish(null); return; }
     session.cancel = function () { clearTimeout(timer); if (ctrl) ctrl.abort(); };
@@ -965,9 +1248,9 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     lastRawInput = raw;
     if (selection) answers.set(selection.source, input.value);
     advisorSession = {
-      original: need, lang: window.I18N ? window.I18N.lang : 'zh',
+      draftId: makeSubmissionId(), original: need, lang: window.I18N ? window.I18N.lang : 'zh',
       market: market.value, flow: selection ? selection.flow : undefined,
-      data: null, queue: [], inputs: {}, submissionId: ''
+      source: selection ? selection.source : '', data: null, queue: [], inputs: {}
     };
     sendNextTurn(advisorSession);
   }
@@ -1006,7 +1289,12 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   document.addEventListener('langchange', function () {
     if (input.dataset.auto === '1') input.value = '';
 
-    if (advisorSession && advisorSession.lang !== window.I18N.lang) clearAdvisor();
+    if (advisorSession && advisorSession.lang !== window.I18N.lang) {
+      var draft = consultDrafts.find(function (d) { return d.id === advisorSession.draftId; });
+      if (draft) openConsultDraft(draft);
+      else clearAdvisor(true);
+    }
+    drawConsultDrafts();
     steps.forEach(function (c) { c.classList.remove('is-on'); });
     /* #consoleState 是英文终端装饰、没有 data-i18n，必须在这里显式复位，
        否则会停在上一次的 MATCHING 字面值（原实现就有这个小瑕疵） */
@@ -1023,6 +1311,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   var submitBtn = $('#contactForm button[type="submit"]');
   var lastFocus = null;
   var mode = 'client';
+  var modalEpoch = 0;
+  var modalDraftKey = '';
 
   function setModalMode(m) {
     mode = m === 'partner' ? 'partner' : 'client';
@@ -1042,8 +1332,67 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   /* D5: 表单草稿自动保存（sessionStorage）—— 误关弹窗/刷新不丢已填内容 */
   var DRAFT_KEY = 'sm-contact-draft';
   var lastPrefill = '';
+  function sessionStorageSafe(key) {
+    try { return sessionStorage.getItem(key); } catch (error) { return null; }
+  }
+  function activeProject() {
+    return mode === 'client' && pendingProject && /^advisor:/.test(window.__smSource || '');
+  }
   function draftKey() {
+    if (activeProject()) return DRAFT_KEY + ':project:' + pendingProject.submissionId;
     return DRAFT_KEY + ':' + mode + ':' + (window.__smSource || 'contact');
+  }
+
+  function forgetProject() {
+    try {
+      if (frozenProject) sessionStorage.removeItem(DRAFT_KEY + ':project:' + frozenProject.snapshot.submissionId);
+      sessionStorage.removeItem(PROJECT_RETRY_KEY);
+    } catch (error) { /* 会话存储不可用时仍清理内存 */ }
+    frozenProject = null;
+    drawProjectRetry();
+  }
+
+  function resumeProject() {
+    if (!frozenProject) return;
+    if (frozenProject.expires <= Date.now()) { forgetProject(); return; }
+    pendingProject = frozenProject.snapshot;
+    window.__smSource = frozenProject.source;
+    openModal('client');
+    setFormError('modal.projectReceipt');
+  }
+
+  function drawProjectRetry() {
+    var retry = $('#smProjectRetry');
+    if (!frozenProject) { if (retry) retry.remove(); return; }
+    if (!retry) {
+      retry = document.createElement('div');
+      retry.id = 'smProjectRetry';
+      retry.className = 'advisor-actions';
+      form.insertAdjacentElement('afterend', retry);
+    }
+    retry.textContent = '';
+    [
+      ['modal.projectResume', resumeProject],
+      ['modal.projectDiscard', function () {
+        if (!window.confirm(t('modal.projectDiscardConfirm'))) return;
+        if (pendingProject && pendingProject.submissionId === frozenProject.snapshot.submissionId) pendingProject = null;
+        forgetProject();
+      }],
+    ].forEach(function (entry) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'advisor-btn';
+      button.textContent = t(entry[0]);
+      button.onclick = entry[1];
+      retry.appendChild(button);
+    });
+  }
+
+  async function contactSignature(payload) {
+    if (!window.crypto || !window.crypto.subtle || !window.TextEncoder) return null;
+    var text = JSON.stringify([payload.name, payload.email.toLowerCase(), payload.company, payload.message, payload.lang]);
+    var bytes = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(bytes)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
   }
   function saveDraft() {
     try {
@@ -1084,7 +1433,12 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   }
 
   function openModal(m) {
+    modalEpoch++;
     setModalMode(m);
+    var key = draftKey();
+    if (key !== modalDraftKey) contactForm.reset();
+    modalDraftKey = key;
+    submitBtn.disabled = false;
     lastFocus = document.activeElement;
     modal.hidden = false;
     document.body.classList.add('is-locked');
@@ -1097,9 +1451,11 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   }
 
   function closeModal() {
+    var closing = ++modalEpoch;
     modal.classList.remove('is-open');
     document.body.classList.remove('is-locked');
     setTimeout(function () {
+      if (closing !== modalEpoch) return;
       modal.hidden = true;
       contactForm.reset();
       $$('.field', contactForm).forEach(function (f) { f.classList.remove('is-error'); });
@@ -1184,6 +1540,29 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     formErr.hidden = false;
   }
 
+  function showProjectUnavailable() {
+    setFormError('modal.projectUnavailable');
+    if (!formErr) return;
+    var fallback = document.createElement('button');
+    fallback.type = 'button';
+    fallback.className = 'advisor-btn';
+    fallback.dataset.projectFallback = '1';
+    fallback.textContent = t('modal.projectFallback');
+    fallback.onclick = function () {
+      if (pendingProject && frozenProject && pendingProject.submissionId === frozenProject.snapshot.submissionId &&
+          !window.confirm(t('modal.projectDiscardConfirm'))) return;
+      var oldKey = draftKey();
+      forgetProject();
+      pendingProject = null;
+      window.__smSource = 'contact';
+      try { sessionStorage.removeItem(oldKey); } catch (error) { /* noop */ }
+      saveDraft();
+      setFormError('');
+      submitBtn.focus();
+    };
+    formErr.appendChild(fallback);
+  }
+
   function submitContact(payload) {
     if (!CONTACT_ENDPOINT) return Promise.reject(new Error('static'));
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
@@ -1196,15 +1575,27 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     }).then(function (r) {
       clearTimeout(timer);
       if (r.status === 202) return r.json().then(function (body) {
-        if (!body || body.ok !== true || !body.id) throw new Error('missing receipt');
-        return true;
+        if (!body || body.ok !== true || typeof body.id !== 'string' || !body.id.trim()) throw new Error('missing receipt');
+        if (payload.project && body.projectVersion !== payload.project.v) {
+          var err = new Error('missing project receipt');
+          err.code = 'project_receipt_missing';
+          throw err;
+        }
+        return body;
       });
       return r.json().then(function (d) {
         var err = new Error('HTTP ' + r.status);
+        err.status = r.status;
         if (r.status === 400 && d && d.error === 'message too long') err.code = 'message_too_long';
+        if (r.status === 409 && d?.code === 'PROJECT_REVIEW_REQUIRED') {
+          err.code = d.code;
+          err.review = d.review;
+        }
         throw err;
       }, function () {
-        throw new Error('HTTP ' + r.status);
+        var err = new Error('HTTP ' + r.status);
+        err.status = r.status;
+        throw err;
       });
     })['catch'](function (err) {
       clearTimeout(timer);
@@ -1212,8 +1603,9 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     });
   }
 
-  contactForm.addEventListener('submit', function (e) {
+  contactForm.addEventListener('submit', async function (e) {
     e.preventDefault();
+    if (submitBtn.disabled) return;
     var nameEl = $('input[name="name"]', contactForm);
     var mailEl = $('input[name="email"]', contactForm);
     var ok = true;
@@ -1244,23 +1636,62 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       website: ($('input[name="website"]', contactForm) || {}).value || '',
       elapsedMs: Date.now() - pageLoadedAt
     };
-    if (mode === 'client' && pendingProject && /^advisor:/.test(window.__smSource || '')) {
-      payload.submissionId = pendingProject.submissionId;
-      payload.project = pendingProject.project;
+    var project = activeProject() ? pendingProject : null;
+    if (project) {
+      if (projectProtocol !== pendingProject.project.v) {
+        showProjectUnavailable();
+        return;
+      }
+      payload.lang = project.lang;
+      payload.submissionId = project.submissionId;
+      payload.project = project.project;
     }
 
+    var epoch = modalEpoch;
+    var originalKey = draftKey();
+    saveDraft();
     submitBtn.disabled = true;
     var originalLabel = submitBtn.textContent;
     submitBtn.textContent = t('modal.sending');
     setFormError('');
-    function done(ok, err) {
+    if (project) {
+      var signature = null;
+      try { signature = await contactSignature(payload); } catch (error) { /* 同一编号仍由服务器保护 */ }
+      if (epoch !== modalEpoch) return;
+      if (frozenProject && frozenProject.snapshot.submissionId === project.submissionId &&
+          signature && frozenProject.signature && signature !== frozenProject.signature) {
+        if (!window.confirm(t('modal.projectChanged'))) {
+          done(false, { status: 409 });
+          return;
+        }
+        forgetProject();
+        project = Object.assign({}, project, { submissionId: makeSubmissionId() });
+        pendingProject = project;
+        payload.submissionId = project.submissionId;
+        originalKey = draftKey();
+        saveDraft();
+      }
+      if (!frozenProject || frozenProject.snapshot.submissionId !== project.submissionId) {
+        frozenProject = { snapshot: JSON.parse(JSON.stringify(project)), signature: signature,
+          source: payload.source, expires: Date.now() + PROJECT_RETRY_MS };
+        try { sessionStorage.setItem(PROJECT_RETRY_KEY, JSON.stringify(frozenProject)); } catch (error) { /* noop */ }
+        drawProjectRetry();
+      }
+    }
+    function done(ok, err, receipt) {
+      if (ok) {
+        try { sessionStorage.removeItem(originalKey); } catch (error) { /* noop */ }
+        if (project && frozenProject && frozenProject.snapshot.submissionId === project.submissionId) forgetProject();
+        if (project) removeConsultDraft(project.draftId);
+      }
+      if (epoch !== modalEpoch) return;
       submitBtn.disabled = false;
       submitBtn.textContent = originalLabel;
       if (ok) {
         clearDraft();
         if (pendingProject && /^advisor:/.test(window.__smSource || '')) {
           pendingProject = null;
-          clearAdvisor();
+          if (project && advisorSession && advisorSession.draftId === project.draftId) clearAdvisor();
         }
         if (selection && window.__smSource === selection.source + ':' + market.value) {
           input.value = '';
@@ -1273,10 +1704,46 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         }
         setFormError('');
         closeModal();
-        toast(t(mode === 'partner' ? 'toast.okPartner' : 'toast.ok'));
+        toast(project && receipt ? t('advisor.projectReceived').replace('{id}', receipt.id)
+          : t(mode === 'partner' ? 'toast.okPartner' : 'toast.ok'));
         return;
       }
       /* 失败绝不能伪装成功：弹窗保持打开，草稿留在本地，给出重试与邮件兜底。 */
+      if (err && err.code === 'project_receipt_missing') {
+        setFormError('modal.projectReceipt');
+        return;
+      }
+      if (project && err?.code === 'PROJECT_REVIEW_REQUIRED') {
+        setFormError('advisor.reviewChanged');
+        var hint = document.createElement('p');
+        var details = err.review || {};
+        var options = Array.isArray(details.options) ? details.options.map(function (o) { return o.label; }).join('、') : '';
+        hint.textContent = [options, details.referenceEstimate?.display].filter(Boolean).join(' · ');
+        formErr.appendChild(hint);
+        var review = document.createElement('button');
+        review.type = 'button';
+        review.className = 'advisor-btn';
+        review.textContent = t('advisor.reviewCurrent');
+        review.addEventListener('click', function () {
+          var originalContact = sessionStorageSafe(originalKey);
+          if (originalContact) pendingContactReview = { draftId: project.draftId, draft: originalContact };
+          forgetProject();
+          closeModal();
+          var draft = consultDrafts.find(function (d) { return d.id === project.draftId; });
+          var p = project.project;
+          openConsultDraft(draft || { id: project.draftId || makeSubmissionId(), source: '',
+            original: p.original, raw: p.original, market: p.market, flow: p.flow, revision: p.revision,
+            facts: p.facts, skipped: [], expires: Date.now() + PROJECT_RETRY_MS });
+        });
+        formErr.appendChild(review);
+        review.focus();
+        return;
+      }
+      if (project && err && err.status) {
+        var messages = { 400: 'modal.projectBad', 409: 'modal.projectConflict', 413: 'modal.errTooLong',
+          429: 'modal.projectRate' };
+        if (messages[err.status]) { setFormError(messages[err.status]); return; }
+      }
       if (err && err.code === 'message_too_long') {
         setFormError('modal.errTooLong');
         toast(t('modal.errTooLong'));
@@ -1287,8 +1754,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       setFormError(mode === 'partner' ? 'modal.failPartner' : 'modal.fail');
       toast(t(mode === 'partner' ? 'toast.failPartner' : 'toast.fail').replace('{email}', contactEmailFallback()));
     }
-    submitContact(payload).then(function () {
-      done(true);
+    submitContact(payload).then(function (receipt) {
+      done(true, null, receipt);
     })['catch'](function (err) {
       done(false, err);
     });
@@ -1296,6 +1763,12 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
 
   /* D5: 任意字段变化即存草稿（含报价预填的触发），并清掉上一次的提交错误 */
   contactForm.addEventListener('input', function () { setFormError(''); saveDraft(); });
+  try {
+    frozenProject = JSON.parse(sessionStorage.getItem(PROJECT_RETRY_KEY) || 'null');
+    if (frozenProject && (!frozenProject.snapshot || frozenProject.expires <= Date.now())) forgetProject();
+  } catch (error) { frozenProject = null; }
+  drawProjectRetry();
+  document.addEventListener('langchange', drawProjectRetry);
 
   /* ───────────── 7. Toast ───────────── */
   var toastEl = $('#toast');
@@ -1413,6 +1886,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   function loadSiteSettings() {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     fetch('/api/settings').then(function (r) { return r.json(); }).then(function (d) {
+      projectProtocol = d && d.capabilities && d.capabilities.projectVersion;
+      renderModelConsent(d?.capabilities?.advisor?.consentVersion);
       var c = ((d || {}).settings || {}).contact || {};
       var eb = $('#siteEmailBiz'), e = $('#siteEmail'), p = $('#sitePhone');
       if (eb && c.email) { eb.textContent = c.email; eb.href = 'mailto:' + c.email; }
@@ -1752,6 +2227,15 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   });
   document.addEventListener('langchange', updatePrompt);
   safe(applyMarket);
+  try {
+    var savedConsultations = JSON.parse(sessionStorage.getItem(CONSULT_DRAFT_KEY) || '[]');
+    if (Array.isArray(savedConsultations)) consultDrafts = savedConsultations.filter(function (d) {
+      return d && typeof d.id === 'string' && typeof d.original === 'string' && typeof d.raw === 'string' &&
+        typeof d.flow === 'string' && typeof d.source === 'string' && Array.isArray(d.skipped) &&
+        Number.isInteger(d.revision) && d.facts && typeof d.facts === 'object' && d.expires > Date.now();
+    }).slice(0, 4);
+  } catch (error) { /* 无会话存储仍可直接咨询 */ }
+  writeConsultDrafts();
   /* D1: 地图脚本空闲加载 —— #network 在首屏之外，没必要抢首屏带宽 */
   function loadMapScript() {
     if (window.__smMapLoaded || document.querySelector('script[src*="map.js"]')) return;

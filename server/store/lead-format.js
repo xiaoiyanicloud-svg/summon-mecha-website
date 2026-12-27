@@ -5,6 +5,8 @@
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
+const { SUBMISSION_ID_RE, validateProjectPayload, projectFingerprint } = require('../advisor/project');
+
 /* 把一份 JSONL 文本折成对象数组。
    _op:'merge' 是「合并补丁」：只追加一行，读的时候折叠到目标条目上。
    _op:'delete' 是「墓碑」：后台删除不再整库重写，只追加一行，读时整条隐藏。
@@ -66,7 +68,39 @@ function leadLineFromItem(item) {
 
 function leadLinesFromItems(items) {
   if (!Array.isArray(items)) throw new Error('leads 必须是数组');
-  return items.map(leadLineFromItem);
+  const lines = items.map(leadLineFromItem);
+  const isProject = (row) => row.recordType === 'project' || row.project !== undefined || row.submissionId !== undefined;
+  if (!items.some(isProject)) return lines;
+  const keys = new Map();
+  const ids = new Map();
+  for (const row of items) {
+    if (row._op === 'merge') {
+      if (['id', '_op', 'project', 'recordType', 'submissionId', 'projectFingerprint', '__proto__', 'constructor', 'prototype']
+        .some(field => Object.prototype.hasOwnProperty.call(row.patch, field))) throw new Error('合并记录不能修改项目身份');
+      continue;
+    }
+    if (!isProject(row)) continue;
+    const key = row.submissionId;
+    if (typeof key !== 'string' || !SUBMISSION_ID_RE.test(key)) throw new Error('项目提交键无效');
+    if ((keys.has(key) && keys.get(key) !== row.id) || (ids.has(row.id) && ids.get(row.id) !== key)) {
+      throw new Error('项目提交键与项目编号冲突');
+    }
+    keys.set(key, row.id);
+    ids.set(row.id, key);
+  }
+  const { list } = foldText(lines.join('\n'));
+  const seen = new Set();
+  for (const row of list) {
+    if (!isProject(row)) continue;
+    const check = validateProjectPayload({ submissionId: row.submissionId, project: row.project, kind: row.kind });
+    if (row.recordType !== 'project' || !check.isProject || check.error ||
+        row.projectFingerprint !== projectFingerprint({ ...row, project: check.project })) {
+      throw new Error('项目记录无效');
+    }
+    if (seen.has(row.submissionId)) throw new Error('项目提交键重复');
+    seen.add(row.submissionId);
+  }
+  return lines;
 }
 
 module.exports = { foldText, leadLineFromItem, leadLinesFromItems };

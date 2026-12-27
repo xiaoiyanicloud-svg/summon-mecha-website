@@ -21,6 +21,7 @@ const MAX_URL_CHARS = 300;
 const MAX_MODEL_CHARS = 120;
 const MAX_KEY_CHARS = 512;
 const MAX_PROMPT_CHARS = 2000;
+const ADVISOR_HOSTS = new Set(['generativelanguage.googleapis.com', 'api.openai.com', 'api.deepseek.com']);
 
 let cache = { sig: '', data: null, exists: false };
 
@@ -111,10 +112,20 @@ function effective() {
   const advisorMode = ADVISOR_MODES.indexOf(text(raw.advisorMode).toLowerCase()) >= 0
     ? text(raw.advisorMode).toLowerCase()
     : 'local';
+  const advisorBaseUrl = cleanUrl(raw.advisorBaseUrl);
+  const advisorApiKey = text(raw.advisorApiKey);
+  const advisorModel = text(raw.advisorModel);
+  const advisorReady = advisorMode === 'assisted' && !!advisorApiKey && !!advisorModel && validAdvisorAddress(advisorBaseUrl);
 
   return {
     provider,
     advisorMode,
+    advisorBaseUrl,
+    advisorApiKey,
+    advisorModel,
+    advisorReady,
+    advisorPublic: advisorReady && raw.advisorPublic === true,
+    advisorRequested: raw.advisorPublic === true,
     llmBaseUrl,
     llmModel,
     llmApiKey,
@@ -136,6 +147,12 @@ function publicView() {
   return {
     provider: eff.provider,
     advisorMode: eff.advisorMode,
+    advisorBaseUrl: eff.advisorBaseUrl,
+    advisorModel: eff.advisorModel,
+    advisorPublic: eff.advisorRequested,
+    advisorReady: eff.advisorReady,
+    hasAdvisorKey: !!eff.advisorApiKey,
+    advisorKeyHint: maskKey(eff.advisorApiKey),
     llmBaseUrl: eff.llmBaseUrl,
     llmModel: eff.llmModel,
     llmTimeoutMs: eff.llmTimeoutMs,
@@ -174,6 +191,18 @@ function isHttpUrl(s) {
   }
 }
 
+function validAdvisorAddress(value) {
+  if (typeof value !== 'string' || !value || value.length > MAX_URL_CHARS || hasControl(value)) return false;
+  try {
+    const u = new URL(value);
+    if (u.username || u.password || u.search || u.hash || /\/chat\/completions\/?$/.test(u.pathname)) return false;
+    if (config.NODE_ENV === 'test' && u.protocol === 'http:' && u.hostname === '127.0.0.1') return true;
+    if (u.protocol !== 'https:' || u.port || !ADVISOR_HOSTS.has(u.hostname)) return false;
+    if (u.hostname === 'generativelanguage.googleapis.com') return u.pathname === '/v1beta/openai';
+    return /^\/v1\/?$|^\/$/.test(u.pathname);
+  } catch { return false; }
+}
+
 function validate(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return '配置必须是对象';
   if (patch.provider !== undefined) {
@@ -184,6 +213,13 @@ function validate(patch) {
     const am = text(patch.advisorMode).toLowerCase();
     if (ADVISOR_MODES.indexOf(am) < 0) return 'advisorMode 必须是 ' + ADVISOR_MODES.join(' / ');
   }
+  if (patch.advisorBaseUrl !== undefined && (typeof patch.advisorBaseUrl !== 'string' ||
+      (patch.advisorBaseUrl.trim() && !validAdvisorAddress(cleanUrl(patch.advisorBaseUrl))))) return '小召兼容 API 地址无效';
+  if (patch.advisorApiKey !== undefined && (typeof patch.advisorApiKey !== 'string' ||
+      patch.advisorApiKey.length > MAX_KEY_CHARS || hasControl(patch.advisorApiKey))) return '小召 API Key 无效';
+  if (patch.advisorModel !== undefined && (typeof patch.advisorModel !== 'string' ||
+      patch.advisorModel.length > MAX_MODEL_CHARS || hasControl(patch.advisorModel))) return '小召模型标识无效';
+  if (patch.advisorPublic !== undefined && typeof patch.advisorPublic !== 'boolean') return '小召公开增强开关无效';
   if (patch.llmBaseUrl !== undefined) {
     if (typeof patch.llmBaseUrl !== 'string') return 'llmBaseUrl 必须是字符串';
     const u = cleanUrl(patch.llmBaseUrl);
@@ -240,6 +276,11 @@ function save(patch) {
   const cur = Object.assign({}, readRaw());
   if (patch.provider !== undefined) cur.provider = text(patch.provider).toLowerCase();
   if (patch.advisorMode !== undefined) cur.advisorMode = text(patch.advisorMode).toLowerCase();
+  if (patch.advisorBaseUrl !== undefined) cur.advisorBaseUrl = cleanUrl(patch.advisorBaseUrl);
+  if (patch.advisorModel !== undefined) cur.advisorModel = text(patch.advisorModel);
+  if (patch.advisorPublic !== undefined) cur.advisorPublic = patch.advisorPublic;
+  if (patch.clearAdvisorKey === true) delete cur.advisorApiKey;
+  else if (text(patch.advisorApiKey)) cur.advisorApiKey = text(patch.advisorApiKey);
   if (patch.llmBaseUrl !== undefined) {
     const u = cleanUrl(patch.llmBaseUrl);
     if (u) cur.llmBaseUrl = u; else delete cur.llmBaseUrl;

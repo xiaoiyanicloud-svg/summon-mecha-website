@@ -368,6 +368,115 @@ try {
     fs.rmSync(productsFile, { force: true });
 
     check('未登录 import 被拒 401', (await req('/api/admin/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).r.status === 401);
+
+    const samples = [
+      ['zh', '=展示 "甲"\n次日继续'],
+      ['en', '@Demo "beta"\nSecond day'],
+      ['ja', '+展示会 "東京"\n翌日も使用'],
+    ];
+    for (const [lang, original] of samples) {
+      const post = await json('/api/contact', 'POST', {
+        name: 'CSV test', email: 'project-' + lang + '@example.test', lang, kind: 'client', elapsedMs: 9500,
+        source: 'advisor:rent:US', submissionId: 'routes-project-' + lang,
+        project: { v: 1, flow: 'rent', market: 'US', revision: 0, original,
+          facts: { quantity: 3, city: 'Chicago' }, customerConfirmed: true },
+      });
+      const byId = await req('/api/admin/leads?filter=project&q=' + encodeURIComponent(post.body?.id), { headers: { cookie } });
+      const record = byId.body?.leads?.[0];
+      check('项目编号可查 ' + lang, post.r.status === 202 && byId.body?.total === 1 &&
+        record?.project.original === original && record?.project.facts.quantity === 3);
+      const exported = await fetch(BASE + '/api/admin/leads/export?q=' + encodeURIComponent(post.body?.id), { headers: { cookie } });
+      const csv = await exported.text();
+      check('项目 CSV 安全导出 ' + lang, exported.ok && csv.includes('submissionId,dupCount,projectMarket,projectFlow,projectOriginal,projectFacts,projectPending,projectSelectedIds') &&
+        csv.includes('"\'' + original.replace(/"/g, '""') + '"') && csv.includes('"[""rawDate"",""ownership"",""budget""]"'));
+    }
+    const partner = await json('/api/contact', 'POST', { name: 'Partner', kind: 'partner',
+      email: 'partner@example.test', message: 'Workshop', elapsedMs: 9200 });
+    const oldCsv = await (await fetch(BASE + '/api/admin/leads/export?filter=partner', { headers: { cookie } })).text();
+    check('旧伙伴线索和旧 CSV 列可用', partner.r.status === 202 && oldCsv.includes('partner@example.test'));
+    const archiveDir = path.join(DATA_DIR, 'archive');
+    fs.mkdirSync(archiveDir, { recursive: true });
+    fs.renameSync(path.join(DATA_DIR, 'leads.jsonl'), path.join(archiveDir, 'leads-2026-01-02T00-00-00.jsonl'));
+    await sleep(1100);
+    const archived = await req('/api/admin/leads?filter=project&q=routes-project-en', { headers: { cookie } });
+    const update = await json('/api/admin/leads/update', 'POST', { id: archived.body?.leads?.[0]?.id, note: 'test' }, cookie);
+    check('已归档项目可查询且修改返回只读提示', archived.body?.leads?.[0]?.archived === true &&
+      update.r.status === 409 && update.body?.archived === true);
+    const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'products.sample.json'), 'utf8')).products[0];
+    const cleaningProduct = { ...fixture, id: 'SCRUB-1' };
+    const importedCatalog = await json('/api/admin/import', 'POST', { products: { products: [cleaningProduct] } }, cookie);
+    check('资料测试设备可用', importedCatalog.r.status === 200);
+    const knowPath = '/api/admin/advisor/knowledge';
+    const current = () => req(knowPath, { headers: { cookie } });
+    const langText = value => ({ zh: value, en: value, ja: value });
+    const draftScene = { id: 'test-cleaning', schema: 1, flow: 'cleaning', cardId: 'cleaning', status: 'published',
+      goal: langText('Cleaning fixture'), candidateIds: ['SCRUB-1'], questions: ['venueArea'], tasks: ['clean-floor'],
+      steps: langText(['Inspect floor']), exclusions: langText([]), costItems: langText([]), acceptance: langText(['Trial area']) };
+    const initial = await current();
+    const publish = await json(knowPath, 'PUT', { expectedVersion: initial.body.knowledge.version, publish: true,
+      knowledge: { scenes: [draftScene] } }, cookie);
+    check('发布三语模板 A', publish.r.status === 200 && (await current()).body.active.scenes[0]?.steps.en[0] === 'Inspect floor');
+    const draftB = { ...draftScene, steps: langText(['Review obstacles']) };
+    const saveDraft = await json(knowPath, 'PUT', { expectedVersion: publish.body.knowledge.version,
+      knowledge: { scenes: [draftB] } }, cookie);
+    const draftOnly = await current();
+    check('只保存 B 草稿时继续使用 A', saveDraft.r.status === 200 &&
+      draftOnly.body.knowledge.scenes[0]?.steps.en[0] === 'Review obstacles' &&
+      draftOnly.body.active.scenes[0]?.steps.en[0] === 'Inspect floor');
+    const stale = await json(knowPath, 'PUT', { expectedVersion: publish.body.knowledge.version,
+      publish: true, knowledge: { scenes: [draftB] } }, cookie);
+    check('旧窗口不能覆盖资料', stale.r.status === 409);
+    for (const [name, invalid] of [
+      ['重复编号', [draftScene, draftScene]],
+      ['未知设备', [{ ...draftScene, candidateIds: ['UNKNOWN'] }]],
+      ['未知场景', [{ ...draftScene, flow: 'unknown' }]],
+      ['缺少日文', [{ ...draftScene, steps: { zh: ['中文'], en: ['English'] } }]],
+    ]) {
+      const r = await json(knowPath, 'PUT', { expectedVersion: saveDraft.body.knowledge.version,
+        knowledge: { scenes: invalid }, publish: true }, cookie);
+      check('拒绝发布 ' + name, [400, 422].includes(r.r.status));
+    }
+    const publishB = await json(knowPath, 'PUT', { expectedVersion: saveDraft.body.knowledge.version,
+      knowledge: { scenes: [draftB] }, publish: true }, cookie);
+    check('显式发布 B 后在线版本变化', publishB.r.status === 200 &&
+      (await current()).body.active.scenes[0]?.steps.en[0] === 'Review obstacles');
+    const history = await req(knowPath + '/history', { headers: { cookie } });
+    const rollback = await json(knowPath + '/rollback', 'POST', { expectedVersion: publishB.body.knowledge.version,
+      name: history.body.history[0].name }, cookie);
+    check('回滚到 A 产生新活跃版本', rollback.r.status === 200 &&
+      (await current()).body.active.scenes[0]?.steps.en[0] === 'Inspect floor');
+    const evidence = { schema: 1, status: 'published', productId: 'SCRUB-1', task: 'clean-floor',
+      evidence: 'SYNTHETIC_PRIVATE', validUntil: '2099-12-31',
+      providerId: 'vendor-test', city: 'Chicago', market: 'US', state: 'IL', country: 'US', timeZone: 'America/Chicago' };
+    const skill = { ...evidence, id: 'skill-1', model: 'SCRUB-1', firmwareMin: '1.0', firmwareMax: '1.9',
+      verifiedBy: 'Test', testEnvironment: 'Lab', interfaceAuthorized: true };
+    const coverage = { ...evidence, id: 'coverage-1', providerName: 'Vendor Fixture', serviceMode: 'onsite' };
+    async function updateEvidence(group, records) {
+      const previous = (await current()).body.knowledge;
+      return json(knowPath, 'PUT', { expectedVersion: previous.version, publish: true, collection: group,
+        recordIds: records.map(row => row.id), knowledge: { ...previous, [group]: records } }, cookie);
+    }
+    const skillsSaved = await updateEvidence('skills', [skill]);
+    const coverageSaved = await updateEvidence('coverage', [coverage]);
+    const modelFacts = { lang: 'en', flow: 'cleaning', market: 'US', facts: { model: 'SCRUB-1', taskGoal: 'clean-floor',
+      firmware: '1.1', sdkAccess: 'yes', hardwareTest: 'available', city: 'Chicago', state: 'IL' } };
+    const both = await json('/api/advisor/turn', 'POST', modelFacts);
+    check('独立发布技能与供方覆盖，公开不含私有证据', skillsSaved.r.status === 200 && coverageSaved.r.status === 200 &&
+      both.body.verification.skillVerified && both.body.verification.coverageVerified && !JSON.stringify(both.body).includes('SYNTHETIC_PRIVATE'));
+    const oneRate = { ...evidence, id: 'rate-1', label: 'Rate Test', flow: 'cleaning', amountMinor: 30000,
+      unit: 'unit_day', currency: 'USD', scope: 'Device only', taxIncluded: false };
+    const currentDoc = (await current()).body.knowledge;
+    const wrongRates = [oneRate, { ...oneRate, id: 'rate-2' }, { ...oneRate, id: 'rate-3', currency: 'XYZ' }];
+    const badPreview = await json(knowPath + '/preview', 'POST', { knowledge: { ...currentDoc, rates: wrongRates } }, cookie);
+    const goodPreview = await json(knowPath + '/preview', 'POST', { knowledge: { ...currentDoc,
+      rates: wrongRates.map(r => ({ ...r, currency: 'USD' })) } }, cookie);
+    check('费率批量预演阻止错币种，修正通过并且不写入', badPreview.r.status === 422 && goodPreview.r.status === 200 &&
+      (await current()).body.knowledge.version === currentDoc.version);
+    const withdrawSkill = await updateEvidence('skills', [{ ...skill, status: 'revoked' }]);
+    const withdrawCoverage = await updateEvidence('coverage', [{ ...coverage, status: 'revoked' }]);
+    const none = await json('/api/advisor/turn', 'POST', modelFacts);
+    check('技能与覆盖各自撤回，复算显示待核实', withdrawSkill.r.status === 200 && withdrawCoverage.r.status === 200 &&
+      !none.body.verification.skillVerified && !none.body.verification.coverageVerified);
   }
 } finally {
   if (child.exitCode === null) child.kill('SIGTERM');
