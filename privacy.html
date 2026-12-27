@@ -142,7 +142,7 @@
         <p data-i18n="privacy.s5.p1">AI 方案匹配由我们自有服务器上的本地规则引擎完成；默认情况下，你的需求描述不会离开我们的服务器。</p>
         <!-- 出厂为「过度披露」版本；仅当服务端确认未启用大模型时，trust.js 才换用
              data-ai-note-local 指定的收窄措辞。证明不了就保持强声明。 -->
-        <p class="doc-note" data-ai-note data-ai-note-local="privacy.s5.local" data-i18n="privacy.s5.static">如果我们启用了大语言模型服务，你输入的需求描述会发送给该模型服务商用于生成方案建议；此时表单中的姓名、邮箱、公司不会一并发送。你可以通过本页下方的联系方式向我们确认当前状态。</p>
+        <p class="doc-note" data-ai-note data-ai-note-local="privacy.s5.local" data-i18n="privacy.s5.static">只有你在本页主动选择增强，小召才会把本轮必要文字发送给模型服务商，用于提取需求字段。发送前尝试移除联系方式和详细地址。联系表单、完整对话和目录不会一同发送。选择仅在当前页面有效，取消勾选即可改用本地规则。模型服务商按其数据政策处理所收内容，请勿在需求中写入个人或敏感资料。</p>
         <ul>
           <li data-i18n="privacy.s5.i1">我们可能启用内部提醒，把新增线索（姓名、邮箱、公司与需求）推送到我们指定的接收端，用于及时跟进你的需求；该接收端可能是第三方协作工具。此功能默认关闭。</li>
         </ul>
@@ -224,7 +224,7 @@
     </div>
   </footer>
 
-  <script src="/assets/js/i18n.js?v=1c9644bc3dcd"></script>
+  <script src="/assets/js/i18n.js?v=452db6a4f1bc"></script>
   <script src="/assets/js/trust.js?v=69be723ccc51"></script>
 </body>
 </html>

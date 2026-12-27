@@ -141,7 +141,9 @@ async function runTurn(body, opt) {
   };
   if (diagnostic) response.modelDiagnostics = {
     calls: llmExtract?.called || 0, code: llmExtract?.code || (llmExtract?.ok ? 'OK' : 'LOCAL'),
-    latencyMs: llmExtract?.latencyMs || 0, environment: llmExtract?.called ? 'configured-provider' : 'local',
+    latencyMs: llmExtract?.latencyMs || 0,
+    environment: llmExtract?.called ? (cfg.advisorBaseUrl.startsWith('http://127.0.0.1:') ? 'loopback' : 'provider') : 'local',
+    providerReady: cfg.advisorReady,
   };
   if (diagnostic) {
     response.trace = st.trace.concat(plan.trace);

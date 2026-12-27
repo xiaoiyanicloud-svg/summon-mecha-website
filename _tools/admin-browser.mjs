@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAdvisor, checkVersionedPlans } from './advisor-browser.mjs';
 import { checkOperations } from './advisor-operations-browser.mjs';
+import { checkModelConsent } from './advisor-consent-browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'BrowserPass-12345';
@@ -220,6 +221,8 @@ try {
   const evidenceOnly = process.argv.includes('--evidence-only');
   if (opsOnly || evidenceOnly) {
     await checkOperations({ send, check, full: opsOnly, base: BASE });
+  } else if (process.argv.includes('--model-only')) {
+    await checkModelConsent({ send, check, base: BASE });
   } else {
 
   console.log('4) 线索表无内联事件，事件委托可用');

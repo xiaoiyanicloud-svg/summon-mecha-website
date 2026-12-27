@@ -113,7 +113,9 @@ async function handle(req, res, pathname, ip) {
     const body = await readBody(req, res, 16 * 1024); if (body === null) return true;
     try {
       const out = await runTurn(body, { adminSimulation: true });
-      logAct(ip, 'advisor.simulate', out.flow + ':' + out.stage + ':' + out.mode);
+      const meta = out.modelDiagnostics;
+      logAct(ip, 'advisor.simulate', JSON.stringify({ flow: out.flow, stage: out.stage, mode: out.mode,
+        environment: meta.environment, calls: meta.calls, code: meta.code, latencyMs: meta.latencyMs }));
       return send(res, 200, out);
     } catch (e) {
       return send(res, e.status || 400, { error: e.message || 'simulate failed' });

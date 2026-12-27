@@ -477,6 +477,23 @@ try {
     const none = await json('/api/advisor/turn', 'POST', modelFacts);
     check('技能与覆盖各自撤回，复算显示待核实', withdrawSkill.r.status === 200 && withdrawCoverage.r.status === 200 &&
       !none.body.verification.skillVerified && !none.body.verification.coverageVerified);
+    const aiTestKey = 'fixture-independent-key-not-a-production-secret';
+    const ai = await json('/api/admin/ai', 'PUT', { advisorMode: 'assisted',
+      advisorBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      advisorModel: 'fixture-config-model', advisorApiKey: aiTestKey, advisorPublic: false }, cookie);
+    const publicSettings = await req('/api/settings');
+    const backupWithAi = await req('/api/admin/export', { headers: { cookie } });
+    const adminLogs = await req('/api/admin/logs', { headers: { cookie } });
+    const adminAi = await req('/api/admin/ai', { headers: { cookie } });
+    check('小召密钥独立且只在后台显示掩码，公开配置、备份与日志不泄漏',
+      ai.r.status === 200 && adminAi.r.status === 200 && publicSettings.body.capabilities.advisor === null &&
+      backupWithAi.r.status === 200 && adminLogs.r.status === 200 &&
+      !JSON.stringify([publicSettings.body, backupWithAi.body, adminLogs.body, adminAi.body]).includes(aiTestKey) &&
+      JSON.stringify(adminAi.body).includes('…'));
+    const unauthSim = await json('/api/admin/advisor/simulate', 'POST', { original: 'Synthetic only' });
+    const offlineSim = await json('/api/admin/advisor/simulate', 'POST', { original: 'Synthetic only', remoteAllowed: false }, cookie);
+    check('调试需登录，明确保留本地模式零出站', unauthSim.r.status === 401 && offlineSim.r.status === 200 &&
+      offlineSim.body.modelDiagnostics.calls === 0 && offlineSim.body.modelDiagnostics.environment === 'local');
   }
 } finally {
   if (child.exitCode === null) child.kill('SIGTERM');

@@ -56,6 +56,14 @@ function grounded(field, value, evidence, original) {
       (!value.original || evidence.includes(value.original));
   }
   const fromClause = extractLocal(evidence).facts[field];
+  if (['city', 'state', 'model', 'rawDate'].includes(field)) {
+    const at = original.indexOf(evidence);
+    const context = original.slice(Math.max(0, at - 35), at + evidence.length + 15);
+    const quoted = evidence.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const negated = new RegExp('(?:\\bnot\\s+|\\bexcept\\s+|instead of\\s+|不是\\s*|不在\\s*|排除\\s*)' +
+      quoted + '|' + quoted + '\\s*(?:ではない|ではなく|ではありません)', 'i');
+    if (negated.test(context)) return false;
+  }
   if (fromClause !== undefined) return JSON.stringify(fromClause) === JSON.stringify(value);
   if (['city', 'state', 'taskGoal', 'model', 'firmware', 'rawDate'].includes(field) && typeof value === 'string') {
     const fromText = extractLocal(original).facts[field];
@@ -68,7 +76,6 @@ function grounded(field, value, evidence, original) {
 /* 纯函数：严格校验模型返回的提取 JSON */
 function validateLlmExtraction(rawContent, utterance) {
   const src = String(utterance || '');
-  const srcNorm = norm(src);
   const cleaned = stripFences(rawContent);
   if (!cleaned) return { ok: false, code: 'LLM_EMPTY', accepted: [], rejected: [], needsConfirmation: [] };
   if (cleaned.length > 16000) return { ok: false, code: 'LLM_TOO_LARGE', accepted: [], rejected: [], needsConfirmation: [] };
@@ -104,7 +111,7 @@ function validateLlmExtraction(rawContent, utterance) {
       rejected.push({ field: f, reason: 'FIELD_NOT_ALLOWED' });
       continue;
     }
-    if (!ev || ev.length > 160 || !srcNorm.includes(norm(ev))) {
+    if (!ev || ev.length > 160 || !src.includes(ev)) {
       rejected.push({ field: f, reason: 'MISSING_OR_UNGROUNDED_EVIDENCE', evidence: ev });
       continue;
     }
@@ -179,7 +186,7 @@ async function extractWithLlm({ text, lang, market, flow, missingFields, timeout
   if (circuit.key !== key) circuit = { key, until: 0 };
   if (circuit.until > Date.now()) return { ok: false, code: 'CIRCUIT_OPEN', called: 0 };
 
-  const safeText = scrubPii(String(text || '').slice(0, 1200));
+  const safeText = scrubPii(text).slice(0, 1200);
   if (!safeText.replace(/\[(EMAIL|URL|PHONE|ADDRESS)\]/g, '').trim()) return { ok: false, code: 'EMPTY_TEXT', called: 0 };
 
   const budgetMs = Math.min(Math.max(Number(timeoutMs) || 5000, 500), 5000);

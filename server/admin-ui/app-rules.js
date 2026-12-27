@@ -151,6 +151,8 @@ function agentPaneHtml() {
     + '<button type="button" class="btn" id="advSend">发送</button>'
     + '<button type="button" class="btn btn--ghost" id="advReset">重置</button>'
     + '</div>'
+    + '<p class="hint">默认离线。启用远程自检时只使用合成样本，可能产生 API 费用。</p>'
+    + '<label class="checkbox-line"><input type="checkbox" id="advRemote">本轮使用已配置的模型</label>'
     + '<div id="advOut" class="test-output is-hidden"></div>'
     + '</div>'
     + '<div class="card"><div class="panel__title">回归评测套件（24 案例 × 3 语 + 8 项 P4 护栏）</div>'
@@ -464,6 +466,7 @@ function bindAiEvents() {
         original: advState.original, utterance: txt,
         facts: advState.facts, skipped: advState.skipped,
         revision: advState.revision, turnCount: advState.turnCount,
+        remoteAllowed: document.getElementById('advRemote').checked,
       }),
     }).then(function (r) {
       advState.facts = r.confirmed || {};
@@ -473,6 +476,9 @@ function bindAiEvents() {
       var qHtml = (r.nextQuestions || []).map(function (q) { return '<li>' + esc(q.label) + '</li>'; }).join('');
       var pHtml = ((r.draft && r.draft.pending) || []).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('');
       var inv = (r.invalidated || []).length ? '<div class="hint danger">已作废旧结论：' + esc(r.invalidated.join(', ')) + '</div>' : '';
+      var diagnostic = r.modelDiagnostics || {};
+      var env = { local: diagnostic.providerReady ? '本地模式，未测试远程' : '本地模式，顾问模型未配置',
+        loopback: '回环模拟，真实服务待联调', provider: '已尝试调用已配置服务' }[diagnostic.environment] || '未知';
       out.innerHTML = '<div class="row row--wrap row--mb">'
         + '<span class="chip chip--info">mode=' + esc(r.mode) + '</span>'
         + '<span class="chip chip--success">stage=' + esc(r.stage) + '</span>'
@@ -480,6 +486,10 @@ function bindAiEvents() {
         + '<span class="chip chip--warn">' + esc(r.reasonCode) + '</span>'
         + '<span class="chip chip--muted">' + esc(r.latencyMs) + 'ms</span></div>'
         + inv
+        + '<p class="hint">环境：' + esc(env) + ' · 调用：' + esc(diagnostic.calls ?? 0) +
+        ' · 结果：' + esc(diagnostic.code || 'LOCAL') + ' · 模型耗时：' + esc(diagnostic.latencyMs ?? 0) + 'ms</p>'
+        + '<p class="hint">知识版：' + esc(r.knowledgeVersion || 'empty') +
+        ' · 目录版：' + esc(r.catalogVersion || '0') + ' · 待确认 ' + esc((r.missing || []).length) + ' 项</p>'
         + '<div class="hint"><b>已确认事实：</b><code>' + esc(JSON.stringify(r.confirmed || {})) + '</code></div>'
         + (qHtml ? '<div class="hint mt-6"><b>下一轮追问：</b><ul>' + qHtml + '</ul></div>' : '')
         + (pHtml ? '<div class="hint mt-6"><b>待核实清单：</b><ul>' + pHtml + '</ul></div>' : '')
