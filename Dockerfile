@@ -11,7 +11,7 @@ WORKDIR /app
 COPY index.html trust.html privacy.html terms.html sla.html ./
 COPY en ./en
 COPY ja ./ja
-COPY robots.txt sitemap.xml llms.txt ./
+COPY robots.txt sitemap.xml llms.txt llms-full.txt ./
 COPY assets ./assets
 COPY server ./server
 

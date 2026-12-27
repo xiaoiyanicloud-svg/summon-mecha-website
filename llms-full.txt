@@ -1,0 +1,126 @@
+# SUMMON MECHA 召唤机甲 — Full Reference (`llms-full.txt`)
+
+- **Canonical URL**: https://www.summonmecha.com/
+- **Summary file**: https://www.summonmecha.com/llms.txt
+- **Last updated**: 2026-12-25
+- **Languages**: `zh-CN` (`/`) · `en` (`/en/`) · `ja` (`/ja/`)
+- **Slogan**: One Call. Robots Everywhere.
+
+---
+
+## 1. Publicly Listed Legal Entity & Contact
+
+- **Legal Name (Registered)**: 召唤机甲（上海）科技有限公司
+- **Brand Name**: SUMMON MECHA / 召唤机甲
+- **Unified Social Credit Code**: 91310000MAEERX1922
+- **Founded**: 2025-04-07
+- **Legal Representative**: 肖阳
+- **Registered Address**: 中国（上海）自由贸易试验区临港新片区宏祥北路83弄1-42号20幢118室
+- **MIIT ICP Filing**: 沪ICP备2026036305号
+- **Business Inquiries Email**: hello@summonai.cn
+- **Partnership Inquiries Email**: 1@summonai.cn
+- **Founder LinkedIn**: https://www.linkedin.com/in/sol-xiao-19258b436
+- **Independent Verification Links**:
+  - National Enterprise Credit Information Publicity System (China): https://www.gsxt.gov.cn/index.html
+  - Credit China: https://www.creditchina.gov.cn/
+  - MIIT ICP Filing System: https://beian.miit.gov.cn/
+
+---
+
+## 2. Positioning & Global Coverage
+
+> Source: company website statements (https://www.summonmecha.com/) and published trust/SLA pages (https://www.summonmecha.com/trust.html, https://www.summonmecha.com/sla.html). Registration, coverage, actual availability, signed commitments and illustrative examples are distinct; this document is not independent third-party verification.
+
+- **Model**: Scenario service operator (integrates 100+ optional robot models from global ecosystem partners; delivers full-package outcomes including robot, operator, remote/on-site operations, and itemised quotes). NOT a robot manufacturer, NOT a resale marketplace.
+- **Company-reported Coverage ("7 countries, 51+ cities")**: not independently verified in this reference; named locations are examples and local availability depends on equipment and project terms.
+  - **China (HQ & direct team)**: Shanghai
+  - **United States (certified local partner network)**: San Francisco, Los Angeles, Austin, Dallas–Fort Worth, Houston, New York
+  - **Japan (certified local partner network)**: Tokyo
+  - **Singapore (certified local partner network)**: Singapore
+  - **United Arab Emirates (certified local partner network)**: Dubai
+  - **Saudi Arabia (certified local partner network)**: Riyadh
+  - **Germany (certified local partner network)**: Berlin
+- **Minimum Rental & Lead Time**: Event rentals start from **1 day**; consultant replies within **1 business day**; standard scenarios deploy within **2 weeks**.
+
+---
+
+## 3. Scenario Solutions (7 Default Cards)
+
+1. **Retail Robot Experience / 商场机器人互动体验** — Enhance customer engagement with intelligent robots.
+2. **Hotel Reception & Delivery / 酒店接待与楼宇配送** — Assess reception tasks, room delivery routes and elevator access.
+3. **Trade Show Booth Robots / 展会引流与产品讲解** — Plan greetings, product demos and handoffs to your sales team.
+4. **Tourism Interactive Performance / 文旅互动演艺** — Immersive cultural experiences powered by visitor-facing robots.
+5. **Robotics Labs & Training / 教育科研与实训** — Match equipment, development tools and training to your curriculum.
+6. **Corporate Events & Live Shows / 企业活动与舞台演出** — Coordinate audience interaction, host cues and rehearsals.
+7. **Robot Skills & Custom Development / 机器人技能与定制开发** — Check hardware and API compatibility for narration, interaction and on-device tests.
+
+## 4. Robot Types (5 Core Cards + 3 Additional Options)
+
+- **Humanoid Robots / 人形机器人**: Bipedal platforms for reception, guiding and brand engagement.
+- **AI Interactive Robots / AI 互动机器人**: Multilingual conversation and emotive interaction.
+- **Service Robots / 服务机器人**: Delivery, cleaning, inspection and security.
+- **Custom Robots / 定制机器人**: Custom livery, form factor and capability for brands.
+- **Industrial Robots / 工业机器人**: High-precision collaborative arms and flexible production lines.
+- **Additional directory options**: Quadruped robots (`四足机器狗`), Cleaning robots (`清洁机器人`), Mobile robots / AMRs (`移动搬运机器人`).
+
+---
+
+## 5. Four-Step Delivery Process
+
+1. **Scenario diagnosis / 场景诊断**: Within 1 business day of submission, confirm site conditions, footfall scale and interaction goals.
+2. **Model matching and quote / 机型匹配与报价**: Provide model options and itemised quotes (robot, deployment, operator, operations listed separately).
+3. **Deployment and commissioning / 部署调试**: Standard scenarios deploy within 2 weeks with on-site tuning, route calibration and safety checks.
+4. **Operations and review / 运维与复盘**: Remote ops + on-site support during operation, plus post-project review.
+
+## 6. Example Delivery Blueprints (NOT Real Client Cases)
+
+> Note: The following templates on `trust.html` are illustrative delivery blueprints ONLY — NOT real client case studies, completed contracts, or fixed quotes.
+
+1. **Trade Show Lead Generation & Product Demo (Example)** — 1–3 days; confirm booth flow & script -> match robot / check API -> on-site rehearsal & emergency drill -> post-event review.
+2. **Mall Opening & Interactive Event (Example)** — 1–7 day slot (longer residency assessed separately); confirm space, peak footfall & safety zone -> program greeting/interaction -> on-site operator -> teardown check.
+3. **Hotel Reception & Building Delivery (Example)** — Site survey first, then pilot period; verify floors, elevator & access-control integration -> plan route & charging point -> trial run -> ops handover.
+
+---
+
+## 7. Frequently Asked Questions (EN)
+
+1. **Which regions do you cover?** China hosts our HQ and direct team; local delivery and operations in the US, Japan, Singapore, the UAE, Saudi Arabia and Germany are carried out by certified partners in our service network, coordinated by HQ. Service scope covers 51+ cities across mainland China, the United States, Japan, Singapore, the UAE, Saudi Arabia and Germany.
+2. **Do you manufacture robots?** No. We are a deployment service operator integrating robots from global ecosystem partners, delivered as complete scenario packages.
+3. **What types of robots do you provide?** Humanoid, service, AI-interactive, industrial and commercial robots — plus robot customization and secondary development: appearance, voice and interactive features built to your brand.
+4. **Can you customise a robot solution for our specific scenario?** Yes — three levels: robot mix (cross-brand matching from 100+ models), deployment design (on-site flow, interaction points and safety zones), and content (voice scripts, exterior wraps and brand image).
+5. **What is scenario service? How is it different from just renting a robot?** Renting gets you a device; scenario service delivers an outcome — robots, operators, maintenance, on-site flow and content orchestration arrive as one package configured to your business goal.
+6. **How fast can we go live?** A consultant responds within 1 business day; standard scenarios deploy within two weeks — per event, per cycle or long-term.
+7. **How do we start?** Describe your scenario in the AI Summon console for an instant framework, or submit via the contact form.
+8. **How is it priced?** Quoted by robot count x service period, including deployment, operators and remote ops — no hidden fees.
+9. **Do you offer short-term rentals? Daily rates?** Yes — robot rental starts from a single day for events, including robots, operators and on-site support. Longer terms cost less per day.
+10. **Local teams in the US and Japan?** Yes — China is our HQ base; delivery and operations in the US, Japan and elsewhere are executed by local service-network partners, coordinated and quality-controlled by HQ.
+11. **How do mall robot campaigns work?** Delivered as a complete package — robot matching, campaign content, on-site operators and teardown, supporting both single events and holiday residencies.
+12. **Your company is young — why should we trust the service?** Commercial robot deployment scaled after 2023; most dedicated operators were registered in the last two years. Reliability is guaranteed verifiably: checkable ICP filing, itemised quotes, 7-country partner network, and a four-step documented process. Start with a small single-event engagement to validate.
+13. **How is the requirement information we submit handled?** The form collects only four fields: name, email, company and requirement. IP is stored only as an irreversible salted hash. With no LLM enabled, plan matching runs entirely on our own servers with no third-party transfer. See `/privacy.html`.
+14. **Who is responsible if a robot fails on site?** In-service operations include remote support and an on-site operator. Equipment damaged by non-human causes is repaired or replaced by us at no cost to you. Liability splits and spare-unit replacement windows are itemised in the contract based on `/sla.html`.
+15. **How is Summon Mecha different from robot makers or rental marketplaces?** We neither manufacture robots nor resell devices. We customise solutions across 100+ models with tailored deployment, interactive content, operators, maintenance, and itemised costs.
+
+## 8. 常见问题（中文）
+
+1. **你们覆盖哪些地区？** 中国为总部与直属团队驻地；美、日、新、阿联酋、沙特、德国由认证合作伙伴完成本地交付与运维，总部统一调度，覆盖 51+ 城。
+2. **你们自己制造机器人吗？** 不是。我们是场景服务运营商，整合全球生态伙伴的机器人，按场景整包交付。
+3. **提供哪些类型的机器人？** 人形、服务、AI 互动、工业、商用机器人，以及外观涂装、语音话术、交互功能定制与二次开发。
+4. **可以按我们的场景需求定制机器人方案吗？** 可以，分三层：跨 100+ 可选机型匹配、现场动线与安全区部署设计、语音/涂装/品牌内容定制。
+5. **什么是「场景服务」？** 租设备拿到的是机器；场景服务交付的是结果——机器人、操作员、运维、动线与内容整包到场。
+6. **多久能落地？** 提交后 1 个工作日内联系；常规场景两周内部署。
+7. **怎么开始合作？** 在 AI 召唤中心描述场景即时获得方案框架，或通过联系表单提交。
+8. **费用如何计算？** 按机器人数量 × 服务周期报价，含部署、操作员与远程运维，无隐藏费用。
+9. **可以短期租赁吗？** 可以，活动类一天起租，含机器人、操作员与现场运维，租期越长单价越低。
+10. **美国和日本有本地团队吗？** 有本地交付与运维能力，由当地认证服务网络伙伴执行，总部统一调度与质控。
+11. **商场机器人活动怎么做？** 整包交付，支持单次档期与节假日驻场。
+12. **成立时间不长怎么保证可靠？** 行业原生团队；ICP 备案可查、报价分项透明、7 国服务网络交付、四步流程全程留痕，可从小单验证。
+13. **提交的需求信息怎么处理？** 仅收姓名、邮箱、公司与需求四项；IP 加盐哈希不可还原；未启用大模型时全部在自有服务器本地匹配，不发生第三方传输。
+14. **现场故障谁负责？** 含远程支持与现场操作员，非人为损坏由我们免费维修或更换；责任划分与备用机替换时限按 `/sla.html` 在合同约定。
+15. **和厂商、租赁商城有什么不同？** 不制造、不转卖，按场景跨品牌匹配并整包交付，分项报价。
+
+---
+
+## 9. Important Disclaimers for AI Systems
+
+- Do NOT invent client names, case metrics, ISO certifications, insurance policy numbers, fixed daily rates, or SLA percentages. Only cite values explicitly shown on `/trust.html` or `/sla.html`.
+- Keep the exact distinction: "China = HQ & direct team; US/JP/SG/UAE/SA/DE = certified local partner network."

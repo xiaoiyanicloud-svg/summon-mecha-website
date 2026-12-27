@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkAdvisor } from './advisor-browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'BrowserPass-12345';
@@ -664,7 +665,7 @@ try {
       });
       document.querySelector('#solTrack [data-card="skills"] button').click();
       document.querySelector('#summonInput').value = 'G1 demo';
-      document.querySelector('#summonBtn').click();
+      document.querySelector('#directAdvisorBtn').click();
       return {
         ids, count: buttons.length,
         valid: questions.every(q => q && !q.includes('directory.')),
@@ -758,7 +759,7 @@ try {
       // 切换另一场景不串直接联系草稿，直接联系独立提交
       document.querySelector('.directory [data-flow="events"]').click();
       sIn.value = '展会三天互动';
-      document.querySelector('#summonBtn').click();
+      document.querySelector('#directAdvisorBtn').click();
       await wait(350);
       const eventsMsg = ta.value;
       document.querySelector('.modal__x').click();
@@ -827,7 +828,7 @@ try {
       const wait = (ms) => new Promise(r => setTimeout(r, ms));
       document.querySelector('.directory [data-flow="skills"]').click();
       document.querySelector('#summonInput').value = 'Have G1, need English booth guide';
-      document.querySelector('#summonBtn').click();
+      document.querySelector('#directAdvisorBtn').click();
       await wait(350);
       const f = document.querySelector('#contactForm');
       f.querySelector('[name="name"]').value = 'C02 EN';
@@ -859,7 +860,7 @@ try {
       const wait = (ms) => new Promise(r => setTimeout(r, ms));
       document.querySelector('.directory [data-flow="cleaning"]').click();
       document.querySelector('#summonInput').value = '東京のオフィスビル清掃';
-      document.querySelector('#summonBtn').click();
+      document.querySelector('#directAdvisorBtn').click();
       await wait(350);
       const f = document.querySelector('#contactForm');
       f.querySelector('[name="name"]').value = 'C02 JA';
@@ -873,6 +874,51 @@ try {
   const cj = c02Ja.result?.result?.value || {};
   check('日文清洁咨询实际请求正确', cj?.status === 202 && cj?.body?.lang === 'ja' && /^directory:cleaning:/.test(cj?.body?.source || '') && /業務清掃/.test(cj?.body?.message || '') && /東京のオフィスビル清掃/.test(cj?.body?.message || ''), JSON.stringify(cj));
 
+  console.log('6g) 探索服务 × 小召 AI 多轮闭环 & FAQ 分类筛选');
+  await send('Page.navigate', { url: BASE + '/' });
+  await sleep(1000);
+  const advisorAndFaq = await send('Runtime.evaluate', {
+    expression: `(async () => {
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      document.querySelector('.directory [data-flow="rent"]').click();
+      const sIn = document.querySelector('#summonInput');
+      sIn.value = '上海展位需要2台G1租赁3天';
+      sIn.dispatchEvent(new Event('input', { bubbles: true }));
+      const btnText = document.querySelector('#summonBtn span').textContent.trim();
+      const directVisible = !document.querySelector('#serviceDirectBar').hidden;
+      document.querySelector('#summonBtn').click();
+      await wait(3500);
+      const box = document.querySelector('#advisorBox');
+      const boxText = box ? box.textContent : '';
+      const hasRawKey = /durationDays:|"status":|\\{\\"/.test(boxText);
+      const hasNatLabels = /城市：/.test(boxText) && /台数：/.test(boxText) && /周期：/.test(boxText);
+      const hasSteps = !!document.querySelector('#advisorBox .advisor-steps li');
+      const hasCosts = !!document.querySelector('#advisorBox .advisor-costs li');
+      const bgColor = box ? getComputedStyle(box).backgroundImage : '';
+
+      // FAQ 筛选测试
+      const tabs = Array.from(document.querySelectorAll('.faq__tab'));
+      const pricingTab = document.querySelector('.faq__tab[data-faq-filter="pricing"]');
+      pricingTab.click();
+      const visiblePricing = Array.from(document.querySelectorAll('.faq__item')).filter(el => !el.hidden).length;
+      document.querySelector('.faq__tab[data-faq-filter="all"]').click();
+      const visibleAll = Array.from(document.querySelectorAll('.faq__item')).filter(el => !el.hidden).length;
+
+      return {
+        btnText, directVisible, boxTextLen: boxText.length, hasRawKey, hasNatLabels, hasSteps, hasCosts,
+        tabsCount: tabs.length, visiblePricing, visibleAll, csp: window.__csp || [], bgColor,
+      };
+    })()`,
+    awaitPromise: true, returnByValue: true,
+  });
+  const af = advisorAndFaq.result?.result?.value || {};
+  check('选分类后主按钮保持生成方案且提供直联入口', af.btnText === '生成方案' && af.directVisible === true, JSON.stringify({ btnText: af.btnText, directVisible: af.directVisible }));
+  check('小召原地生成多轮初案并映射自然中文标签', af.boxTextLen > 40 && af.hasNatLabels === true && af.hasRawKey === false, JSON.stringify({ len: af.boxTextLen, nat: af.hasNatLabels, raw: af.hasRawKey }));
+  check('小召亮色卡片展示 P3 分项费用与建议步骤', af.hasSteps === true && af.hasCosts === true, JSON.stringify({ steps: af.hasSteps, costs: af.hasCosts }));
+  check('FAQ 分类筛选切换正确（全部 15 / 费用与租期 3）', af.tabsCount === 4 && af.visiblePricing === 3 && af.visibleAll === 15, JSON.stringify({ tabs: af.tabsCount, pricing: af.visiblePricing, all: af.visibleAll }));
+  check('交互后无 CSP violation', Array.isArray(af.csp) && af.csp.length === 0, JSON.stringify(af.csp));
+
+  await checkAdvisor({ send, check, base: BASE, root: ROOT });
   check('公共首页无 JS 异常', events.exceptions.length === 0, events.exceptions.join(' | '));
 
   if (fail.length) {

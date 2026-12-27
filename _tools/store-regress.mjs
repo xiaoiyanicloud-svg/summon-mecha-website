@@ -348,6 +348,12 @@ const contactDone = (async function testContactDup() {
   list = store.readLeads().filter((l) => l.email === 'proj@x.cn');
   check('排除项目记录：不与旧表单合并', rAfterProj.body.merged !== true && list.length === 2,
     'count=' + list.length);
+  const activeProject = store.findLeadBySubmissionId('sub-1');
+  check('提交键只指向原项目', activeProject?.state === 'active' && activeProject.lead.id === 'PRJ-1');
+  check('未知或缺失的提交键不误命中', !store.findLeadBySubmissionId('absent') && !store.findLeadBySubmissionId(''));
+  store.deleteLead('PRJ-1');
+  const deletedProject = store.findLeadBySubmissionId('sub-1');
+  check('删除后保留原提交键的失效标记', deletedProject?.state === 'deleted' && deletedProject.id === 'PRJ-1');
 
   /* 9) 老记录缺来源 → 保守独立 */
   fs.appendFileSync(file, JSON.stringify({ id: 'LD-nosrc', receivedAt: new Date().toISOString(), name: '老来源', email: 'nosrc@x.cn', message: '同正文', kind: 'client', lang: 'zh', spam: false }) + '\n');

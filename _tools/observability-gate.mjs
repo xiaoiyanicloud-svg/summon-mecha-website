@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { startProviderHarness, preview } from './ai-provider-harness.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -98,17 +98,13 @@ const srvDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-observability-srv-'));
 const srvBase = JSON.parse(JSON.stringify(base));
 srvBase.updatedAt = new Date().toISOString();
 fs.writeFileSync(path.join(srvDir, 'products.base.json'), JSON.stringify(srvBase));
-const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
-  cwd: ROOT,
-  env: Object.assign({}, process.env, {
+const child = startProviderHarness(ROOT, Object.assign({}, process.env, {
     DATA_DIR: srvDir, PORT: String(port), ADMIN_PASSWORD: PASSWORD, IP_SALT: 'obs-salt',
     NODE_ENV: 'development', LEADS_FSYNC: '0', PRODUCTS_OVERLAY: '1',
     RECOMMEND_PROVIDER: 'auto', MAIN_AI_URL: UP_BASE + '/api/platform/website/recommend', MAIN_AI_TOKEN: 'tok-should-never-log',
     MAIN_AI_TIMEOUT_MS: '800', LLM_API_KEY: '', RECOMMEND_RATE_MAX: '1000', RECOMMEND_GLOBAL_MAX: '100000',
     MAIN_MEDIA_BASE: UP_BASE + '/storage/', MAIN_MEDIA_TIMEOUT_MS: '800',
-  }),
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
+  }), 'pipe');
 let out = '';
 child.stdout.on('data', (d) => { out += d.toString(); });
 child.stderr.on('data', (d) => { out += d.toString(); });
@@ -121,12 +117,9 @@ for (let i = 0; i < 80 && !alive; i++) {
 check('服务起来了', alive, alive ? '' : out.slice(-300));
 
 if (alive) {
-  const rec = await fetch(srvsBase + '/api/recommend', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ need: MARKER + ' 商场中庭要迎宾机器人', lang: 'zh' }),
-  });
-  const body = await rec.json();
-  check('远端全挂：前台仍 200 且四段式完整',
+  const rec = await preview(child, MARKER + ' 商场中庭要迎宾机器人');
+  const body = rec.body;
+  check('隔离适配器远端全挂：仍返回完整本地四段式',
     rec.status === 200 && ['robot', 'scene', 'deploy', 'delivery'].every((k) => body[k] !== undefined),
     rec.status + ' ' + Object.keys(body).join(','));
   check('失败会真的打到上游（说明不是没配）', ups.recommend >= 1, String(ups.recommend));
@@ -147,12 +140,21 @@ if (alive) {
     h.catalog && h.catalog.mode === 'overlay' && h.catalog.ageHours === 0 && h.catalog.count > 0,
     JSON.stringify(h.catalog && { mode: h.catalog.mode, ageHours: h.catalog.ageHours, count: h.catalog.count }));
 
+  const before = ups.recommend;
+  const pub = await fetch(srvsBase + '/api/recommend', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ need: MARKER + ' 商场中庭要迎宾机器人', lang: 'zh' }),
+  });
+  const publicBody = await pub.json();
+  check('公开 HTTP 独立于调试缓存，仍 200 且四段式完整，零外发',
+    pub.status === 200 && ['robot', 'scene', 'deploy', 'delivery'].every(k => publicBody[k]) && ups.recommend === before);
   /* 图片代理计数：一次真实请求 + 一次缓存命中 */
   const img1 = await fetch(srvsBase + '/media/main/storage/ok.png?obs=1');
   const img2 = await fetch(srvsBase + '/media/main/storage/ok.png?obs=1');
   check('代理两次请求都 200', img1.status === 200 && img2.status === 200, img1.status + '/' + img2.status);
   const h2 = await (await fetch(srvsBase + '/api/admin/products/status', { headers: { cookie } })).json();
   const m = (h2.health || {}).media || {};
+  check('公开本地计数独立，未误报降级', h2.health.ai.total === 2 && h2.health.ai.degraded === 1 && h2.health.ai.providers.local === 2);
   check('media 计数：requests≥2 / upstream=1 / cacheHits≥1 / bytes>0',
     m.requests >= 2 && m.upstream === 1 && m.cacheHits >= 1 && m.bytes > 0,
     JSON.stringify({ r: m.requests, u: m.upstream, c: m.cacheHits, b: m.bytes }));

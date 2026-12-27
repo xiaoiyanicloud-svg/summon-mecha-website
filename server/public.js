@@ -13,7 +13,7 @@ const PUBLIC_HTML = [
   '/en/index.html', '/en/trust.html', '/en/privacy.html', '/en/terms.html', '/en/sla.html',
   '/ja/index.html', '/ja/trust.html', '/ja/privacy.html', '/ja/terms.html', '/ja/sla.html',
 ];
-const PUBLIC_ROOT = ['/robots.txt', '/sitemap.xml', '/llms.txt'];
+const PUBLIC_ROOT = ['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt'];
 const PUBLIC_ASSET_EXT = new Set([
   '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico',
   '.mp4', '.webm', '.woff', '.woff2', '.ttf',

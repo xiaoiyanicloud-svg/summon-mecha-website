@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHECK = process.argv.includes('--check');
 const MARKER = '.package-static.json';
-const ROOT_FILES = ['robots.txt', 'sitemap.xml', 'llms.txt'];
+const ROOT_FILES = ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt'];
 const REQUIRED_ASSETS = ['assets/css/site.css', 'assets/css/noscript.css', 'assets/js/i18n.js', 'assets/js/main.js', 'assets/img/logo-mark.png'];
 const FORBIDDEN_DIRS = new Set(['server', '_tools', '_scaffold-backup', '.github', '.git', '.shots', 'node_modules']);
 
@@ -95,6 +95,24 @@ function copyDir(src, dst) {
 
 function digest(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function cssAssetUrl(name) {
+  const file = path.join(ROOT, 'assets', 'css', name);
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const hash = crypto.createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex').slice(0, 12);
+  return '/assets/css/' + name + '?v=' + hash;
+}
+
+function build404Html() {
+  return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
+    + '<meta name="robots" content="noindex">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
+    + '<title>404 · SUMMON MECHA</title>'
+    + '<link rel="stylesheet" href="' + cssAssetUrl('base.css') + '">'
+    + '<link rel="stylesheet" href="' + cssAssetUrl('site.css') + '">'
+    + '</head><body class="error-404"><div class="error-card"><h1>404</h1><p>页面不存在或已移动</p>'
+    + '<a href="/">返回首页</a></div></body></html>';
 }
 
 /* --check 的临时包生成后，若本地存在 dist/，顺手验证它没有过期。
@@ -168,6 +186,10 @@ try {
     if (!fs.existsSync(path.join(ROOT, f))) throw new Error('缺少公开文件 ' + f);
     fs.copyFileSync(path.join(ROOT, f), path.join(out, f));
   }
+
+  /* 仅写入静态发布包（不在仓库根目录落盘，避免 url-gate 把 404.html 当作待收录页） */
+  fs.copyFileSync(path.join(ROOT, 'assets', 'img', 'logo-mark.png'), path.join(out, 'favicon.ico'));
+  fs.writeFileSync(path.join(out, '404.html'), build404Html(), 'utf8');
 
   const missing = expected.concat(ROOT_FILES, REQUIRED_ASSETS).filter(function (f) {
     return !fs.existsSync(path.join(out, f));

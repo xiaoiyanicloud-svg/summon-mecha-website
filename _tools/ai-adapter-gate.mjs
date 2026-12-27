@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { startProviderHarness, preview } from './ai-provider-harness.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -46,7 +46,7 @@ const UP = http.createServer((req, res) => {
     };
     if (req.url.endsWith('/chat/completions')) {
       if (/llmfail/.test(need)) { send(500, {}); return; }
-      send(200, { choices: [{ message: { content: '好的，这是结果：{"robot":"LLM 机型","scene":"LLM 场景","deploy":"LLM 部署","delivery":"LLM 服务"}' } }] });
+      send(200, { choices: [{ message: { content: '好的，这是结果：{"robot":"LLM 机型","scene":"MISSING-SKU-99","deploy":"保证明天到场","delivery":"USD 1"}' } }] });
       return;
     }
     if (k === 'slow') { setTimeout(() => send(200, { robot: '晚到的结果', scene: 's', deploy: 'd', delivery: 'v' }), 1200); return; }
@@ -111,14 +111,12 @@ async function start(name, extraEnv) {
   seq += 1;
   const port = 8960 + (process.pid % 40) + (seq % 20);
   const dir = dataDir();
-  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
-    cwd: ROOT,
-    env: Object.assign({}, process.env, {
+  if (name === 'E') fs.writeFileSync(path.join(dir, 'ai.json'), JSON.stringify({ advisorMode: 'assisted' }));
+  const child = startProviderHarness(ROOT, Object.assign({}, process.env, {
       DATA_DIR: dir, PORT: String(port), ADMIN_PASSWORD: PASSWORD, NODE_ENV: 'development', LEADS_FSYNC: '0',
+      MAIN_AI_URL: '', MAIN_AI_TOKEN: '', RECOMMEND_PROVIDER: 'auto',
       LLM_API_KEY: '', LLM_BASE_URL: '', RECOMMEND_RATE_MAX: '1000', RECOMMEND_GLOBAL_MAX: '100000',
-    }, extraEnv || {}),
-    stdio: ['ignore', 'ignore', 'pipe'],
-  });
+    }, extraEnv || {}));
   let logs = '';
   child.stderr.on('data', (d) => { logs += d.toString(); });
   const base = 'http://127.0.0.1:' + port;
@@ -133,10 +131,7 @@ async function start(name, extraEnv) {
   return {
     name, base, child, dir, logs, alive,
     async rec(need, lang) {
-      const t = Date.now();
-      const r = await fetch(base + '/api/recommend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ need, lang: lang || 'zh' }) });
-      const j = await r.json();
-      return { status: r.status, body: j, ms: Date.now() - t };
+      return preview(child, need, lang);
     },
     async status() {
       const r = await fetch(base + '/api/admin/rules', { headers: { Cookie: cookie } });
@@ -230,11 +225,32 @@ if (!D.error) {
 const E = await start('E', Object.assign({}, mainOnly, { RECOMMEND_PROVIDER: 'auto', LLM_API_KEY: 'llm-key', LLM_BASE_URL: UP_BASE + '/llm/v1' }));
 check('实例 E 启动（auto：main + LLM）', !E.error, E.error);
 if (!E.error) {
+  const before = JSON.stringify(hits);
+  for (const remoteAllowed of [undefined, false, true]) {
+    const need = 'CASE:contract 纽约商场 10 台 test@example.com ' + String(remoteAllowed);
+    for (const route of ['recommend', 'advisor/turn']) {
+      const res = await fetch(E.base + '/api/' + route, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ need, original: need, lang: 'zh', remoteAllowed }),
+      });
+      const d = await res.json();
+      check(route + ' 公开请求只在本地处理，remoteAllowed=' + remoteAllowed,
+        res.status === 200 && (route === 'recommend' ? FOUR(d) && d.source === 'rules' :
+          d.mode === 'local' && d.draft && d.confirmed.quantity === 10));
+    }
+  }
+  check('配置 main、模型和 assisted 后两条公共入口均零外发', JSON.stringify(hits) === before);
   const st = await E.status();
   check('auto 链路顺序 = main → openai → local', st.provider.chain.join() === 'main,openai,local', st.provider.chain.join());
   const e1 = await E.rec('CASE:contract 两个远端都配了');
   check('auto：main 成功即用 main', e1.status === 200 && e1.body.source === 'main');
   const e2 = await E.rec('CASE:500 主库挂了');
+  const publicRepeat = await (await fetch(E.base + '/api/recommend', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ need: 'CASE:500 主库挂了', lang: 'zh' }),
+  })).json();
+  check('模型诊断中的虚构承诺不能污染同请求公开结果', e2.body.delivery === 'USD 1' &&
+    publicRepeat.mode === 'assessment' && !/MISSING-SKU|USD 1|保证明天|LLM 机型/.test(JSON.stringify(publicRepeat)));
   check('auto：main 5xx 后落到 LLM', e2.status === 200 && e2.body.source === 'llm' && e2.body.robot === 'LLM 机型', 'source=' + e2.body.source);
   const e3 = await E.rec('CASE:llmfail 主库没有这个机型所以 LLM 也挂');
   check('auto：main、LLM 都失败 → 本地规则', e3.status === 200 && e3.body.source === 'rules' && FOUR(e3.body), 'source=' + e3.body.source);

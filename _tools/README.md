@@ -48,9 +48,12 @@
 | `products-contract-gate.mjs` | main 商品契约 → 官网 catalog 适配门禁 12 项（三语/缺字段隔离/重复 SKU/字符串价格拒绝/坏 payload） |
 | `products-overlay-gate.mjs` | base + overrides 合并门禁 16 项（官网覆盖/隐藏/孤儿/siteOnly/坏覆盖回退 base/diff） |
 | `products-overlay-runtime-gate.mjs` | `PRODUCTS_OVERLAY` 运行时门禁 6 项（开关关行为不变 / 开关开 effective 生效 / base 缺失回落 / base 损坏推荐 500 / 改 overrides 免重启 / overrides 损坏按空覆盖） |
-| `ai-adapter-gate.mjs` | AI provider 适配层门禁 46 项（假上游不联网：契约四段式 / main 现有格式映射 / 缺字段·版本不符·机型不在目录拒绝 / 超时 / 5xx 重试 1 次 / 坏 JSON / 401·404·429 / 熔断 / `local` 开关 / `auto` 顺序 / 不透传 answer·machines） |
+| `ai-provider-harness.mjs` | 门禁子进程专用 IPC，隔离远程诊断与公开请求 |
+| `advisor-browser.mjs` | 由 admin-browser 执行小召三语、单次请求、并发、故障和 file:// 回归 |
+| `advisor-gate.mjs` | 小召三语评估与业务断言（单独运行，合成资料与临时目录） |
+| `ai-adapter-gate.mjs` | AI provider 适配与公开入口零外发门禁（假上游不联网：契约四段式 / main 现有格式映射 / 缺字段·版本不符·机型不在目录拒绝 / 超时 / 5xx 重试 1 次 / 坏 JSON / 401·404·429 / 熔断 / `local` 开关 / `auto` 顺序 / 不透传 answer·machines） |
 | `media-proxy-gate.mjs` | 主库图片代理门禁 31 项（假主库不联网：URL 改写白名单 / 200 与安全头 / 缓存与 304 / HEAD / 前缀外 403 / 穿越 400 / SVG 415 / 超大 413 / 404·超时·302 降级占位 / 关闭态 404 / CSP 不新增外部域名 / 私网判定） |
-| `observability-gate.mjs` | 可观测性门禁 27 项（回退率·p50/p95 聚合 / provider 归一 / 商品库库龄·隔离·孤儿（临时 DATA_DIR 真实读盘）/ 远端全挂时前台仍 200 且后台 health 回退率 100% / 日志不含 need 原文与 token / 图片代理计数 / 仓库无 sk-·pat_ token 形态） |
+| `observability-gate.mjs` | 可观测性门禁（回退率·p50/p95 聚合 / provider 归一 / 商品库库龄·隔离·孤儿（临时 DATA_DIR 真实读盘）/ 隔离适配器远端全挂时回退率 100% 与公开请求零外发 / 日志不含 need 原文与 token / 图片代理计数 / 仓库无 sk-·pat_ token 形态） |
 | `products-gate.mjs` | 手工商品库启动门禁 9 项（缺失/null/空库放行，损坏/字段不完整/超 4MB 时推荐 500 但静态页可用，同 mtime/size 替换刷新缓存） |
 | `rules-gate.mjs` | rules.json 缓存/规模/结构/显式失败 25 项（同 mtime/size 替换、损坏/非数组/坏条目/result 缺字段/单字段超 2000 字符、50 条/500 字符/256KB 上限、非法正则由 worker 报错、主线程编译探针、后台规则 worker 编译、同签名编译复用、ReDoS 超时隔离、公开路径缓存、超时降级只缓存 30 秒、修复后恢复） |
 | `instance-gate.mjs` | 单实例锁与残留锁回收 |

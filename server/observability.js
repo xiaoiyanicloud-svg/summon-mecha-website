@@ -15,13 +15,43 @@
 const config = require('./config');
 
 const LAT_KEEP = 100;
+const MISS_KEEP = 100;
+const MISS_STOP = new Set(['need', 'want', 'with', 'from', 'that', 'this', 'have', 'what', 'for', 'and', 'the', 'robot', 'robots', '需要', '一台', '一个', '我们', '想要', '机器人', 'です', 'ます', 'したい']);
 
 const ai = {
   total: 0, remote: 0, degraded: 0,
   providers: { main: 0, openai: 0, local: 0 },
   lat: [],
+  missCount: 0,
+  missTerms: Object.create(null),
   lastAt: null,
 };
+
+/* 仅聚合匿名短词频，剥离邮箱/URL/长数字，绝不保存原话或 IP。 */
+function recordRecommendMiss(rawNeed) {
+  ai.missCount += 1;
+  if (typeof rawNeed !== 'string' || !rawNeed.trim()) return;
+  const cleaned = rawNeed.toLowerCase()
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\S+@\S+\.\S+/g, ' ')
+    .replace(/\d{5,}/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  if (!cleaned) return;
+  const seen = new Set();
+  const tokens = cleaned.split(/\s+/);
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.length < 2 || tok.length > 16 || MISS_STOP.has(tok) || seen.has(tok)) continue;
+    seen.add(tok);
+    if (Object.prototype.hasOwnProperty.call(ai.missTerms, tok)) {
+      ai.missTerms[tok] += 1;
+    } else if (Object.keys(ai.missTerms).length < MISS_KEEP) {
+      ai.missTerms[tok] = 1;
+    }
+    if (seen.size >= 5) break;
+  }
+}
 
 function normProvider(p) {
   if (p === 'main') return 'main';
@@ -62,6 +92,11 @@ function aiStatus() {
     p95Ms: percentile(ai.lat, 0.95),
     samples: ai.lat.length,
     providers: Object.assign({}, ai.providers),
+    missCount: ai.missCount,
+    missTerms: Object.keys(ai.missTerms)
+      .map(function (k) { return { term: k, count: ai.missTerms[k] }; })
+      .sort(function (a, b) { return b.count - a.count; })
+      .slice(0, 15),
     lastAt: ai.lastAt,
   };
 }
@@ -125,8 +160,10 @@ function reset() {
   ai.total = 0; ai.remote = 0; ai.degraded = 0;
   ai.providers = { main: 0, openai: 0, local: 0 };
   ai.lat = [];
+  ai.missCount = 0;
+  ai.missTerms = Object.create(null);
   ai.lastAt = null;
   try { require('./media-proxy').resetStats(); } catch (e) { /* 未加载就没什么可清 */ }
 }
 
-module.exports = { recordRecommend, aiStatus, mediaStatus, catalogHealth, status, reset, percentile, normProvider };
+module.exports = { recordRecommend, recordRecommendMiss, aiStatus, mediaStatus, catalogHealth, status, reset, percentile, normProvider };

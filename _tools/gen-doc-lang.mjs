@@ -49,23 +49,30 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const unesc = (s) => String(s).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 
 /* 把整个 ld+json 块解析出来改，避免用字符串替换把一个合法 JSON 改坏 */
-function localizeJsonLd(block, lang, page, title, desc, url) {
+function localizeJsonLd(block, lang, page, title, desc, url, shortName) {
   let data;
   try { data = JSON.parse(block); } catch (e) { return null; }
   const walk = (node) => {
     if (Array.isArray(node)) { node.forEach(walk); return; }
     if (!node || typeof node !== 'object') return;
-    if (node['@type'] === 'WebPage') {
+    const t = node['@type'];
+    if (t === 'WebPage' || (Array.isArray(t) && t.includes('WebPage'))) {
       node.url = url;
       if (node['@id']) node['@id'] = url + '#webpage';
       node.name = title;
       node.description = desc;
       node.inLanguage = HTML_LANG[lang];
     }
-    if (node['@type'] === 'BreadcrumbList' && Array.isArray(node.itemListElement)) {
+    if (t === 'BreadcrumbList' && Array.isArray(node.itemListElement)) {
       const items = node.itemListElement;
-      if (items[0]) items[0].name = HOME[lang];
-      if (items[items.length - 1]) { items[items.length - 1].name = title; items[items.length - 1].item = url; }
+      if (items[0]) {
+        items[0].name = HOME[lang];
+        items[0].item = SITE + '/' + lang + '/';
+      }
+      if (items[items.length - 1]) {
+        items[items.length - 1].name = shortName || title;
+        items[items.length - 1].item = url;
+      }
     }
     Object.keys(node).forEach((k) => { if (k !== '@type') walk(node[k]); });
   };
@@ -97,6 +104,8 @@ function build(page, lang) {
 
   /* 3. 头部文案 */
   out = out.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(title) + '</title>');
+  out = out.replace(/(<meta\s+name="author"\s+content=")[^"]*(")/i, '$1SUMMON MECHA$2');
+  out = out.replace(/(<meta\s+property="og:site_name"\s+content=")[^"]*(")/i, '$1SUMMON MECHA$2');
   out = out.replace(/(<meta\s+name="description"\s+content=")[^"]*(")/i, '$1' + esc(desc) + '$2');
   out = out.replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/i, '$1' + esc(title) + '$2');
   out = out.replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/i, '$1' + esc(desc) + '$2');
@@ -104,6 +113,10 @@ function build(page, lang) {
   out = out.replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/i, '$1' + esc(title) + '$2');
   out = out.replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/i, '$1' + esc(desc) + '$2');
   out = out.replace(/(<meta\s+name="twitter:image:alt"\s+content=")[^"]*(")/i, '$1' + esc(title) + '$2');
+
+  /* 3b. 返回首页的规范内链指向对应语言根目录（/en/、/ja/），避免权重分散到 index.html */
+  out = out.replace(/href="(?:index\.html|\/)"/g, 'href="/' + lang + '/"');
+  out = out.replace(/href="(?:index\.html|\/)#([^"]+)"/g, 'href="/' + lang + '/#$1"');
 
   /* 4. URL / locale / hreflang */
   out = out.replace(/(<link\s+rel="canonical"\s+href=")[^"]*(")/i, '$1' + url + '$2');
@@ -124,8 +137,9 @@ function build(page, lang) {
   }
 
   /* 5. JSON-LD 两块都本地化 */
+  const shortName = d[page + '.eyebrow'] || title;
   out = out.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/gi, (m, open, body, close) => {
-    const next = localizeJsonLd(body, lang, page, title, desc, url);
+    const next = localizeJsonLd(body, lang, page, title, desc, url, shortName);
     return next ? open + next + close : m;
   });
 

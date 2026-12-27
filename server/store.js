@@ -422,22 +422,7 @@ function leadsBytes() {
   try { return fs.statSync(LEADS_FILE).size; } catch (e) { return 0; }
 }
 
-/* 24 小时内同邮箱的最近一条；传入 match 时仅匹配安全重复并排除项目记录。 */
-function findRecentByEmail(emailLc, withinMs, match) {
-  const list = leadsList();
-  const now = Date.now();
-  for (let i = list.length - 1; i >= 0; i--) {
-    const l = list[i], t = Date.parse(l && l.receivedAt);
-    if (Number.isFinite(t) && now - t >= withinMs) break;
-    if (!l || typeof l.email !== 'string' || l.email.toLowerCase() !== emailLc) continue;
-    if (!match) { if (!l.spam) return l; continue; }
-    if (l.recordType !== 'project' && !l.project && !l.submissionId &&
-        Boolean(l.spam) === Boolean(match.spam) && typeof l.source === 'string' && l.source &&
-        l.source === match.source && (l.kind === 'partner' ? 'partner' : 'client') === match.kind &&
-        l.lang === match.lang && (l.message || '') === match.message) return l;
-  }
-  return null;
-}
+const { findRecentByEmail, findLeadBySubmissionId } = require('./store/lead-lookup').createLeadLookup(leadsList, LEADS_FILE);
 
 /* 线索改写：整读 → 修改 → 原子替换（tmp + rename） */
 function rewriteLeads(list) {
@@ -531,7 +516,7 @@ function recoverImport() { return importTx.recover(); }
 
 module.exports = {
   appendLead, appendMerge, readLeads, readAllLeads, leadCount, totalLeadCount, archivedLeadCount,
-  listArchives, archiveSummary, leadsBytes, findRecentByEmail, invalidateLeads, tornLineCount,
+  listArchives, archiveSummary, leadsBytes, findRecentByEmail, findLeadBySubmissionId, invalidateLeads, tornLineCount,
   updateLead, deleteLead, readJson, writeJson, DATA_DIR, appendFileCapped, pruneBackups,
   snapshotData, maybeSnapshot, init, quarantineCount, fsyncMode, bootRepairInfo,
   foldText, leadLinesFromItems, replaceAllLeads, replaceAllLeadLines, finishPendingRestore,

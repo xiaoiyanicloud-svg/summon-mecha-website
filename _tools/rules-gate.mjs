@@ -63,6 +63,8 @@ process.env.DATA_DIR = dir;
 process.env.NODE_ENV = 'development';
 process.env.ADMIN_PASSWORD = 'rules-gate-pass';
 process.env.LLM_API_KEY = '';
+process.env.MAIN_AI_URL = '';
+process.env.RECOMMEND_PROVIDER = 'local';
 const recommend = require(path.join(ROOT, 'server', 'recommend.js'));
 const file = path.join(dir, 'rules.json');
 
@@ -78,14 +80,18 @@ check('自定义规则首次生效', r1.custom === true && r1.result.robot.zh ==
 check('有效规则没有错误标记', !recommend.status().rulesError,
   'rulesError=' + JSON.stringify(recommend.status().rulesError || null));
 
+const rawA = await recommend.preview({ need: 'alpha', lang: 'zh' });
 const pubA = await recommend({ need: 'alpha', lang: 'zh' });
 const sameTestB = rule('alpha', 'B');
 fs.writeFileSync(file, JSON.stringify([sameTestB]));
 fs.utimesSync(file, 1700000000, 1700000000);
 const pubB = await recommend({ need: 'alpha', lang: 'zh' });
+const rawB = await recommend.preview({ need: 'alpha', lang: 'zh' });
 check('规则内容变化使推荐缓存失效',
-  pubA.robot.zh === '机器人A' && pubB.robot.zh === '机器人B',
-  'before=' + pubA.robot.zh + ' after=' + pubB.robot.zh);
+  rawA.robot.zh === '机器人A' && rawB.robot.zh === '机器人B',
+  'before=' + rawA.robot.zh + ' after=' + rawB.robot.zh);
+check('自定义规则原文不会当成核验结果', [pubA, pubB].every(x =>
+  x.mode === 'assessment' && x.robot.zh === '待确认设备需求' && !/机器人[AB]/.test(JSON.stringify(x))));
 
 const changedRule = rule('bravo', 'B');
 fs.writeFileSync(file, JSON.stringify([changedRule]));
@@ -167,7 +173,7 @@ const pub2Start = Date.now();
 const pub2 = await recommend({ need: 'a'.repeat(30) + '!', lang: 'zh' });
 const pub2Ms = Date.now() - pub2Start;
 check('公开推荐路径也隔离 ReDoS，且同 key 二次命中缓存',
-  pub1.robot && pub1.robot.zh === '定制机器人（按需配置）' &&
+  pub1.robot && pub1.robot.zh === '待确认设备需求' && pub1.mode === 'assessment' &&
     pub1.source === 'rules' && pubMs < 2000 && pub2Ms < 100,
   'first=' + pubMs + 'ms second=' + pub2Ms + 'ms robot=' + (pub1.robot && pub1.robot.zh));
 
@@ -181,7 +187,7 @@ try {
 } finally {
   Date.now = realNow;
 }
-check('超时降级结果只缓存 30 秒', pub3.robot && pub3.robot.zh === '定制机器人（按需配置）' &&
+check('超时降级结果只缓存 30 秒', pub3.robot && pub3.robot.zh === '待确认设备需求' &&
   pub3Ms > 300 && pub3Ms < 2000,
   'after31s=' + pub3Ms + 'ms robot=' + (pub3.robot && pub3.robot.zh));
 

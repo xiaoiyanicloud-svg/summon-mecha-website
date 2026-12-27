@@ -59,7 +59,10 @@
   function renderFacts() {
     $$('[data-fact]').forEach(function (el) {
       var val = pick(get(el.getAttribute('data-fact')));
-      if (!val) { el.hidden = true; return; }
+      if (!val) {
+        if (!el.hasAttribute('data-static-default')) el.hidden = true;
+        return;
+      }
       var v = $('.fact__v', el);
       if (v) v.textContent = val; else el.textContent = val;
       el.hidden = false;
@@ -77,6 +80,12 @@
       if (!tpl) { host.hidden = true; return; }
 
       var items = rowsOf(get(host.getAttribute('data-fact-list')));
+      var staticRows = $$('[data-static-row]', host);
+      if (items.length === 0 && staticRows.length > 0) {
+        host.hidden = false;
+        return;
+      }
+      staticRows.forEach(function (n) { n.parentNode.removeChild(n); });
       var rendered = 0;
 
       items.forEach(function (item) {
@@ -131,7 +140,7 @@
     var anyHidden = false;
     $$('[data-fact-group]').forEach(function (g) {
       var visible = $$('[data-fact]', g).filter(function (n) { return !n.hidden; }).length +
-                    $$('[data-row]', g).length;
+                    $$('[data-row], [data-static-row]', g).length;
       g.hidden = visible === 0;
       if (visible === 0) anyHidden = true;
     });
@@ -145,8 +154,10 @@
     var s = settings || {};
     var c = s.contact || {};
 
+    var eb = $('#siteEmailBiz');
+    if (eb && c.email) { eb.textContent = c.email; eb.href = 'mailto:' + c.email; }
     var e = $('#siteEmail');
-    if (e && c.email) { e.textContent = c.email; e.href = 'mailto:' + c.email; }
+    if (e && c.coopEmail) { e.textContent = c.coopEmail; e.href = 'mailto:' + c.coopEmail; }
 
     /* 电话：未配置保持隐藏。此前页脚显示的 +86 000 0000 0000 是占位号，
        假号码本身就是「官网还没上线」的信号，必须消失而不是留着。 */

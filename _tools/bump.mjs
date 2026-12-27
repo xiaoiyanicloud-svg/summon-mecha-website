@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rewriteCssRefs, rewriteRefs } from './asset-version.mjs';
+import { hashFile, rewriteCssRefs, rewriteRefs } from './asset-version.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP = new Set(['.git', 'node_modules', '.shots', '_tools', 'data', 'backup', 'archive', 'dist', '_scaffold-backup']);
@@ -42,6 +42,20 @@ try {
     if (r.count) fs.writeFileSync(f, r.css);
     console.log('  CSS ' + path.relative(ROOT, f).replace(/\\/g, '/').padEnd(22) + r.count + ' refs');
     total += r.count;
+  }
+  /* 先同步动态加载的 map.js 版本号进 main.js，确保 HTML 里 main.js 的哈希随之更新，
+     彻底杜绝“改了 map.js 但浏览器仍吃 1 年 immutable 旧缓存”。 */
+  const mainJsPath = path.join(ROOT, 'assets/js/main.js');
+  const mapJsPath = path.join(ROOT, 'assets/js/map.js');
+  if (fs.existsSync(mainJsPath) && fs.existsSync(mapJsPath)) {
+    const mapHash = hashFile(mapJsPath);
+    const mainSrc = fs.readFileSync(mainJsPath, 'utf8');
+    const nextMain = mainSrc.replace(/var mapVer = '[0-9a-f]{12}';/, "var mapVer = '" + mapHash + "';");
+    if (nextMain !== mainSrc) {
+      fs.writeFileSync(mainJsPath, nextMain);
+      console.log('  JS  assets/js/main.js     mapVer -> ' + mapHash);
+      total++;
+    }
   }
   for (const f of htmlFiles) {
     const html = fs.readFileSync(f, 'utf8');

@@ -69,8 +69,27 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── admin-ui-assets.js      # 后台 UI 资源表与读取（CSS / 脚本）
 │   ├── admin-rules.js          # 后台规则保存/导入校验（结构 + worker 正则）
 │   ├── admin-leads.js          # 线索域：看板 / 列表 / 更新 / 删除 / CSV
+│   ├── admin-analytics.js      # 看板分析 / 无 Cookie 流量 / 批量操作 / 隐私擦除
 │   ├── admin-data.js           # 数据域：全量导出 / 导入恢复
+│   ├── admin-backups.js        # 备份快照查询与手动触发
 │   ├── admin-config.js         # 配置域：方案 / 规则 / 配置 / 改密 / 日志
+│   ├── admin-ai.js             # AI 配置 / Webhook / 错误日志 / 站内图库
+│   ├── advisor/                # 小召 7 层可验证咨询 Agent
+│   │   ├── index.js            # POST /api/advisor/turn 总编排
+│   │   ├── extract-local.js    # 三语确定性槽位与意图提取器
+│   │   ├── extract-llm.js      # P4 证据约束远端提取器（OpenAI / Gemini）
+│   │   ├── facts.js            # 公开咨询的字段、枚举与数量边界
+│   │   ├── state.js            # P2 可修订状态机与依赖失效
+│   │   ├── questions.js        # P2 三语 17 流程分支追问引擎
+│   │   ├── knowledge.js        # P3 可核验资料库（技能/覆盖/费率/档期）
+│   │   ├── planner.js          # P3 确定性核验规划器与安全护栏
+│   │   ├── project.js          # P1 独立项目契约校验与幂等指纹
+│   │   ├── eval.js             # 80 项评测（24 案例×3 语 + 8 项 P4 护栏）
+│   │   └── admin.js            # 后台资料库 / 模拟调试 / 评测路由
+│   ├── ai-config.js            # AI 与 Agent 私有配置（DATA_DIR/ai.json）
+│   ├── config-history.js       # 方案 / 规则 / 资料库历史快照与回滚
+│   ├── notify.js               # Webhook 指数退避重试与失败记录
+│   ├── traffic.js              # 无 Cookie 服务端流量聚合（PV/UV/国家）
 │   ├── admin-ui.js             # 后台 HTML 骨架
 │   ├── admin-ui/               # 后台 CSS / 登录脚本 / 按 tab 拆分的控制台脚本
 │   │   ├── app.css
@@ -91,6 +110,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── store/                  # store 子模块：格式化 / 耐久写 / 归档 / 快照
 │   │   ├── lead-format.js
 │   │   ├── durable.js
+│   │   ├── lead-lookup.js
 │   │   ├── archive.js
 │   │   └── snapshot.js
 │   ├── auth.js                 # 口令哈希 / Cookie 会话
@@ -489,6 +509,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 |------|------|
 | `store/lead-format.js` | JSONL 折叠（merge / delete）、导入记录序列化；纯函数，不碰 fs |
 | `store/durable.js` | fsync、追加写、tmp+rename 原子替换 |
+| `store/lead-lookup.js` | 热线索按邮箱或项目提交键查找 |
 | `store/archive.js` | 归档清单、条数缓存、归档总数 |
 | `store/snapshot.js` | 整库快照、`.partial` 完成标记、保留 28 份 |
 

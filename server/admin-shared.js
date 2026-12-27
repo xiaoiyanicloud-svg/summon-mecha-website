@@ -65,6 +65,14 @@ function sameOrigin(req) {
   } catch (e) { return false; }
 }
 
+function isHttps(req) {
+  return !!(req && ((req.socket && req.socket.encrypted) || (req.headers && req.headers['x-forwarded-proto'] === 'https')));
+}
+
+function sessionCookie(req, token, maxAge) {
+  return 'sm_admin=' + token + '; HttpOnly; Path=/; SameSite=Strict; Max-Age=' + maxAge + (isHttps(req) ? '; Secure' : '');
+}
+
 function readBody(req, res, maxBytes) {
   const limit = maxBytes || 256 * 1024;
   return httpBody.readJsonBody(req, limit, {
@@ -83,5 +91,6 @@ module.exports = {
   html: html,
   loginGate: loginGate,
   sameOrigin: sameOrigin,
+  sessionCookie: sessionCookie,
   readBody: readBody,
 };

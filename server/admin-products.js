@@ -25,6 +25,7 @@ const { createDurable } = require('./store/durable');
 const FIXTURE_DIR = path.join(__dirname, '..', '_tools', 'fixtures');
 const FIXTURE_NAMES = ['valid', 'partial', 'empty'];
 const OVERRIDES_MAX_BYTES = 512 * 1024;
+const LOCAL_PRODUCTS_MAX_BYTES = 1024 * 1024;
 
 function readRaw(name) {
   try { return JSON.parse(fs.readFileSync(path.join(store.DATA_DIR, name), 'utf8')); }
@@ -46,6 +47,8 @@ function pick(p) {
 
 function summary() {
   const base = readRaw('products.base.json');
+  const localRaw = readRaw('products.json');
+  const localProducts = localRaw && Array.isArray(localRaw.products) ? localRaw.products : [];
   const overrides = readRaw('products.overrides.json') || overlay.emptyOverrides();
   const ov = overlay.normalizeOverrides(overrides);
   let effective;
@@ -87,6 +90,7 @@ function summary() {
     base: base ? { version: String(base.version || ''), updatedAt: base.updatedAt || '', source: base.source || '', count: baseList.length } : null,
     overrides: { version: ov.version, count: Object.keys(ov.items).length, siteOnly: ov.siteOnly.length, items: ov.items },
     products: list,
+    localProducts: localProducts,
     siteOnly: ov.siteOnly,
     orphans: effective ? effective.orphans : [],
     issues: issues,
@@ -201,6 +205,46 @@ async function handle(req, res, pathname, ip) {
         orphans: probe.orphans, issues: probe.issues.slice(0, 10) });
     } catch (e) {
       console.error('[admin] overrides save failed:', e.message);
+      return send(res, 500, { error: 'save failed' });
+    }
+  }
+
+  if (pathname === '/api/admin/products/local' && req.method === 'PUT') {
+    const body = await readBody(req, res, LOCAL_PRODUCTS_MAX_BYTES); if (body === null) return true;
+    if (!Array.isArray(body.products)) return send(res, 400, { error: 'products 必须是数组' });
+    const stamp = Date.now();
+    const list = body.products.map(function (raw, i) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+      const item = JSON.parse(JSON.stringify(raw));
+      if (typeof item.id !== 'string' || !item.id.trim()) {
+        item.id = 'P-local-' + stamp + '-' + (i + 1);
+      } else {
+        item.id = item.id.trim();
+      }
+      if (typeof item.sku === 'string' && item.sku.trim()) item.sku = item.sku.trim();
+      if (typeof item.sourceSkuId !== 'string' || !item.sourceSkuId.trim()) {
+        item.sourceSkuId = item.sku || item.id;
+      }
+      item.visible = item.visible !== false;
+      return item;
+    });
+    const payload = {
+      version: 'local-' + new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      source: 'admin-local',
+      products: list,
+    };
+    if (list.length > 0) {
+      const err = products.validateProducts(payload);
+      if (err) return send(res, 400, { error: err });
+    }
+    try {
+      fs.mkdirSync(store.DATA_DIR, { recursive: true });
+      createDurable(true).writeFileDurable(products.FILE, JSON.stringify(payload, null, 2));
+      logAct(ip, 'products.local.save', JSON.stringify({ count: list.length }));
+      return send(res, 200, { ok: true, count: list.length, version: payload.version });
+    } catch (e) {
+      console.error('[admin] local products save failed:', e.message);
       return send(res, 500, { error: 'save failed' });
     }
   }

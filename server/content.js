@@ -71,6 +71,27 @@ function validateSolutions(list) {
     if (!IMG_RE.test(String(c.img || ''))) return '第 ' + (i + 1) + ' 张卡的图片路径不合法（站内相对路径）';
     if (c.type && ['rent','sale','custom'].indexOf(c.type) < 0) return '第 ' + (i + 1) + ' 张卡 type 必须是 rent / sale / custom';
     if (c.robot !== undefined && typeof c.robot !== 'boolean') return '第 ' + (i + 1) + ' 张卡 robot 必须是 true/false';
+    if (c.models !== undefined) {
+      if (!Array.isArray(c.models)) return label + ' 关联机型 models 必须是数组';
+      if (c.models.length > 12) return label + ' 关联机型最多 12 个';
+      for (let m = 0; m < c.models.length; m++) {
+        if (typeof c.models[m] !== 'string' || !c.models[m].trim()) return label + ' 关联机型含空值';
+        if (c.models[m].length > 80) return label + ' 关联机型名称过长（≤80 字）';
+      }
+    }
+    if (c.specs !== undefined) {
+      if (typeof c.specs === 'string') {
+        if (c.specs.length > 120) return label + ' specs 过长（≤120 字）';
+      } else if (c.specs && typeof c.specs === 'object' && !Array.isArray(c.specs)) {
+        for (const lg of ['zh', 'en', 'ja']) {
+          if (c.specs[lg] !== undefined && (typeof c.specs[lg] !== 'string' || c.specs[lg].length > 120)) {
+            return label + ' specs.' + lg + ' 不合法或过长（≤120 字）';
+          }
+        }
+      } else {
+        return label + ' specs 格式不合法';
+      }
+    }
   }
   return null;
 }

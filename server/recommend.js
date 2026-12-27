@@ -7,9 +7,7 @@
      → 200 JSON { robot, scene, deploy, delivery, ref? }
    四个字段为 { zh, en, ja } 对象（语言切换时前端按新语言重绘）。
 
-   策略：由 server/ai-provider.js 决定谁来回答 —— 主库 AI（配了 MAIN_AI_URL 才用）
-   → LLM（配了 LLM_API_KEY 才用）→ 本地规则引擎；任何失败都回落本地规则，
-   首屏永远有结果，不出错误态。什么都不配时只有本地规则。
+   旧页面只接收本地待评估提示。原始规则和模型响应仅供隔离诊断。
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -17,6 +15,7 @@ const crypto = require('crypto');
 const store = require('./store');
 const products = require('./products');
 const config = require('./config');
+const aiConfig = require('./ai-config');
 const observability = require('./observability');
 
 /* 管理后台可下发规则覆盖（data/rules.json），带文件签名缓存。
@@ -286,14 +285,19 @@ function solutionFrom(rules, hit) {
 }
 
 function builtInSolution(need) {
-  return solutionFrom(RULES, matchIndex(RULES, need));
+  const hit = matchIndex(RULES, need);
+  if (hit < 0) observability.recordRecommendMiss(need);
+  return solutionFrom(RULES, hit);
 }
 
 async function isolatedRulesSolution(need) {
   const rules = activeRules();
   if (!rules) return { out: builtInSolution(need), degraded: false };
   const r = await runRulesInWorker(need, rules, rulesCache.sig);
-  if (r.ok) return { out: solutionFrom(rules, r.hit), degraded: false };
+  if (r.ok) {
+    if (r.hit < 0) observability.recordRecommendMiss(need);
+    return { out: solutionFrom(rules, r.hit), degraded: false };
+  }
   console.error('[recommend] 自定义规则匹配失败，回落内置规则：' + (r.error || 'unknown'));
   return { out: builtInSolution(need), degraded: true };
 }
@@ -309,7 +313,23 @@ const provider = aiProvider.create({
   localSolution: isolatedRulesSolution,
 });
 
+/* 公开咨询不能用请求字段切换上游。带模型的诊断结果不复用到公开缓存。 */
 module.exports = async function handleRecommend(body) {
+  const r = await recommend(body, provider.resolveLocal, 'public');
+  // 旧接口没有可核验的任务、适用条件或设备证据。冷缓存、热缓存均只投影受控字段。
+  return {
+    robot: { zh: '待确认设备需求', en: 'Equipment needs to be confirmed', ja: '機材の要否を確認します' },
+    scene: { zh: '待确认任务与场地', en: 'Task and venue to be confirmed', ja: '用途と会場を確認します' },
+    deploy: { zh: '待评估实施条件', en: 'Deployment requires review', ja: '導入条件は要確認です' },
+    delivery: { zh: '费用与日期由顾问确认', en: 'An advisor will confirm costs and dates', ja: '料金と日程は担当者が確認します' },
+    ref: r.ref, source: 'rules', mode: 'assessment', reasonCode: 'NEEDS_CHECK',
+  };
+};
+module.exports.preview = function (body) {
+  return recommend(body, provider.resolve, 'preview|' + provider.key());
+};
+
+async function recommend(body, resolve, scope) {
   if (typeof body !== 'object' || body === null) throw new Error('BAD_JSON');
   const need = typeof body.need === 'string' ? body.need.trim().slice(0, 500) : '';
   const lang = ['zh', 'en', 'ja'].indexOf(body.lang) >= 0 ? body.lang : 'zh';
@@ -317,11 +337,11 @@ module.exports = async function handleRecommend(body) {
 
   /* 结果缓存：相同 need+lang 10 分钟内复用（ref 仍每次重造，前端体验不变）。
      LLM 调用贵且慢，重复提问不必重复付费。key 含 provider 链，链路变了缓存自然失效。 */
-  const key = lang + '|' + need.toLowerCase() + '|' + products.version() + '|' + rulesVersion() + '|' + provider.key();
+  const key = JSON.stringify([scope, lang, need.toLowerCase(), products.version(), rulesVersion()]);
   const cached = cacheGet(key);
   if (cached) return Object.assign({}, cached, { ref: makeRef() });
 
-  const r = await provider.resolve(need, lang);
+  const r = await resolve(need, lang);
   /* 只聚合计数；日志只写 provider/耗时/回退原因，绝不写 need 原文或 IP。 */
   observability.recordRecommend({ provider: r.provider, degraded: r.degraded, latencyMs: r.latencyMs });
   if (r.provider !== 'local' || r.degraded || (r.tried && r.tried.length)) {
@@ -365,7 +385,7 @@ module.exports.testNeed = async function (need) {
     hit = matchIndex(RULES, s); total = RULES.length; out = solutionFrom(RULES, hit);
   }
   return {
-    hit: hit, total: total, custom: !!rules && !rulesCache.error, llm: !!LLM_API_KEY,
+    hit: hit, total: total, custom: !!rules && !rulesCache.error, llm: !!aiConfig.effective().llmApiKey,
     result: out, timeout: timeout, rulesError: rulesCache.error || null,
     provider: provider.status(),
   };
@@ -373,11 +393,18 @@ module.exports.testNeed = async function (need) {
 /* 后台规则页用：provider 链路、熔断与计数，便于看清“现在到底是谁在回答”。 */
 module.exports.status = function () {
   return {
-    llm: !!LLM_API_KEY, custom: !!activeRules(), rulesError: rulesCache.error || null,
+    llm: !!aiConfig.effective().llmApiKey, custom: !!activeRules(), rulesError: rulesCache.error || null,
     provider: provider.status(),
     /* 线上真实流量：回退率、延迟分位、各 provider 命中数（进程内，重启清零） */
     traffic: observability.aiStatus(),
   };
+};
+module.exports.resetAiState = function () {
+  resultCache.clear();
+  provider.resetBreakers();
+};
+module.exports.testAi = function (need, lang, target) {
+  return provider.testLive(need, lang, target);
 };
 module.exports.compileRules = compileRulesInWorker;
 module.exports.shutdown = function () {

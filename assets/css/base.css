@@ -61,10 +61,10 @@
   --sans:       var(--sans-latin),var(--sans-cn);
   --mono:       "SF Mono","JetBrains Mono","IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
 
-  /* 版心 */
-  --wrap:       1440px;
+  /* 版心：全站统一宽屏基准线，消除 Hero 与下屏左边缘错位 */
+  --wrap:       1680px;
   --wrap-narrow:1140px;
-  --pad:        clamp(20px, 4.2vw, 76px);
+  --pad:        clamp(20px, 4vw, 68px);
   --sec-y:      clamp(88px, 11vh, 180px);
 
   /* 全站基准缩放。刻意固定为 1：以前这里用 html{zoom:.75} 做「整体缩到 75%」，
@@ -80,7 +80,8 @@
      只在「宽屏两侧真有余量」时才探出去：以前是死数 -120px，在 1366/1440 这类
      笔记本宽度上会把 logo 和首屏标题直接顶出屏幕左边（实测 1366 下 h1 的 x = -20px）。
      现在按可用留白自动收缩，余量不足就归零。 */
-  --brand-pull: min(0px, max(-120px, calc(24px - (100vw - var(--wrap)) / 2)));
+  /* 统一版心后不再做负偏移外拉，保持导航、Hero 与全站左缘严格对齐 */
+  --brand-pull: 0px;
 
   /* 圆角 */
   --r-xs: 6px;

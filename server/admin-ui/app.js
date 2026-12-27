@@ -1,13 +1,20 @@
 /* 后台控制台入口：ES module 入口，按 tab 动态 import，首屏只加载看板模块。 */
 import { api, toast, esc } from './app-core.js';
 
-/* 与 HTML 上的 app.js?v= 保持一致；动态 import 必须带同一个版本，否则入口更新后
-   tab 模块仍可能命中旧缓存。retry 参数用于绕开浏览器对失败模块的缓存。 */
 var ASSET_VERSION=(function(){try{return new URL(import.meta.url).searchParams.get('v')||'';}catch(e){return '';}})();
 function assetUrl(file,retry){var q=[];if(ASSET_VERSION)q.push('v='+encodeURIComponent(ASSET_VERSION));if(retry)q.push('r='+encodeURIComponent(retry));return './'+file+(q.length?'?'+q.join('&'):'');}
 
-/* ── 标签页 ── */
-var TITLES={dash:'数据看板',leads:'线索管理',solutions:'场景方案',rules:'推荐规则',products:'商品库',logs:'操作日志',settings:'扩展配置'};
+/* ── 标签页与工作区副标题 ── */
+var TITLES={dash:'数据看板',leads:'线索管理',solutions:'场景与机型',rules:'AI 与 Agent',products:'机型与能力库',logs:'操作日志',settings:'系统设置'};
+var SUBTITLES={
+  dash:'核心业务指标、全球访问流量与服务健康度',
+  leads:'独立项目询盘与客户线索跟进工作台',
+  solutions:'管理首页场景方案与机器人矩阵卡片',
+  rules:'模型路由、小召多轮调试台与兜底规则引擎',
+  products:'自建机器人机型、可核验能力证据库与主库同步',
+  logs:'后台配置变更与安全操作审计记录',
+  settings:'品牌公告、法务资质、安全认证与数据治理'
+};
 var RENDERERS={dash:'renderDash',leads:'renderLeads',solutions:'renderSolutions',rules:'renderRules',products:'renderProducts',logs:'renderLogs',settings:'renderSettings'};
 var LOADERS={
   dash:function(retry){return import(assetUrl('app-dash.js',retry));},
@@ -63,6 +70,8 @@ tabs.forEach(function(b){b.onclick=function(){
   tabs.forEach(function(x){x.className='navitem';});
   b.className='navitem on';
   document.getElementById('pagetitle').textContent=TITLES[tab]||'';
+  var sub=document.getElementById('pagesub');
+  if(sub)sub.textContent=SUBTITLES[tab]||'';
   ['dash','leads','solutions','rules','products','logs','settings'].forEach(function(t){var p=document.getElementById('tab-'+t);if(p)p.classList.toggle('tab-pane--active',t===tab);});
   renderTab(tab);
 };});

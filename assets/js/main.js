@@ -328,150 +328,653 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   var busy = false;
   var lastPayload = null;      // 语言切换时按新语言重绘用
   var lastNeed = '';           // 生成 lastPayload 时对应的提问原话（改口后清除旧 ref 关联）
+  var lastRawInput = '';       // 生成 lastPayload 时输入框原始文本
 
-  /* ═══════════ AI 接入点 ═══════════
-     把 SUMMON_ENDPOINT 填上后端地址即走真实 AI；留空则走本地关键词演示。
-     填了之后其余代码一行都不用改。
-
-     后端契约：
-       POST JSON  { need: "用户原话", lang: "zh" | "en" }
-       → 200 JSON { robot, scene, deploy, delivery, ref? }
-       四个字段可以是纯字符串，也可以是 { zh, en } 对象 —— readSlot 两种都吃。
-       ref 缺省时前端自生成 REF SM-####。
-
-     后端不可用（超时 / 非 2xx / 断网）会静默降级成本地演示结果，
-     绝不让首屏出现错误态。 */
-  var SUMMON_ENDPOINT = '';
-  /* http(s) 环境下默认走同源后端；file:// 本地双击打开时保持本地关键词演示。
-     部署到别的域名时把这里的 '/api/recommend' 换成完整地址即可。 */
-  if (location.protocol === 'http:' || location.protocol === 'https:') {
-    SUMMON_ENDPOINT = '/api/recommend';
-  }
   var SUMMON_TIMEOUT_MS = 8000;
-
-  /* 统一取值：后端纯字符串 与 前端 {zh,en} 通吃。
-     ⚠️ 不能直接用 I18N.pick —— 它按 obj[lang] || obj.zh 取值，
-     传入字符串会全取到 undefined，结果一片空白。 */
-  function readSlot(v) {
-    if (v == null) return '';
-    if (typeof v === 'string') return v;
-    var lang = window.I18N ? window.I18N.lang : 'zh';
-    return v[lang] || v.zh || v.en || '';
-  }
-
   function makeRef() { return 'REF SM-' + (1000 + Math.floor(Math.random() * 9000)); }
 
-  /* 关键词 → 结果集（本地演示用） */
-  function pickSet(text) {
-    var s = (text || '').toLowerCase();
-    var S = window.I18N ? window.I18N.sets : null;
-    if (!S) return null;
-    if (/商场|购物|开业|零售|mall|shopping|retail|store/.test(s)) return S.mall;
-    if (/酒店|客房|接待|hotel|hospitality|concierge/.test(s)) return S.hotel;
-    if (/展会|展台|展览|导览|expo|exhibition|booth|guide/.test(s)) return S.expo;
-    return S.default;
+  var advisorSession = null;
+  var pendingProject = null;
+  var advisorReqSeq = 0;
+
+  function advisorLabels() {
+    var lg = window.I18N ? window.I18N.lang : 'zh';
+    if (lg === 'en') {
+      return {
+        btn: 'Refine with Xiaozhao',
+        submit: 'Confirm & Submit Project',
+        direct: 'Talk to an advisor',
+        skip: 'Skip',
+        send: 'Apply',
+        title: 'Xiaozhao Advisor Brief',
+        stageClarify: 'Refining needs',
+        stageReview: 'Draft ready',
+        stageHandoff: 'Ready for advisor',
+        confirmed: 'Confirmed details',
+        options: 'Matched / target robots',
+        estimate: 'Reference estimate',
+        estimateNote: 'Automated reference only · final quote confirmed by advisor',
+        costItems: 'Itemised cost scope',
+        steps: 'Recommended next steps',
+        pending: 'To be verified',
+      };
+    }
+    if (lg === 'ja') {
+      return {
+        btn: '小召で詳細を詰める',
+        submit: '内容を確認して案件送信',
+        direct: '担当者に直接相談',
+        skip: 'スキップ',
+        send: '反映',
+        title: '小召アドバイザー初案',
+        stageClarify: '条件ヒアリング中',
+        stageReview: '初案作成完了',
+        stageHandoff: '担当者引継ぎ準備完了',
+        confirmed: '確認済み条件',
+        options: '対象・候補ロボット',
+        estimate: '参考試算',
+        estimateNote: '参考試算（確定金額は担当者が正式見積り）',
+        costItems: '費用の内訳項目',
+        steps: '推奨ステップ',
+        pending: '要確認項目',
+      };
+    }
+    return {
+      btn: '进入小召多轮细化',
+      submit: '确认初案并立项咨询',
+      direct: '直接联系顾问',
+      skip: '跳过',
+      send: '更新方案',
+      title: '小召 AI 方案顾问初案',
+      stageClarify: '多轮细化中',
+      stageReview: '初案已就绪',
+      stageHandoff: '待转人工顾问',
+      confirmed: '已确认条件',
+      options: '推荐 / 核验机型',
+      estimate: '参考测算区间',
+      estimateNote: '仅供参考测算 · 非最终人工正式报价',
+      costItems: '分项费用构成',
+      steps: '建议执行步骤',
+      pending: '待核实清单',
+    };
   }
 
-  /* 本地演示：包成与后端同形的 Promise */
-  function localSolution(need) {
-    var set = pickSet(need) || window.I18N.sets.default;
-    return Promise.resolve({
-      robot: set.robot, scene: set.scene, deploy: set.deploy, delivery: set.delivery,
-      ref: makeRef()
+  var ADVISOR_FACT_LABELS = {
+    ownership: { zh: '设备归属', en: 'Ownership', ja: '機材区分' },
+    model: { zh: '型号', en: 'Model', ja: '機種' },
+    firmware: { zh: '固件版本', en: 'Firmware', ja: 'ファームウェア' },
+    quantity: { zh: '台数', en: 'Units', ja: '台数' },
+    attendees: { zh: '人数', en: 'Attendees', ja: '人数' },
+    city: { zh: '城市', en: 'City', ja: '都市' },
+    rawDate: { zh: '预期日期', en: 'Target date', ja: '予定時期' },
+    durationDays: { zh: '周期', en: 'Duration', ja: '期間' },
+    actMinutes: { zh: '表演时长', en: 'Performance', ja: '演出時間' },
+    budget: { zh: '预算', en: 'Budget', ja: 'ご予算' },
+    sdkAccess: { zh: '接口权限', en: 'SDK access', ja: 'SDK権限' },
+    hardwareTest: { zh: '真机测试', en: 'Hardware test', ja: '実機テスト' },
+    hostCue: { zh: '主持配合', en: 'Host cues', ja: '司会連携' },
+    contentLangs: { zh: '讲解语言', en: 'Languages', ja: '対応言語' },
+    exclusions: { zh: '排除项', en: 'Exclusions', ja: '除外項目' },
+    serviceOnly: { zh: '专项服务', en: 'Service scope', ja: '対象範囲' },
+    taskGoal: { zh: '核心目标', en: 'Goal', ja: '目的' },
+    triggerMode: { zh: '触发方式', en: 'Trigger', ja: '起動方式' },
+    rehearsalWindow: { zh: '彩排窗口', en: 'Rehearsal', ja: 'リハーサル' },
+    venueArea: { zh: '场地面积', en: 'Floor area', ja: '清掃面積' },
+    floorType: { zh: '地面材质', en: 'Floor type', ja: '床材' },
+    shifts: { zh: '班次', en: 'Shifts', ja: 'シフト' },
+    studentsCount: { zh: '学生人数', en: 'Students', ja: '学生数' },
+    curriculumGoal: { zh: '教学目标', en: 'Curriculum', ja: '教育目的' },
+    payloadKg: { zh: '搬运载荷', en: 'Payload', ja: '搬送重量' },
+    tasksPerHour: { zh: '频次', en: 'Trips/hr', ja: '稼働回数' },
+    elevatorAccess: { zh: '梯控对接', en: 'Elevator', ja: 'EV連携' },
+    aisleWidth: { zh: '通道宽度', en: 'Aisle width', ja: '通路幅' },
+  };
+
+  var ADVISOR_ENUM_LABELS = {
+    ownership: {
+      owned: { zh: '已有设备', en: 'Owned', ja: '所有済み' },
+      rent: { zh: '租赁', en: 'Rental', ja: 'レンタル' },
+      buy: { zh: '采购', en: 'Purchase', ja: '購入' },
+    },
+    sdkAccess: {
+      yes: { zh: '已具备', en: 'Available', ja: 'あり' },
+      none: { zh: '暂无权限', en: 'None', ja: 'なし' },
+      unknown: { zh: '待确认', en: 'TBD', ja: '未確認' },
+    },
+    hardwareTest: {
+      available: { zh: '可提供真机', en: 'Available', ja: '可能' },
+      unavailable: { zh: '暂无真机', en: 'Unavailable', ja: '不可' },
+    },
+    serviceOnly: {
+      training: { zh: '仅师资培训', en: 'Training only', ja: '教員研修のみ' },
+      rehearsal: { zh: '仅彩排支持', en: 'Rehearsal only', ja: 'リハ支援のみ' },
+      narration: { zh: '仅讲解定制', en: 'Narration only', ja: '案内のみ' },
+    },
+    triggerMode: {
+      operator_cue: { zh: '操作员触发', en: 'Operator cue', ja: '手動トリガー' },
+      voice_cue: { zh: '语音触发', en: 'Voice cue', ja: '音声トリガー' },
+      timer: { zh: '定时脚本', en: 'Timed script', ja: 'タイムライン' },
+    },
+    elevatorAccess: {
+      yes: { zh: '需对接电梯', en: 'Needed', ja: '必要' },
+      no: { zh: '仅单层', en: 'Single floor', ja: 'ワンフロア' },
+      unknown: { zh: '待确认', en: 'TBD', ja: '未確認' },
+    },
+    contentLangs: {
+      bilingual: { zh: '双语', en: 'Bilingual', ja: '二言語' },
+      en: { zh: '英文', en: 'English', ja: '英語' },
+      ja: { zh: '日文', en: 'Japanese', ja: '日本語' },
+    },
+    exclusions: {
+      dancing: { zh: '不跳舞', en: 'No dancing', ja: 'ダンスなし' },
+      travel: { zh: '差旅另计', en: 'Travel extra', ja: '旅費別' },
+    },
+  };
+
+  function pickLangObj(obj, lg) {
+    if (!obj) return '';
+    return obj[lg] || obj.zh || obj.en || '';
+  }
+
+  function formatBudgetValue(b, lg) {
+    if (!b || typeof b !== 'object') return String(b);
+    if (b.status === 'undecided') {
+      return lg === 'en' ? 'Undecided' : (lg === 'ja' ? '未定' : '待定');
+    }
+    if (typeof b.amountMinor === 'number' && b.currency) {
+      var val = b.currency === 'JPY' ? b.amountMinor : (b.amountMinor / 100);
+      var num = Number.isInteger(val) ? val.toLocaleString('en-US') : val.toFixed(2);
+      var unit = b.basis === 'daily'
+        ? (lg === 'en' ? '/day' : (lg === 'ja' ? '/日' : '/天'))
+        : (b.basis === 'total' ? (lg === 'en' ? ' total' : (lg === 'ja' ? ' 総額' : ' 总预算')) : '');
+      return b.currency + ' ' + num + unit;
+    }
+    return '';
+  }
+
+  function formatAdvisorFactValue(key, val, lg, allFacts) {
+    if (val === undefined || val === null || val === '') return '';
+    if (key === 'budget') return formatBudgetValue(val, lg);
+    if (key === 'city') {
+      return (allFacts && allFacts.state) ? (String(val) + ', ' + String(allFacts.state)) : String(val);
+    }
+    if (key === 'durationDays') {
+      return String(val) + (lg === 'en' ? (Number(val) === 1 ? ' day' : ' days') : (lg === 'ja' ? '日間' : ' 天'));
+    }
+    if (key === 'quantity') {
+      return String(val) + (lg === 'en' ? (Number(val) === 1 ? ' unit' : ' units') : ' 台');
+    }
+    if (key === 'attendees' || key === 'studentsCount') {
+      return String(val) + (lg === 'en' ? ' people' : ' 人');
+    }
+    if (key === 'actMinutes') {
+      return String(val) + (lg === 'en' ? ' min' : (lg === 'ja' ? '分' : ' 分钟'));
+    }
+    if (key === 'hostCue') {
+      if (val === true) return lg === 'en' ? 'Required' : (lg === 'ja' ? '必要' : '需要');
+      return lg === 'en' ? 'No' : (lg === 'ja' ? '不要' : '不需要');
+    }
+    if (Array.isArray(val)) {
+      var arrMap = ADVISOR_ENUM_LABELS[key] || {};
+      return val.map(function (item) {
+        return arrMap[item] ? pickLangObj(arrMap[item], lg) : String(item);
+      }).join(' / ');
+    }
+    var enumMap = ADVISOR_ENUM_LABELS[key];
+    if (enumMap && enumMap[val]) return pickLangObj(enumMap[val], lg);
+    if (typeof val === 'object') return '';
+    return String(val);
+  }
+
+  function makeSubmissionId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return 'prj-' + window.crypto.randomUUID();
+    }
+    return 'prj-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  function ensureAdvisorBox() {
+    var box = $('#advisorBox');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'advisorBox';
+    box.className = 'advisor-box';
+    result.appendChild(box);
+    return box;
+  }
+
+  function renderAdvisorBox() {
+    if (!result || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
+    var box = ensureAdvisorBox();
+    var L = advisorLabels();
+    var lg = window.I18N ? window.I18N.lang : 'zh';
+    box.textContent = '';
+    if (!advisorSession || !advisorSession.data) return;
+    var d = advisorSession.data;
+    var head = document.createElement('div');
+    head.className = 'advisor-box__head';
+    var ttl = document.createElement('strong');
+    ttl.textContent = (d.draft && d.draft.headline) ? d.draft.headline : L.title;
+    var stagePill = document.createElement('span');
+    stagePill.className = 'advisor-stage';
+    stagePill.textContent = d.stage === 'review' ? L.stageReview : (d.stage === 'handoff' ? L.stageHandoff : L.stageClarify);
+    head.appendChild(ttl);
+    head.appendChild(stagePill);
+    box.appendChild(head);
+
+    var facts = d.confirmed || {};
+    var fKeys = Object.keys(facts).filter(function (k) {
+      return k !== 'state' && k !== 'market';
     });
-  }
+    if (fKeys.length) {
+      var chips = document.createElement('div');
+      chips.className = 'advisor-chips';
+      fKeys.forEach(function (k) {
+        var valTxt = formatAdvisorFactValue(k, facts[k], lg, facts);
+        if (!valTxt) return;
+        var labelTxt = ADVISOR_FACT_LABELS[k] ? pickLangObj(ADVISOR_FACT_LABELS[k], lg) : k;
+        var sp = document.createElement('span');
+        sp.className = 'advisor-chip';
+        var sk = document.createElement('span');
+        sk.className = 'advisor-chip__k';
+        sk.textContent = labelTxt + (lg === 'en' ? ': ' : '：');
+        var sv = document.createElement('span');
+        sv.className = 'advisor-chip__v';
+        sv.textContent = valTxt;
+        sp.appendChild(sk);
+        sp.appendChild(sv);
+        chips.appendChild(sp);
+      });
+      if (chips.childNodes.length) box.appendChild(chips);
+    }
 
-  /* 唯一请求函数：接真实 AI 只需改它上面那个常量 */
-  function requestSolution(need) {
-    if (!SUMMON_ENDPOINT) return localSolution(need);
+    /* P3 规划结果：推荐/核验机型、参考测算、分项费用、执行步骤 */
+    var draft = d.draft || {};
+    var hasPlan = (Array.isArray(draft.options) && draft.options.length)
+      || draft.referenceEstimate
+      || (Array.isArray(draft.costItems) && draft.costItems.length)
+      || (Array.isArray(draft.steps) && draft.steps.length);
+    if (hasPlan) {
+      var planCard = document.createElement('div');
+      planCard.className = 'advisor-plan';
 
-    var lang = window.I18N ? window.I18N.lang : 'zh';
-    var ctrl = ('AbortController' in window) ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, SUMMON_TIMEOUT_MS);
+      if (Array.isArray(draft.options) && draft.options.length) {
+        var optSec = document.createElement('div');
+        optSec.className = 'advisor-plan__sec';
+        var optK = document.createElement('span');
+        optK.className = 'advisor-plan__k';
+        optK.textContent = L.options;
+        var optList = document.createElement('div');
+        optList.className = 'advisor-models';
+        draft.options.forEach(function (o) {
+          var badgeEl = document.createElement('span');
+          badgeEl.className = 'advisor-model';
+          badgeEl.textContent = o.label || o.id;
+          optList.appendChild(badgeEl);
+        });
+        optSec.appendChild(optK);
+        optSec.appendChild(optList);
+        planCard.appendChild(optSec);
+      }
 
-    return fetch(SUMMON_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ need: need, lang: lang }),
-      signal: ctrl ? ctrl.signal : undefined
-    }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (d) {
-      clearTimeout(timer);
-      d = d || {};
-      if (!d.ref) d.ref = makeRef();
-      return d;
-    })['catch'](function () {
-      clearTimeout(timer);
-      return localSolution(need);        // 后端挂了 → 静默降级，不打断演示
+      if (draft.referenceEstimate && draft.referenceEstimate.display) {
+        var est = document.createElement('div');
+        est.className = 'advisor-estimate';
+        var amt = document.createElement('span');
+        amt.className = 'advisor-estimate__amt';
+        amt.textContent = L.estimate + ' · ' + draft.referenceEstimate.display;
+        var note = document.createElement('span');
+        note.className = 'advisor-estimate__note';
+        note.textContent = (draft.referenceEstimate.basis ? (draft.referenceEstimate.basis + ' · ') : '') + L.estimateNote;
+        est.appendChild(amt);
+        est.appendChild(note);
+        planCard.appendChild(est);
+      }
+
+      if (Array.isArray(draft.costItems) && draft.costItems.length) {
+        var costSec = document.createElement('div');
+        costSec.className = 'advisor-plan__sec';
+        var costK = document.createElement('span');
+        costK.className = 'advisor-plan__k';
+        costK.textContent = L.costItems;
+        var costUl = document.createElement('ul');
+        costUl.className = 'advisor-costs';
+        draft.costItems.forEach(function (it) {
+          var li = document.createElement('li');
+          li.textContent = it;
+          costUl.appendChild(li);
+        });
+        costSec.appendChild(costK);
+        costSec.appendChild(costUl);
+        planCard.appendChild(costSec);
+      }
+
+      if (Array.isArray(draft.steps) && draft.steps.length) {
+        var stSec = document.createElement('div');
+        stSec.className = 'advisor-plan__sec';
+        var stK = document.createElement('span');
+        stK.className = 'advisor-plan__k';
+        stK.textContent = L.steps;
+        var stOl = document.createElement('ol');
+        stOl.className = 'advisor-steps';
+        draft.steps.forEach(function (s) {
+          var li = document.createElement('li');
+          li.textContent = s;
+          stOl.appendChild(li);
+        });
+        stSec.appendChild(stK);
+        stSec.appendChild(stOl);
+        planCard.appendChild(stSec);
+      }
+
+      box.appendChild(planCard);
+    }
+
+    if (Array.isArray(d.nextQuestions) && d.nextQuestions.length) {
+      var qWrap = document.createElement('div');
+      qWrap.className = 'advisor-qs';
+      d.nextQuestions.forEach(function (q) {
+        var row = document.createElement('div');
+        row.className = 'advisor-q';
+        var ql = document.createElement('div');
+        ql.className = 'advisor-q__label';
+        ql.textContent = q.label;
+        row.appendChild(ql);
+        var act = document.createElement('div');
+        act.className = 'advisor-q__act';
+        if (Array.isArray(q.options) && q.options.length) {
+          q.options.forEach(function (opt) {
+            var ob = document.createElement('button');
+            ob.type = 'button';
+            ob.className = 'advisor-opt';
+            ob.textContent = opt.label;
+            ob.addEventListener('click', function () {
+              answerAdvisor(q, opt.value);
+            });
+            act.appendChild(ob);
+          });
+        } else {
+          var qi = document.createElement('input');
+          qi.type = q.type === 'number' ? 'number' : 'text';
+          qi.className = 'advisor-input';
+          qi.setAttribute('aria-label', q.label);
+          if (q.type === 'number') { qi.min = '1'; qi.step = '1'; }
+          qi.value = advisorSession.inputs[q.id] || '';
+          qi.addEventListener('input', function () { advisorSession.inputs[q.id] = qi.value; });
+          qi.placeholder = t('directory.answer');
+          var submitVal = function () {
+            var val = qi.value.trim();
+            if (!val) return;
+            if (q.type === 'number' && !qi.reportValidity()) return;
+            answerAdvisor(q, q.type === 'number' ? Number(val) : val, val);
+          };
+          var sb = document.createElement('button');
+          sb.type = 'button';
+          sb.className = 'advisor-opt';
+          sb.textContent = L.send;
+          sb.addEventListener('click', submitVal);
+          qi.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              submitVal();
+            }
+          });
+          act.appendChild(qi);
+          act.appendChild(sb);
+        }
+        if (q.skippable) {
+          var sk = document.createElement('button');
+          sk.type = 'button';
+          sk.className = 'advisor-skip';
+          sk.textContent = L.skip;
+          sk.addEventListener('click', function () {
+            answerAdvisor(q, '__skip__');
+          });
+          act.appendChild(sk);
+        }
+        row.appendChild(act);
+        qWrap.appendChild(row);
+      });
+      box.appendChild(qWrap);
+    }
+
+    if (Array.isArray(draft.pending) && draft.pending.length) {
+      var pend = document.createElement('div');
+      pend.className = 'advisor-pending';
+      pend.textContent = L.pending + '：' + draft.pending.join('；');
+      box.appendChild(pend);
+    }
+
+    var actions = document.createElement('div');
+    actions.className = 'advisor-actions';
+
+    var cta = document.createElement('button');
+    cta.type = 'button';
+    cta.className = 'advisor-btn advisor-btn--primary';
+    cta.textContent = L.submit;
+    cta.addEventListener('click', function () {
+      if (!advisorSession.submissionId) advisorSession.submissionId = makeSubmissionId();
+      pendingProject = {
+        submissionId: advisorSession.submissionId,
+        project: {
+          v: 1,
+          market: d.market === 'US' ? 'US' : 'global',
+          flow: d.flow || 'other',
+          cardId: selection && selection.source ? selection.source.replace(/^card:/, '') : '',
+          revision: d.revision || 0,
+          original: advisorSession.original || lastNeed || input.value.trim(),
+          facts: d.confirmed || {},
+          selectedIds: [],
+          pending: (d.draft && Array.isArray(d.draft.pending)) ? d.draft.pending.slice(0, 30) : [],
+          customerConfirmed: true,
+        },
+      };
+      window.__smSource = 'advisor:' + (d.flow || 'other') + ':' + (d.market || 'global');
+      openModal('client');
+      var summary = [
+        d.draft && d.draft.headline ? d.draft.headline : '',
+        advisorSession.original || '',
+        (d.draft && d.draft.pending && d.draft.pending.length) ? (L.pending + ': ' + d.draft.pending.join('; ')) : '',
+      ].filter(Boolean).join('\n');
+      applyContactPrefill(summary);
     });
+    actions.appendChild(cta);
+
+    var directBtn = document.createElement('button');
+    directBtn.type = 'button';
+    directBtn.className = 'advisor-btn advisor-btn--ghost';
+    directBtn.textContent = L.direct;
+    directBtn.addEventListener('click', function () {
+      if (selection) contactForService();
+      else contactForFree(advisorSession.original || input.value.trim());
+    });
+    actions.appendChild(directBtn);
+
+    box.appendChild(actions);
   }
 
-  /* 渲染结果。语言切换时用同一份 payload 重跑，{zh,en} 会跟着换语言，
-     后端返回的纯字符串则原样保留。 */
-  function paint(p) {
-    lastPayload = p;
+  function clearAdvisor() {
+    advisorReqSeq++;
+    if (advisorSession && advisorSession.cancel) advisorSession.cancel();
+    advisorSession = null;
+    pendingProject = null;
+    lastPayload = null;
+    lastNeed = lastRawInput = '';
+    setMatching(false);
+    live.textContent = '';
+    refEl.textContent = 'REF —';
+    badge.textContent = t('summon.ready');
+    form.classList.remove('is-done');
+    result.classList.remove('is-done', 'is-shown', 'is-unavailable');
+    var box = $('#advisorBox');
+    if (box) box.textContent = '';
+  }
+
+  function setMatching(active) {
+    busy = active;
+    btn.disabled = active;
+    stateEl.textContent = active ? 'MATCHING' : 'READY';
+    stateEl.classList.toggle('is-busy', active);
+    form.classList.toggle('is-busy', active);
+    result.setAttribute('aria-busy', String(active));
+    steps.forEach(function (step, i) { step.classList.toggle('is-on', active && i === 0); });
+    var submit = $('.advisor-btn--primary', result);
+    if (submit) submit.disabled = active;
+  }
+
+  function paintTurn(d) {
+    var facts = d.confirmed;
+    var lg = d.lang;
+    function fact(k) { return formatAdvisorFactValue(k, facts[k], lg, facts); }
+    var summary = {
+      robot: [fact('model') || fact('ownership'), fact('quantity')].filter(Boolean).join(' · '),
+      scene: t('directory.' + d.flow),
+      deploy: fact('city'),
+      delivery: [fact('rawDate'), fact('durationDays')].filter(Boolean).join(' · ')
+    };
     $$('.rcell__v', result).forEach(function (el) {
-      el.textContent = readSlot(p[el.getAttribute('data-slot')]);
+      el.textContent = summary[el.getAttribute('data-slot')] || t('summon.unknown');
     });
-    refEl.textContent = p.ref || (p.ref = makeRef());
+    lastPayload = { ref: makeRef() };
+    refEl.textContent = lastPayload.ref;
     badge.textContent = t('summon.done');
+    result.classList.remove('is-unavailable');
     result.classList.add('is-done', 'is-shown');
-    form.classList.add('is-done');       // 提问条收成一条，给结果腾高度
-    live.textContent = t('summon.done') + ' · ' + readSlot(p.robot) + ' · ' + readSlot(p.deploy);
+    form.classList.add('is-done');
+    live.textContent = [badge.textContent, summary.scene, summary.robot, summary.deploy].filter(Boolean).join(' · ');
+    renderAdvisorBox();
+  }
+
+  function showTurnError(session, invalid) {
+    lastPayload = null;
+    refEl.textContent = 'REF —';
+    badge.textContent = t('summon.unavailable');
+    result.classList.remove('is-done');
+    result.classList.add('is-shown', 'is-unavailable');
+    form.classList.remove('is-done');
+    var box = ensureAdvisorBox();
+    box.textContent = '';
+    var notice = document.createElement('p');
+    notice.textContent = t(invalid ? 'summon.correct' : 'summon.failed');
+    live.textContent = notice.textContent;
+    box.appendChild(notice);
+    var actions = document.createElement('div');
+    actions.className = 'advisor-actions';
+    function action(label, click) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'advisor-btn';
+      b.textContent = label;
+      b.addEventListener('click', click);
+      actions.appendChild(b);
+    }
+    var onlinePage = /^https?:$/.test(location.protocol);
+    if (onlinePage && !invalid) action(t('summon.retry'), function () {
+      if (advisorSession !== session || busy) return;
+      $$('button', actions).forEach(function (b) { b.disabled = true; });
+      sendNextTurn(session);
+    });
+    if (invalid && session.data) action(t('summon.edit'), function () {
+      session.queue = [];
+      paintTurn(session.data);
+    });
+    action(advisorLabels().direct, function () {
+      if (selection) contactForService();
+      else contactForFree(session.original);
+    });
+    var mail = document.createElement('a');
+    mail.textContent = contactEmailFallback();
+    mail.href = 'mailto:' + mail.textContent;
+    actions.appendChild(mail);
+    box.appendChild(actions);
+  }
+
+  // 同屏两问按点击顺序串行写入，每次只以刚确认的服务端事实构造下一轮。
+  function answerAdvisor(q, value, text) {
+    var session = advisorSession;
+    if (!session || !session.data || session.queue.some(function (a) { return a.field === q.id; })) return;
+    session.queue.push({ field: q.id, value: value, text: text || '' });
+    if (!busy) sendNextTurn(session);
+  }
+
+  function sendNextTurn(session) {
+    var seq = ++advisorReqSeq;
+    var prev = session.data;
+    var item = session.queue[0];
+    var body = {
+      v: 1, lang: session.lang, market: session.market, original: session.original,
+      flow: prev ? prev.flow : session.flow, facts: prev ? prev.confirmed : {},
+      skipped: prev ? prev.skipped : [], utterance: item ? item.text : session.original,
+      revision: prev ? prev.revision + 1 : 0, turnCount: prev ? prev.revision + 2 : 1,
+      remoteAllowed: false
+    };
+    if (item) body.answer = { field: item.field, value: item.value };
+    setMatching(true);
+    live.textContent = badge.textContent = t('summon.matching');
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer;
+    function finish(data, invalid) {
+      if (session !== advisorSession || seq !== advisorReqSeq) return;
+      advisorReqSeq++;
+      clearTimeout(timer);
+      session.cancel = null;
+      setMatching(false);
+      if (!data || data.v !== 1 || data.revision !== body.revision || data.market !== body.market ||
+          data.lang !== body.lang || !data.flow || !data.confirmed || !data.draft ||
+          !Array.isArray(data.missing) || !Array.isArray(data.nextQuestions) || !Array.isArray(data.draft.steps) ||
+          !data.nextQuestions.every(function (q) { return q && q.id && typeof q.label === 'string'; })) {
+        showTurnError(session, invalid);
+        return;
+      }
+      session.data = data;
+      if (item) {
+        session.queue.shift();
+        if (!data.missing.includes(item.field)) delete session.inputs[item.field];
+      }
+      if (session.queue.length) sendNextTurn(session);
+      else paintTurn(data);
+    }
+    if (!/^https?:$/.test(location.protocol) || !window.fetch) { finish(null); return; }
+    session.cancel = function () { clearTimeout(timer); if (ctrl) ctrl.abort(); };
+    timer = setTimeout(function () {
+      if (ctrl) ctrl.abort();
+      finish(null);
+    }, SUMMON_TIMEOUT_MS);
+    fetch('/api/advisor/turn', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (!r.ok) { finish(null, r.status === 400 || r.status === 413); return; }
+      return r.json().then(function (data) { finish(data); });
+    })['catch'](function () { finish(null); });
   }
 
   function runSummon(text) {
-    if (busy) return;
-    var need = (text || '').trim();
-    if (!need) {                          // 空输入不给默认结果，把焦点收回输入框
+    var raw = (text || '').trim();
+    var title = selection ? (selection.name || t('directory.' + selection.flow)) : '';
+    var need = raw && title ? (title + '：' + raw) : (raw || title);
+    if (!need) {
       input.focus();
       input.setAttribute('aria-invalid', 'true');
       return;
     }
+    if (busy && lastNeed === need) return;
+    clearAdvisor();
     input.removeAttribute('aria-invalid');
-    busy = true;
     lastNeed = need;
-
-    var t0 = Date.now();
-
-    /* 复位 */
-    result.classList.remove('is-done', 'is-shown');
-    form.classList.remove('is-done');    // 展开提问条的标签行与示例/步骤行
-    steps.forEach(function (c) { c.classList.remove('is-on'); });
-    form.classList.add('is-busy');
-    btn.disabled = true;
-    stateEl.textContent = 'MATCHING';
-    stateEl.classList.add('is-busy');
-    badge.textContent = t('summon.matching');
-    refEl.textContent = 'REF —';
-    live.textContent = t('summon.matching');
-
-    var step = reduced ? 60 : 460;
-    steps.forEach(function (c, i) {
-      setTimeout(function () { c.classList.add('is-on'); }, step * (i + 1));
-    });
-
-    requestSolution(need).then(function (payload) {
-      /* 与步骤点同节奏收尾，避免后端秒回时"闪一下" */
-      var wait = Math.max(0, step * (steps.length + 1.6) - (Date.now() - t0));
-      setTimeout(function () {
-        paint(payload);
-        steps.forEach(function (c) { c.classList.remove('is-on'); });
-        form.classList.remove('is-busy');
-        stateEl.textContent = 'READY';
-        stateEl.classList.remove('is-busy');
-        btn.disabled = false;
-        busy = false;
-      }, wait);
-    });
+    lastRawInput = raw;
+    if (selection) answers.set(selection.source, input.value);
+    advisorSession = {
+      original: need, lang: window.I18N ? window.I18N.lang : 'zh',
+      market: market.value, flow: selection ? selection.flow : undefined,
+      data: null, queue: [], inputs: {}, submissionId: ''
+    };
+    sendNextTurn(advisorSession);
   }
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    if (selection) contactForService();
-    else runSummon(input.value);
+    runSummon(input.value);
   });
 
   /* 示例胶囊：填入 + 直接生成 */
@@ -486,12 +989,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   /* 用户自己改过内容后，切语言就不再清空（只清"示例填入"的值）；改口后清除旧建议关联 */
   input.addEventListener('input', function () {
     input.dataset.auto = '0';
-    if (!selection && input.value.trim() !== lastNeed) {
-      lastNeed = '';
-      lastPayload = null;
-      result.classList.remove('is-done', 'is-shown');
-      form.classList.remove('is-done');
-    }
+    var cur = input.value.trim();
+    if (advisorSession && cur !== lastRawInput) clearAdvisor();
   });
   input.addEventListener('focus', function () { form.classList.add('is-expanded'); });
 
@@ -507,14 +1006,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   document.addEventListener('langchange', function () {
     if (input.dataset.auto === '1') input.value = '';
 
-    if (lastPayload && result.classList.contains('is-shown')) {
-      paint(lastPayload);                 // 用同一份数据按新语言重绘
-    } else {
-      badge.textContent = t('summon.ready');
-      refEl.textContent = 'REF —';
-      result.classList.remove('is-done', 'is-shown');
-      form.classList.remove('is-done');
-    }
+    if (advisorSession && advisorSession.lang !== window.I18N.lang) clearAdvisor();
     steps.forEach(function (c) { c.classList.remove('is-on'); });
     /* #consoleState 是英文终端装饰、没有 data-i18n，必须在这里显式复位，
        否则会停在上一次的 MATCHING 字面值（原实现就有这个小瑕疵） */
@@ -627,11 +1119,12 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         return;
       }
       window.__smSource = 'cta';
+      pendingProject = null;
       openModal('client');
     });
   });
   $$('[data-open-partner]').forEach(function (b) {
-    b.addEventListener('click', function () { window.__smSource = 'partner'; openModal('partner'); });
+    b.addEventListener('click', function () { pendingProject = null; window.__smSource = 'partner'; openModal('partner'); });
   });
   $$('[data-close-modal]').forEach(function (b) {
     b.addEventListener('click', closeModal);
@@ -655,15 +1148,11 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
 
-  /* 提交：本地校验 → POST /api/contact（http(s) 环境下）→ 成功/失败提示。
-     后端不可达（静态托管 / file:// / 断网）时静默回退为原本地成功体验，
-     绝不让用户卡在报错上。 */
+  /* 只有后端确认接收才能显示成功。 */
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   var CONTACT_ENDPOINT = (location.protocol === 'http:' || location.protocol === 'https:')
     ? '/api/contact'
-    /* file:// 本地双击打开：尽力提交到本机 8788 开发服务（后端会带 CORS 放行），
-       服务没起则明确报错，不再伪装成提交成功。生产静态托管不受影响。 */
-    : (location.protocol === 'file:' ? 'http://localhost:8788/api/contact' : '');
+    : '';
   var CONTACT_TIMEOUT_MS = 8000;
   var pageLoadedAt = Date.now();   // 蜜罐：正常人类从打开页面到提交总得花几秒
   var formErr = $('#formErr');
@@ -706,7 +1195,10 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);
-      if (r.ok || r.status === 202) return true;
+      if (r.status === 202) return r.json().then(function (body) {
+        if (!body || body.ok !== true || !body.id) throw new Error('missing receipt');
+        return true;
+      });
       return r.json().then(function (d) {
         var err = new Error('HTTP ' + r.status);
         if (r.status === 400 && d && d.error === 'message too long') err.code = 'message_too_long';
@@ -752,6 +1244,10 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       website: ($('input[name="website"]', contactForm) || {}).value || '',
       elapsedMs: Date.now() - pageLoadedAt
     };
+    if (mode === 'client' && pendingProject && /^advisor:/.test(window.__smSource || '')) {
+      payload.submissionId = pendingProject.submissionId;
+      payload.project = pendingProject.project;
+    }
 
     submitBtn.disabled = true;
     var originalLabel = submitBtn.textContent;
@@ -762,6 +1258,10 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       submitBtn.textContent = originalLabel;
       if (ok) {
         clearDraft();
+        if (pendingProject && /^advisor:/.test(window.__smSource || '')) {
+          pendingProject = null;
+          clearAdvisor();
+        }
         if (selection && window.__smSource === selection.source + ':' + market.value) {
           input.value = '';
           answers.delete(selection.source);
@@ -914,8 +1414,9 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     fetch('/api/settings').then(function (r) { return r.json(); }).then(function (d) {
       var c = ((d || {}).settings || {}).contact || {};
-      var e = $('#siteEmail'), p = $('#sitePhone');
-      if (e && c.email) { e.textContent = c.email; e.href = 'mailto:' + c.email; }
+      var eb = $('#siteEmailBiz'), e = $('#siteEmail'), p = $('#sitePhone');
+      if (eb && c.email) { eb.textContent = c.email; eb.href = 'mailto:' + c.email; }
+      if (e && c.coopEmail) { e.textContent = c.coopEmail; e.href = 'mailto:' + c.coopEmail; }
       /* 电话：未配置保持隐藏。页脚出厂带 hidden —— 原先显示的
          +86 000 0000 0000 是占位号，假号码本身就是「官网尚未上线」的信号，
          比不显示更伤信用。 */
@@ -1011,6 +1512,21 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       : '';
     var flow = c.flow || (original && $('button', original).dataset.flow) || 'other';
     var action = t('directory.' + (c.action || (c.robot ? 'device' : 'ask')));
+    var metaHtml = '';
+    if (Array.isArray(c.models) && c.models.length) {
+      metaHtml = '<div class="ind__models">' + c.models.slice(0, 12).map(function (m) {
+        return '<span class="ind__model">' + escHTML(m) + '</span>';
+      }).join('') + '</div>';
+    } else if (original) {
+      var origMeta = $('.ind__meta', original);
+      if (origMeta) {
+        var pills = $$('[data-i18n]', origMeta).map(function (el) {
+          var cls = el.classList.contains('ind__pill--mode') ? 'ind__pill ind__pill--mode' : 'ind__pill';
+          return '<span class="' + cls + '">' + escHTML(t(el.dataset.i18n)) + '</span>';
+        }).join('');
+        if (pills) metaHtml = '<div class="ind__meta">' + pills + '</div>';
+      }
+    }
     return '<article data-card="' + escHTML(id) + '" class="ind' + (c.robot ? ' ind--robot' : '') + ' reveal in">'
       + '<div class="ind__media media"><div class="art art--' + escHTML(c.art) + '"></div>' + img
       + (c.assessment ? '' : '<span class="ind__type t-' + escHTML(c.type || 'rent') + '">' + escHTML(t('directory.' + ({sale:'buy', custom:'develop', rent:'rent'}[c.type] || 'assess'))) + '</span>') + '</div>'
@@ -1018,6 +1534,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       + '<span class="tag">' + escHTML(pick(c.tag)) + '</span>'
       + '<h3>' + escHTML(pick(c.name)) + '</h3>'
       + '<p>' + escHTML(pick(c.desc)) + '</p>'
+      + metaHtml
       + '<button type="button" class="card__quote" data-flow="' + escHTML(flow) + '" data-name="' + escHTML(pick(c.name)) + '">' + escHTML(action) + '</button>'
       + '</div></article>';
   }
@@ -1102,6 +1619,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     renderedLanguage = window.I18N.lang;
     renderSolutions();
   });
+  var directBar = $('#serviceDirectBar');
+  var directAdvisorBtn = $('#directAdvisorBtn');
   var market = $('#projectMarket');
   var context = $('#serviceContext');
   var selection = null;
@@ -1121,10 +1640,11 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
 
   function updatePrompt() {
     context.hidden = !selection;
+    if (directBar) directBar.hidden = !selection;
     form.classList.toggle('has-service', !!selection);
     $('.console__label', form).textContent = t(selection ? 'directory.q.' + selection.flow : 'summon.label');
     input.placeholder = t(selection ? 'directory.answer' : 'summon.placeholder');
-    $('span', btn).textContent = t(selection ? 'directory.send' : 'summon.btn');
+    $('span', btn).textContent = t('summon.btn');
     if (selection) {
       $('strong', context).textContent = selection.name || t('directory.' + selection.flow);
     }
@@ -1134,16 +1654,12 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   }
 
   function selectService(item) {
-    if (busy) return;
     var previous = selection ? selection.source : 'free';
     if (input.dataset.auto !== '1') answers.set(previous, input.value);
     selection = item;
     input.value = answers.get(item ? item.source : 'free') || '';
     input.dataset.auto = '0';
-    lastPayload = null;
-    lastNeed = '';
-    result.classList.remove('is-done', 'is-shown');
-    form.classList.remove('is-done');
+    clearAdvisor();
     input.removeAttribute('aria-invalid');
     updatePrompt();
     if (item) form.classList.add('is-expanded');
@@ -1164,10 +1680,32 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     saveDraft();
   }
 
+  function advisorDetails() {
+    if (!advisorSession) return '';
+    var lg = advisorSession.lang;
+    var facts = advisorSession.data ? advisorSession.data.confirmed : {};
+    var extra = [];
+    function line(k, v) {
+      var label = ADVISOR_FACT_LABELS[k];
+      var value = formatAdvisorFactValue(k, v, lg, facts);
+      if (label && value && k !== 'state' && k !== 'market') {
+        extra.push(pickLangObj(label, lg) + (lg === 'en' ? ': ' : '：') + value);
+      }
+    }
+    Object.keys(facts).forEach(function (k) { line(k, facts[k]); });
+    advisorSession.queue.forEach(function (item) {
+      if (item.value !== '__skip__') {
+        if (item.text) extra.push(item.text);
+        else line(item.field, item.value);
+      }
+    });
+    return extra.join('\n');
+  }
+
   function contactForFree(freeText) {
     var parts = [
       t('directory.market') + ' · ' + market.selectedOptions[0].textContent,
-      freeText
+      freeText, advisorDetails()
     ];
     if (lastPayload && lastNeed === freeText && result.classList.contains('is-shown') && lastPayload.ref) {
       parts.push(lastPayload.ref);
@@ -1179,15 +1717,26 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
 
   function contactForService() {
     var title = selection.name || t('directory.' + selection.flow);
-    var summary = [title, t('directory.market') + ' · ' + market.selectedOptions[0].textContent,
-      input.value.trim()].filter(Boolean).join('\n');
+    var parts = [title, t('directory.market') + ' · ' + market.selectedOptions[0].textContent,
+      input.value.trim(), advisorDetails()];
+    if (lastPayload && result.classList.contains('is-shown') && lastPayload.ref) {
+      parts.push(lastPayload.ref);
+    }
+    var summary = parts.filter(Boolean).join('\n');
     window.__smSource = selection.source + ':' + market.value;
     openModal('client');
     applyContactPrefill(summary);
   }
 
   $('button', context).addEventListener('click', function () { selectService(null); });
+  if (directAdvisorBtn) {
+    directAdvisorBtn.addEventListener('click', function () {
+      if (selection) contactForService();
+      else contactForFree(input.value.trim());
+    });
+  }
   market.addEventListener('change', function () {
+    clearAdvisor();
     applyMarket();
     if (selection && selection.name) selectService(null);
   });
@@ -1209,7 +1758,10 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     window.__smMapLoaded = true;
     var s = document.createElement('script');
     var cur = document.querySelector('script[src*="main.js"]');
-    s.src = cur ? cur.src.replace(/main\.js/, 'map.js') : '/assets/js/map.js';
+    var mapVer = '7771c4b70cd6';
+    s.src = (cur && cur.src.indexOf('file:') === 0)
+      ? 'assets/js/map.js?v=' + mapVer
+      : '/assets/js/map.js?v=' + mapVer;
     document.head.appendChild(s);
   }
 
@@ -1253,17 +1805,13 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     safe(loadSiteSettings);
     safe(loadSolutions);
     safe(initErrorReport);
-    safe(function(){   // F4: FAQ 手风琴（首项默认展开）
-      /* ⚠ 这里必须用 $$ 而不是 $ —— $ 是 querySelector（返回单个元素），
-         单个 Element 没有 .forEach，会抛 TypeError。而本模块包在 safe() 里，
-         异常被吞掉 → 卡片照常渲染、点击却毫无反应，从 F4 上线起一直如此。 */
-      $$('.faq__item').forEach(function (el, i) {
+    safe(function(){   // F4: FAQ 手风琴（首项默认展开） + 零依赖分类筛选
+      var faqItems = $$('.faq__item');
+      faqItems.forEach(function (el, i) {
         var h3 = $('h3', el);
         var p = $('p', el);
         if (!h3 || !p) return;
 
-        /* 无障碍：h3 不是可聚焦元素，必须显式声明为按钮并提供键盘操作，
-           否则屏幕阅读器读不到、键盘用户点不开（F6 的无障碍要求）。 */
         if (!p.id) p.id = 'faq-a-' + (i + 1);
         h3.setAttribute('role', 'button');
         h3.setAttribute('tabindex', '0');
@@ -1281,6 +1829,31 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
           if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
             e.preventDefault();
             toggle();
+          }
+        });
+      });
+
+      var faqTabs = $$('.faq__tab[data-faq-filter]');
+      faqTabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var filter = tab.getAttribute('data-faq-filter') || 'all';
+          faqTabs.forEach(function (tb) {
+            tb.setAttribute('aria-selected', tb === tab ? 'true' : 'false');
+          });
+          var firstVisible = null;
+          var hasOpenVisible = false;
+          faqItems.forEach(function (el) {
+            var match = filter === 'all' || el.classList.contains('faq__item--' + filter);
+            el.hidden = !match;
+            if (match) {
+              if (!firstVisible) firstVisible = el;
+              if (el.classList.contains('is-open')) hasOpenVisible = true;
+            }
+          });
+          if (firstVisible && !hasOpenVisible) {
+            var fh3 = $('h3', firstVisible);
+            firstVisible.classList.add('is-open');
+            if (fh3) fh3.setAttribute('aria-expanded', 'true');
           }
         });
       });

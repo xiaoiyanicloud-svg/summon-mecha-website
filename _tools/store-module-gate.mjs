@@ -25,7 +25,7 @@ function check(name, ok, detail) {
 
 const expected = [
   'appendLead', 'appendMerge', 'readLeads', 'readAllLeads', 'leadCount', 'totalLeadCount',
-  'archivedLeadCount', 'listArchives', 'archiveSummary', 'leadsBytes', 'findRecentByEmail',
+  'archivedLeadCount', 'listArchives', 'archiveSummary', 'leadsBytes', 'findRecentByEmail', 'findLeadBySubmissionId',
   'invalidateLeads', 'tornLineCount', 'updateLead', 'deleteLead', 'readJson', 'writeJson',
   'DATA_DIR', 'appendFileCapped', 'pruneBackups', 'snapshotData', 'maybeSnapshot', 'init',
   'quarantineCount', 'fsyncMode', 'bootRepairInfo', 'foldText', 'leadLinesFromItems',
@@ -36,7 +36,7 @@ const missing = expected.filter((k) => !actual.includes(k));
 check('store 对外导出面完整', missing.length === 0, missing.length ? '缺少 ' + missing.join(', ') : actual.length + ' 个出口');
 
 for (const name of [
-  'foldText', 'leadLineFromItem', 'leadLinesFromItems', 'fsyncFile', 'fsyncDir',
+  'findRecentByEmail', 'findLeadBySubmissionId', 'foldText', 'leadLineFromItem', 'leadLinesFromItems', 'fsyncFile', 'fsyncDir',
   'appendDurable', 'writeFileDurable', 'listArchives', 'archiveSummary', 'archiveLineCount',
   'archivedLeadCount', 'snapshotData', 'maybeSnapshot', 'isSnapshotRunning',
 ]) {
@@ -47,7 +47,7 @@ for (const name of [
 const lines = storeSrc.split(/\r?\n/).length;
 check('store.js 行数不超过 540', lines <= 540, lines + ' 行');
 
-for (const mod of ['durable.js', 'archive.js', 'snapshot.js']) {
+for (const mod of ['durable.js', 'archive.js', 'snapshot.js', 'lead-lookup.js']) {
   const src = fs.readFileSync(path.join(ROOT, 'server', 'store', mod), 'utf8');
   check(mod + ' 不反向依赖 store.js', !/require\(['"]\.\.?\/store(?:\.js)?['"]\)/.test(src));
 }

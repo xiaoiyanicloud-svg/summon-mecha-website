@@ -20,6 +20,7 @@
 'use strict';
 
 const config = require('./config');
+const aiConfig = require('./ai-config');
 
 const LANGS = ['zh', 'en', 'ja'];
 const FIELDS = ['robot', 'scene', 'deploy', 'delivery'];
@@ -114,14 +115,7 @@ function mapLegacyBody(d, opt) {
 }
 
 function create(ctx) {
-  const MODE = config.RECOMMEND_PROVIDER;
-  const MAIN_URL = config.MAIN_AI_URL;
-  const MAIN_TOKEN = config.MAIN_AI_TOKEN;
-  const TIMEOUT_MS = config.MAIN_AI_TIMEOUT_MS;
-  const LLM = {
-    key: config.LLM_API_KEY, baseUrl: config.LLM_BASE_URL, model: config.LLM_MODEL,
-    timeoutMs: 10000,
-  };
+  function cfg() { return aiConfig.effective(); }
 
   const breakers = { main: { fails: 0, openUntil: 0 }, openai: { fails: 0, openUntil: 0 } };
   const stats = {
@@ -131,14 +125,22 @@ function create(ctx) {
   };
 
   function chain() {
-    if (MODE === 'local') return ['local'];
-    if (MODE === 'openai') return LLM.key ? ['openai', 'local'] : ['local'];
-    if (MODE === 'main') return MAIN_URL ? ['main', 'local'] : ['local'];
+    const c = cfg();
+    if (c.provider === 'local') return ['local'];
+    if (c.provider === 'openai') return c.llmApiKey ? ['openai', 'local'] : ['local'];
+    if (c.provider === 'main') return c.mainUrl ? ['main', 'local'] : ['local'];
     const out = [];
-    if (MAIN_URL) out.push('main');
-    if (LLM.key) out.push('openai');
+    if (c.mainUrl) out.push('main');
+    if (c.llmApiKey) out.push('openai');
     out.push('local');
     return out;
+  }
+
+  function resetBreakers() {
+    breakers.main.fails = 0;
+    breakers.main.openUntil = 0;
+    breakers.openai.fails = 0;
+    breakers.openai.openUntil = 0;
   }
 
   function breakerOpen(p) { return Date.now() < breakers[p].openUntil; }
@@ -193,13 +195,15 @@ function create(ctx) {
 
   /* ── main ── */
   async function mainSolution(need, lang) {
+    const c = cfg();
+    if (!c.mainUrl) throw fail('MAIN_NOT_CONFIGURED', '未配置主库 AI 地址');
     const version = ctx.catalogVersion() || '';
     const payload = JSON.stringify({
       site: 'summon-mecha-website', lang: lang, need: String(need).slice(0, 500), catalogVersion: version,
     });
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
-    if (MAIN_TOKEN) headers.Authorization = 'Bearer ' + MAIN_TOKEN;
-    const r = await post(MAIN_URL, { method: 'POST', headers: headers, body: payload }, TIMEOUT_MS, true);
+    if (c.mainToken) headers.Authorization = 'Bearer ' + c.mainToken;
+    const r = await post(c.mainUrl, { method: 'POST', headers: headers, body: payload }, c.mainTimeoutMs, true);
     if (r.status === 401 || r.status === 403) throw fail('MAIN_AUTH');
     if (r.status === 404) throw fail('MAIN_NOT_DEPLOYED');
     if (r.status === 429) {
@@ -216,19 +220,21 @@ function create(ctx) {
 
   /* ── openai（OpenAI 兼容 /chat/completions） ── */
   async function openaiSolution(need, lang) {
+    const c = cfg();
+    if (!c.llmApiKey) throw fail('LLM_NOT_CONFIGURED', '未配置 LLM API Key');
     const body = JSON.stringify({
-      model: LLM.model,
+      model: c.llmModel,
       messages: [
-        { role: 'system', content: buildSystemPrompt(lang, ctx.knowledgeFor(need)) },
+        { role: 'system', content: buildSystemPrompt(lang, ctx.knowledgeFor(need), c.systemPrompt) },
         { role: 'user', content: String(need).slice(0, 500) },
       ],
       temperature: 0.4, max_tokens: 400,
     });
-    const r = await post(LLM.baseUrl + '/chat/completions', {
+    const r = await post(c.llmBaseUrl + '/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + LLM.key },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.llmApiKey },
       body: body,
-    }, LLM.timeoutMs, false);
+    }, c.llmTimeoutMs, false);
     if (r.status < 200 || r.status >= 300) throw fail('LLM_HTTP_' + r.status);
     const d = parseJson(r.text, 'LLM_BAD_JSON');
     const txt = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content || '';
@@ -245,13 +251,16 @@ function create(ctx) {
   }
 
   /* 纯函数（可单测）：组装 system 提示词。有商品知识时注入并加防编造约束。 */
-  function buildSystemPrompt(lang, knowledge) {
+  function buildSystemPrompt(lang, knowledge, customPrompt) {
     const base = [
       'You are the deployment advisor of SUMMON MECHA, a global commercial robotics service operator (not a manufacturer, not a marketplace).',
       'Given a customer need, return STRICT JSON only: {"robot":string,"scene":string,"deploy":string,"delivery":string}.',
       'Each string must be one concise sentence, written in this language: ' + (lang === 'en' ? 'English' : lang === 'ja' ? 'Japanese' : 'Simplified Chinese') + '.',
       'robot = which robots and how many; scene = where they are deployed; deploy = timeline/plan; delivery = what is included in service.',
     ];
+    if (customPrompt) {
+      base.push('Additional operator guidance: ' + String(customPrompt).trim().slice(0, 2000));
+    }
     if (knowledge) {
       base.push('以下是公司当前真实可选的商品数据（唯一可信的机型与服务事实）。只允许基于这些数据推荐，缺失的信息用通用表述，严禁编造数据中不存在的机型、价格或承诺：');
       base.push(knowledge);
@@ -260,10 +269,9 @@ function create(ctx) {
   }
 
   /* ── 链路执行 ── */
-  async function resolve(need, lang) {
+  async function resolveChain(need, lang, list) {
     const started = Date.now();
     const tried = [];
-    const list = chain();
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       if (p === 'local') {
@@ -294,26 +302,58 @@ function create(ctx) {
     return { out: r.out, provider: 'local', degraded: true, tried: tried, latencyMs: Date.now() - started };
   }
 
+  function resolve(need, lang) { return resolveChain(need, lang, chain()); }
+  function resolveLocal(need, lang) { return resolveChain(need, lang, ['local']); }
+
+  async function testLive(need, lang, target) {
+    const c = cfg();
+    const t0 = Date.now();
+    const useLang = LANGS.indexOf(lang) >= 0 ? lang : 'zh';
+    const mode = ['auto', 'openai', 'main', 'local'].indexOf(target) >= 0 ? target : 'auto';
+    let chosen = mode;
+    if (mode === 'auto') {
+      const list = chain();
+      chosen = list[0] || 'local';
+    }
+    if (chosen === 'local') {
+      const r = await ctx.localSolution(need);
+      return { ok: true, provider: 'local', latencyMs: Date.now() - t0, result: r.out, degraded: !!r.degraded };
+    }
+    if (chosen === 'openai' && !c.llmApiKey) {
+      return { ok: false, provider: 'openai', code: 'NOT_CONFIGURED', error: '未配置 LLM API Key，请先填写并保存', latencyMs: Date.now() - t0 };
+    }
+    if (chosen === 'main' && !c.mainUrl) {
+      return { ok: false, provider: 'main', code: 'NOT_CONFIGURED', error: '未配置主库 AI URL，请先填写并保存', latencyMs: Date.now() - t0 };
+    }
+    try {
+      const out = chosen === 'main' ? await mainSolution(need, useLang) : await openaiSolution(need, useLang);
+      return { ok: true, provider: chosen, latencyMs: Date.now() - t0, result: out };
+    } catch (e) {
+      return { ok: false, provider: chosen, code: e.code || 'ERROR', error: e.message || e.code || '调用失败', latencyMs: Date.now() - t0 };
+    }
+  }
+
   function status() {
+    const c = cfg();
     const list = chain();
     const warnings = [];
-    if (MODE === 'main' && !MAIN_URL) warnings.push('RECOMMEND_PROVIDER=main 但未配置 MAIN_AI_URL，当前只走规则');
-    if (MODE === 'openai' && !LLM.key) warnings.push('RECOMMEND_PROVIDER=openai 但未配置 LLM_API_KEY，当前只走规则');
+    if (c.provider === 'main' && !c.mainUrl) warnings.push('RECOMMEND_PROVIDER=main 但未配置 MAIN_AI_URL，当前只走规则');
+    if (c.provider === 'openai' && !c.llmApiKey) warnings.push('RECOMMEND_PROVIDER=openai 但未配置 LLM_API_KEY，当前只走规则');
     function one(p) {
       const b = breakers[p], s = stats[p];
       return { ok: s.ok, fail: s.fail, lastError: s.lastError, lastErrorAt: s.lastErrorAt, lastLatencyMs: s.lastLatencyMs, openMs: Math.max(0, b.openUntil - Date.now()) };
     }
     return {
-      mode: MODE, chain: list,
-      mainConfigured: !!MAIN_URL, mainTimeoutMs: TIMEOUT_MS,
-      llmConfigured: !!LLM.key,
+      mode: c.provider, chain: list,
+      mainConfigured: !!c.mainUrl, mainTimeoutMs: c.mainTimeoutMs,
+      llmConfigured: !!c.llmApiKey, llmModel: c.llmModel,
       main: one('main'), openai: one('openai'),
       localCount: stats.local.count,
       warnings: warnings,
     };
   }
 
-  return { resolve, chain, status, key: function () { return chain().join('>'); } };
+  return { resolve, resolveLocal, chain, status, resetBreakers, testLive, key: function () { return chain().join('>') + '|' + aiConfig.version(); } };
 }
 
 module.exports = { create, mapMainBody, field };

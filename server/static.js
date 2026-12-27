@@ -14,6 +14,7 @@ const dochead = require('./dochead');
 const { isPublicStatic } = require('./public');
 const { PUBLIC_HEADERS } = require('./security');
 const { send, notModified } = require('./http');
+const traffic = require('./traffic');
 
 /* 部署辅助目录一律不许经 HTTP 读出。
    P1-4 起静态服务改为 allowlist：下面这些 denylist 只做纵深防御，真正的准入在
@@ -169,7 +170,7 @@ function createStatic(root) {
         || req.headers['x-country-code'] || '').toUpperCase();
       const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
       let geoLang;
-      if (['CN', 'HK', 'TW', 'MO', 'SG'].indexOf(country) >= 0) geoLang = 'zh';
+      if (['CN', 'HK', 'TW', 'MO'].indexOf(country) >= 0) geoLang = 'zh';
       else if (country === 'JP') geoLang = 'ja';
       else if (country) geoLang = 'en';
       else if (acceptLang.indexOf('zh') === 0) geoLang = 'zh';
@@ -217,6 +218,7 @@ function createStatic(root) {
       res.writeHead(200, headers);
       /* HEAD 也要走同一套头（Content-Length 按真实变体算），只是不发 body */
       if (req.method === 'HEAD') return res.end();
+      traffic.record(req, p);
       return res.end(body);
     }
 

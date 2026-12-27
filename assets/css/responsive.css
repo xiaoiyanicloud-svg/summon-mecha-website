@@ -6,19 +6,18 @@
 
 section[id], .carousel{ scroll-margin-top:100px; }
 
-/* ---------- ≤1440：收紧版心 ---------- */
+/* ---------- ≤1440：保持全站版心一致，仅调整页脚四栏 ---------- */
 @media (max-width:1440px){
-  :root{ --wrap:1280px; }
-  /* 版心收到 1280 后，页脚四栏只剩 145px/栏，而「联系方式」那两条邮箱
-     不可断行、一行要 291px —— 会压到「法律与合规」上（1441px 起才够宽）。
-     改为两栏两行：左右两条轨道各自取 min-content 下限，永不互相压字。 */
+  /* 与 Hero 左右内边距完全一致，保证各板块左边界对齐同一垂直基准线 */
+  .hero__inner.wrap{ padding-inline:var(--pad); }
+  /* 版心收窄后页脚四栏放不下两条不可断行邮箱，改为两栏两行。 */
   .footer__cols{ grid-template-columns:repeat(2, minmax(min-content,1fr)); gap:30px clamp(18px,2.4vw,30px); }
 }
 
 /* ---------- ≤1280 ---------- */
 @media (max-width:1280px){
-  :root{ --wrap:1180px; --pad:clamp(20px,3.4vw,52px); }
-  .nav__menu{ gap:22px; }
+  :root{ --pad:clamp(20px,3.4vw,48px); }
+  .nav__menu{ gap:clamp(12px, 1.3vw, 20px); }
   .nav__menu a{ font-size:13.5px; }
 }
 
@@ -89,6 +88,11 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .head--split .lead{ padding-bottom:0; }
 
   .pgrid{ grid-template-columns:minmax(0,1fr); }
+  .tsteps{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .tstep::after{ display:none; }
+  .tpromises__grid{ grid-template-columns:minmax(0,1fr); gap:10px; }
+  .robot-foot{ grid-template-columns:minmax(0,1fr); }
+  .robot-foot__upgrade{ flex-direction:column; align-items:flex-start; }
   .footer__top{ grid-template-columns:minmax(0,1fr); gap:44px; }
 }
 
@@ -328,7 +332,7 @@ section[id], .carousel{ scroll-margin-top:100px; }
 }
 /* Keep every service visible without horizontal scrolling. */
 @media(min-width:1025px) and (max-width:1440px){
-  .hero__inner.wrap{ padding-inline:clamp(22px, 3vw, 48px); }
+  .hero__inner.wrap{ padding-inline:var(--pad); }
   .hero__inner{
     grid-template-columns:minmax(0, 490px) minmax(40px, 1fr) minmax(350px, 410px);
     gap:clamp(16px, 2vw, 32px);
@@ -336,9 +340,11 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .hero__title{ font-size:clamp(38px, 4.15vw, 62px); }
   html[data-lang="en"] .hero__title{ font-size:clamp(28px, 2.95vw, 44px); }
   html[data-lang="ja"] .hero__title{ font-size:clamp(28px, 3.05vw, 46px); }
-  .directory{ padding:18px 20px; }
+  .directory{ padding:16px 18px; }
   .directory__grid{ gap:6px; }
-  .directory__grid button{ min-height:40px; font-size:12.5px; padding:6px 4px; }
+  .directory__grid button{ min-height:34px; font-size:12px; padding:5px 4px; }
+  .directory__grid .dir-btn--service{ min-height:44px; padding:7px 9px; gap:8px; font-size:12.5px; }
+  .dir-ico{ width:26px; height:26px; padding:5px; }
 }
 @media(min-width:1025px) and (max-width:1279px){
   .hero__inner{
@@ -370,7 +376,8 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .result--hero{ order:2; }
   .directory{ order:3; grid-column:auto; margin-bottom:0; }
   .hero__cta{ order:4; justify-content:center; margin-top:16px; }
-  #summonLive{ order:5; }
+  .hero__trust{ order:5; text-align:center; }
+  #summonLive{ order:6; }
 
   .hero__copy .eyebrow{ margin-bottom:10px; font-size:10.5px; }
   .hero__title, html[data-lang] .hero__title{
@@ -412,7 +419,8 @@ section[id], .carousel{ scroll-margin-top:100px; }
   }
   .console--hero .console__field{
     flex-wrap:nowrap;
-    padding:7px 7px 7px 14px;
+    margin:10px 10px 8px;
+    padding:6px 6px 6px 12px;
     gap:8px;
   }
   .console--hero .console__field input{
@@ -441,8 +449,13 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .directory__grid{ gap:6px; }
   .directory__grid button{ font-size:13px; min-height:44px; padding:6px 3px; border-radius:10px; }
   .directory a:not([hidden]){ font-size:13px; min-height:44px; padding:6px 3px; }
-  .hero__cta{ gap:8px 18px; }
-  .hero__link{ font-size:13px; }
+  .directory__grid .dir-btn--service{ min-height:44px; padding:7px 9px; gap:8px; font-size:12.5px; }
+  .dir-ico{ width:26px; height:26px; padding:5px; }
+  .directory__grid--scenarios button{ min-height:40px; font-size:12.5px; }
+  .tsteps{ grid-template-columns:minmax(0,1fr); }
+  .hero__cta{ gap:8px 10px; }
+  .hero__btn{ font-size:13px; padding:8px 15px; }
+  .hero__trust{ font-size:12px; }
   #serviceContext,.has-service .console__label{ padding-inline:14px; }
   #robotGrid{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   #robotGrid .ind__body{ padding:12px; }

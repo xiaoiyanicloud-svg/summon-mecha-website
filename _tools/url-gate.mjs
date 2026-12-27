@@ -197,6 +197,41 @@ const robots = read(path.join(ROOT, 'robots.txt'));
 check('robots.txt 声明了本站 sitemap',
   new RegExp('^Sitemap:\\s*' + SITE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/sitemap\\.xml\\s*$', 'm').test(robots));
 
+
+/* GEO crawl policies: a specific User-agent group does not inherit wildcard rules. */
+const groups = [];
+let group;
+for (const line of robots.split('\n')) {
+  const match = line.split('#', 1)[0].trim().match(/^([^:]+):\s*(.*)$/);
+  if (!match) continue;
+  const directive = match[1].toLowerCase();
+  const value = match[2].trim();
+  if (directive === 'user-agent') {
+    if (!group || group.rules.length) {
+      group = { agents: [], rules: [] };
+      groups.push(group);
+    }
+    group.agents.push(value.toLowerCase());
+  } else if (group && (directive === 'allow' || directive === 'disallow') && value) {
+    group.rules.push({ directive, value });
+  }
+}
+function crawlDecision(agent, requestPath) {
+  const exact = groups.filter(g => g.agents.includes(agent.toLowerCase()));
+  const candidates = exact.length ? exact : groups.filter(g => g.agents.includes('*'));
+  const rules = candidates.flatMap(g => g.rules).filter(r => requestPath.startsWith(r.value));
+  rules.sort((a, b) => b.value.length - a.value.length || Number(b.directive === 'allow') - Number(a.directive === 'allow'));
+  return !rules.length || rules[0].directive === 'allow';
+}
+for (const agent of ['UnknownBot', 'Googlebot', 'OAI-SearchBot', 'ChatGPT-User', 'Bytespider', 'DeepSeekBot']) {
+  for (const route of ['/', '/en/', '/ja/', '/trust.html', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt']) {
+    check('GEO crawl allowed: ' + agent + ' ' + route, crawlDecision(agent, route));
+  }
+  for (const route of ['/admin', '/api/contact', '/server/index.js', '/_tools/check.mjs', '/docs/MAIN-CONTRACT.md', '/.git/config', '/.env.example']) {
+    check('GEO private path excluded: ' + agent + ' ' + route, !crawlDecision(agent, route));
+  }
+}
+
 /* ═══════════ 运行时部分 ═══════════ */
 const stripGeo = (s) => s.replace(/\sdata-geo="[a-z]{2}"/, '');
 const HEAD_KEYS = ['htmlLang', 'title', 'description', 'canonical', 'ogUrl', 'ogLocale',

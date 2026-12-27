@@ -98,7 +98,7 @@ function route(req, res) {
   }
 
   /* 公开只读：扩展配置（管理后台维护，前端/合作方可消费）。
-     ai.llmEnabled 是服务端按环境变量派生的运行时状态，刻意不落盘、也不进
+     ai.llmEnabled 表示公开入口实际能否使用远程提取，与后台测试密钥无关，刻意不落盘、也不进
      /api/admin/settings —— 后台那个原样 JSON 文本框会把读到的内容再写回去，
      一旦带上它就会持久化成一份与 env 相矛盾的过期副本。 */
   if (pathname === '/api/settings' && req.method === 'GET') {
@@ -110,7 +110,7 @@ function route(req, res) {
     }
     const base = (stored && typeof stored === 'object' && !Array.isArray(stored)) ? stored : {};
     return send(res, 200, {
-      settings: Object.assign({}, base, { ai: { llmEnabled: !!config.LLM_API_KEY } }),
+      settings: Object.assign({}, base, { ai: { llmEnabled: false } }),
     });
   }
 
@@ -193,8 +193,7 @@ function route(req, res) {
       });
   }
 
-  /* 主库图片代理：必须排在静态服务之前 —— /media/main/… 不在公开静态 allowlist 里 */
-  if (mediaProxy.mount(req, res, pathname)) return;
+  if (mediaProxy.mount(req, res, pathname) || require('./advisor').mount(req, res, pathname)) return;
 
   if (pathname.startsWith('/api/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -287,6 +286,7 @@ function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('[instance] 收到 ' + signal + '，停止监听并释放单实例锁');
+  try { require('./traffic').flush(); } catch (e) { /* noop */ }
   server.close(function () {
     instance.release(lockHandle);
     process.exit(0);

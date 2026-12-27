@@ -10,8 +10,8 @@ const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
 const config = require('./config');
-
-const NOTIFY_WEBHOOK_URL = config.NOTIFY_WEBHOOK_URL;
+const notifySvc = require('./notify');
+const projectSvc = require('./advisor/project');
 
 /* IP 哈希盐：环境变量优先；未配置时在 DATA_DIR 生成一次并持久化，
    不再使用仓库里人人皆知的固定盐。旧线索里的哈希不会被“还原”，
@@ -53,18 +53,9 @@ function appendLead(lead) {
   store.appendLead(lead);
 }
 
-/* 可选通知：fire-and-forget，失败只记日志，绝不影响提交结果 */
+/* 通知改为走 server/notify.js（含指数退避重试与失败落盘） */
 function notify(lead) {
-  if (!NOTIFY_WEBHOOK_URL) return;
-  const ctrl = new AbortController();
-  const timer = setTimeout(function () { ctrl.abort(); }, 5000);
-  fetch(NOTIFY_WEBHOOK_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'lead', lead: { id: lead.id, name: lead.name, email: lead.email, company: lead.company, kind: lead.kind, lang: lead.lang, message: lead.message } }),
-    signal: ctrl.signal,
-  }).catch(function (e) { console.error('[notify]', e.message); })
-    .finally(function () { clearTimeout(timer); });
+  notifySvc.sendLead(lead);
 }
 
 module.exports = async function handleContact(body, req) {
@@ -87,6 +78,48 @@ module.exports = async function handleContact(body, req) {
   const hp = clean(body.website, 200);
   const elapsed = parseInt(body.elapsedMs, 10) || 0;
   const spam = !!hp || (elapsed > 0 && elapsed < 2500);
+
+  /* P1 独立项目询盘：成对校验 + 稳定 submissionId 幂等去重 + 绝不与普通表单或同邮箱其他项目合并 */
+  const projCheck = projectSvc.validateProjectPayload(body);
+  if (projCheck.isProject) {
+    if (projCheck.error) return { status: 400, body: { error: projCheck.error } };
+    const fp = projectSvc.projectFingerprint({
+      name, email, company, message, lang, project: projCheck.project,
+    });
+    const existing = store.findLeadBySubmissionId(projCheck.submissionId);
+    if (existing) {
+      if (existing.state === 'deleted') {
+        return { status: 409, body: { error: 'submission was deleted', code: 'SUBMISSION_DELETED' } };
+      }
+      if (existing.lead.projectFingerprint === fp) {
+        return { status: 202, body: { ok: true, id: existing.lead.id, projectVersion: 1, replayed: true } };
+      }
+      return { status: 409, body: { error: 'submissionId reused with different payload', code: 'SUBMISSION_CONFLICT' } };
+    }
+    const products = require('./products');
+    const knowledge = require('./advisor/knowledge');
+    const projLead = {
+      id: 'LD-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex'),
+      receivedAt: new Date().toISOString(),
+      recordType: 'project',
+      submissionId: projCheck.submissionId,
+      projectFingerprint: fp,
+      project: projCheck.project,
+      projectStage: 'needs_info',
+      serverSnapshot: projectSvc.buildServerSnapshot(projCheck.project, products.version(), knowledge.version()),
+      name, email, company, message, kind: 'client', lang,
+      status: 'new',
+      source,
+      referrer: clean(body.referrer, 200),
+      spam,
+      ipHash: hashIp(req.socket.remoteAddress || 'unknown'),
+      ua: clean(req.headers['user-agent'], 200),
+    };
+    try { appendLead(projLead); } catch (e) { console.error('[store]', e); return { status: 500, body: { error: 'storage failed' } }; }
+    if (!spam) notify(projLead);
+    else console.log('[contact] spam project dropped silently:', projLead.id);
+    return { status: 202, body: { ok: true, id: projLead.id, projectVersion: 1, replayed: false } };
+  }
 
   /* B2 安全重复去重：仅同邮箱、同来源、同角色、同语言、同正文且同反垃圾状态才合并，
      排除项目记录；缺来源老记录保守独立建档；合并只增计数与时间，绝不拼接或截断正文。 */

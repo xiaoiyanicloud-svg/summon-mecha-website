@@ -1,9 +1,11 @@
 /* ═══════════════════════════════════════════════════════════
    SUMMON MECHA — server/admin-data.js
-   数据域路由：全量导出、覆盖式导入恢复。
+   数据域路由：全量导出、覆盖式导入恢复。备份路由见 admin-backups.js。
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const store = require('./store');
 const settings = require('./settings');
 const products = require('./products');
@@ -11,14 +13,9 @@ const { send, logAct, readBody, IMPORT_MAX_BYTES } = require('./admin-shared');
 const { validateRules } = require('./admin-rules');
 const { validateOverridesShape } = require('./products-overlay');
 
-/* 读 DATA_DIR 下原始 JSON（不存在返回 undefined；损坏返回 undefined 并告警，不让导出 500）。 */
 function readRawJson(name) {
-  const fs = require('fs');
-  const path = require('path');
-  const file = path.join(store.DATA_DIR, name);
   try {
-    const text = fs.readFileSync(file, 'utf8');
-    return JSON.parse(text);
+    return JSON.parse(fs.readFileSync(path.join(store.DATA_DIR, name), 'utf8'));
   } catch (e) {
     if (e.code !== 'ENOENT') console.warn('[admin] 导出跳过 ' + name + '：' + e.message);
     return undefined;
@@ -35,12 +32,12 @@ async function handle(req, res, pathname, ip) {
     let productsValue;
     try { productsValue = products.readCatalog(); }
     catch (e) { return send(res, 500, { error: e.message }); }
-    /* 覆盖层两份文件随包导出（按文件原文，不经过合并）；没有就不带字段。 */
     const productsBase = readRawJson('products.base.json');
     const productsOverrides = readRawJson('products.overrides.json');
+    const advisorKnowledge = readRawJson('advisor-knowledge.json');
     const payload = {
       exportedAt: new Date().toISOString(),
-      version: 3,   // v3：leads 含归档区间的历史记录；products 随包；导入可按 _op 折叠
+      version: 3,
       settings: settingsValue,
       rules: store.readJson('rules.json', null),
       solutions: require('./content').getSolutions(),
@@ -56,15 +53,14 @@ async function handle(req, res, pathname, ip) {
     };
     if (productsBase !== undefined) payload.productsBase = productsBase;
     if (productsOverrides !== undefined) payload.productsOverrides = productsOverrides;
+    if (advisorKnowledge !== undefined) payload.advisorKnowledge = advisorKnowledge;
+    logAct(ip, 'data.export', 'leads=' + all.length);
     return send(res, 200, payload, {
       'Content-Disposition': 'attachment; filename="summonmecha-backup-' + new Date().toISOString().slice(0, 10) + '.json"',
     });
   }
 
-  /* D4: 导入恢复（覆盖式；先整包校验，再走 import-tx）。
-     配置先 stage 到 DATA_DIR/.import-*，leads 由 replaceAllLeadLines 原子替换；
-     leads 失败时配置完全不动；leads 成功后配置逐个落盘，进程崩溃由
-     import-journal 在下次启动补完。 */
+  /* D4: 导入恢复（覆盖式；先整包校验，再走 import-tx） */
   if (pathname === '/api/admin/import' && req.method === 'POST') {
     const body = await readBody(req, res, IMPORT_MAX_BYTES); if (body === null) return true;
     const content = require('./content');
@@ -89,7 +85,6 @@ async function handle(req, res, pathname, ip) {
       const err = products.validateProducts(body.products);
       if (err) return send(res, 400, { error: 'products: ' + err });
     }
-    /* 覆盖层：base 走同一套商品 schema；overrides 只要求是对象。 */
     if (body.productsBase !== undefined) {
       const err = products.validateProducts(body.productsBase);
       if (err) return send(res, 400, { error: 'productsBase: ' + err });
@@ -98,12 +93,9 @@ async function handle(req, res, pathname, ip) {
       const err = validateOverridesShape(body.productsOverrides);
       if (err) return send(res, 400, { error: 'productsOverrides: ' + err });
     }
-    /* 快照异步复制期间导入会让孩子"半旧半新"。导入是低频人工操作，
-       先让调用方等快照结束，别生成一份不可信的备份。 */
     if (typeof store.isSnapshotRunning === 'function' && store.isSnapshotRunning()) {
       return send(res, 409, { error: '快照进行中，请 30 秒后重试' });
     }
-
     const configs = [];
     const counts = {};
     if (body.settings !== undefined) {
@@ -131,7 +123,6 @@ async function handle(req, res, pathname, ip) {
       counts.productsOverrides = body.productsOverrides && body.productsOverrides.items
         ? Object.keys(body.productsOverrides.items).length : 0;
     }
-
     try {
       const r = store.commitImport({ configs: configs, leadLines: leadLines });
       if (r.leads) {
@@ -151,4 +142,3 @@ async function handle(req, res, pathname, ip) {
 }
 
 module.exports = { handle };
-
