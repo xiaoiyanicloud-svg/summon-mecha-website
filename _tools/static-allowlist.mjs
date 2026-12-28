@@ -5,7 +5,7 @@
    allowlist 是安全边界，但硬编码列表会漂移：
    新增一个公开 HTML 后，dist/ 会带上它，Node 的 serveStatic 却 404。
    本脚本双向比对：
-     1. 磁盘上的公开 HTML（根 5 + en 5 + ja 5）必须与 PUBLIC_HTML 完全一致；
+     1. 磁盘上的公开 HTML（根 9 + en 9 + ja 9）必须与 PUBLIC_HTML 完全一致；
      2. 每个 allowlist 页面/根元文件必须真实存在；
      3. 根目录任何非公开文件都不能被 isPublicStatic() 放行；
      4. 公开 assets 可达、.md / 配置 / 路径穿越不可达。

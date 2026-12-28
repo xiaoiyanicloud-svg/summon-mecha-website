@@ -454,8 +454,11 @@ try {
   const solEdit = await send('Runtime.evaluate', {
     expression: `(function(){
       var inp=document.querySelector('input[data-sol="0"][data-f="name"][data-lg="zh"]');
+      var alt=document.querySelector('input[data-sol="0"][data-f="alt"][data-lg="zh"]');
       var b=document.getElementById('solsave');
-      if(!inp||!b)return {found:false};
+      if(!inp||!alt||!b)return {found:false};
+      alt.value='测试用场景示意图';
+      alt.dispatchEvent(new Event('input',{bubbles:true}));
       inp.value='BROWSER-SOL-SENTINEL';
       inp.dispatchEvent(new Event('input',{bubbles:true}));
       b.click();
@@ -467,11 +470,11 @@ try {
   check('方案保存按钮有事件处理器', sev.found === true && sev.handler === 'function', JSON.stringify(sev));
   await sleep(1000);
   const solSaved = await send('Runtime.evaluate', {
-    expression: `fetch('/api/admin/solutions').then(function(r){return r.json();}).then(function(j){return {toast:(document.getElementById('toast')||{}).textContent||'',name:j.solutions&&j.solutions[0]&&j.solutions[0].name&&j.solutions[0].name.zh,err:(document.getElementById('solerr')||{}).textContent||''};})`,
+    expression: `fetch('/api/admin/solutions').then(function(r){return r.json();}).then(function(j){return {toast:(document.getElementById('toast')||{}).textContent||'',name:j.solutions[0]?.name?.zh,alt:j.solutions[0]?.alt?.zh,err:(document.getElementById('solerr')||{}).textContent||''};})`,
     awaitPromise: true, returnByValue: true,
   });
   const slv = solSaved.result && solSaved.result.result && solSaved.result.result.value || {};
-  check('方案保存落盘并提示成功', slv.name === 'BROWSER-SOL-SENTINEL' && /场景方案已保存/.test(slv.toast || '') && !slv.err, JSON.stringify(slv));
+  check('方案和图片说明保存落盘并提示成功', slv.name === 'BROWSER-SOL-SENTINEL' && slv.alt === '测试用场景示意图' && /场景方案已保存/.test(slv.toast || '') && !slv.err, JSON.stringify(slv));
 
   console.log('6d) 商品库 tab：预演 / 同步 / 覆盖保存 / 恢复主库值');
   const confirmStub = "window.confirm=function(){return true;};";
@@ -964,7 +967,7 @@ try {
   check('选分类后主按钮保持生成方案且提供直联入口', af.btnText === '生成方案' && af.directVisible === true, JSON.stringify({ btnText: af.btnText, directVisible: af.directVisible }));
   check('小召原地生成多轮初案并映射自然中文标签', af.boxTextLen > 40 && af.hasNatLabels === true && af.hasRawKey === false, JSON.stringify({ len: af.boxTextLen, nat: af.hasNatLabels, raw: af.hasRawKey }));
   check('小召亮色卡片展示 P3 分项费用与建议步骤', af.hasSteps === true && af.hasCosts === true, JSON.stringify({ steps: af.hasSteps, costs: af.hasCosts }));
-  check('FAQ 分类筛选切换正确（全部 15 / 费用与租期 3）', af.tabsCount === 4 && af.visiblePricing === 3 && af.visibleAll === 15, JSON.stringify({ tabs: af.tabsCount, pricing: af.visiblePricing, all: af.visibleAll }));
+  check('FAQ 分类筛选切换正确（全部 16 / 费用与租期 3）', af.tabsCount === 4 && af.visiblePricing === 3 && af.visibleAll === 16, JSON.stringify({ tabs: af.tabsCount, pricing: af.visiblePricing, all: af.visibleAll }));
   check('交互后无 CSP violation', Array.isArray(af.csp) && af.csp.length === 0, JSON.stringify(af.csp));
 
   await checkAdvisor({ send, check, base: BASE, root: ROOT });

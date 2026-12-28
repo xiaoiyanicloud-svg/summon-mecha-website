@@ -173,6 +173,7 @@ export function renderDash() {
 
     var convPane = conversionPanel() + '<div class="grid-2">'
       + miniTable('语种转化（有效线索）', a && a.byLang)
+      + miniTable('合作方向转化（有效线索）', a && a.byPartnerRole)
       + '</div>'
       + '<div class="panel mt-12"><div class="panel__title">旧推荐未命中 ' + esc((a && a.ai && a.ai.missCount) || 0) + ' 次</div></div>'
       + '<div class="panel"><div class="toolbar"><span class="panel__title">前端报错明细（POST /api/log）</span>'

@@ -6,6 +6,7 @@
 'use strict';
 
 const path = require('path');
+const crypto = require('crypto');
 const store = require('./store');
 
 const DEFAULT_FILE = path.join(__dirname, 'solutions-default.json');
@@ -16,7 +17,7 @@ function getSolutions() {
   // Only that exact snapshot follows the new defaults. Keep edits and order intact.
   if (Array.isArray(custom) && custom.length) {
     const legacyDefault = '7eefe511dcaa3a42c5d2f1a8d19a1cc913f35204eb53481089374aa5e2841faa';
-    if (custom.length !== 11 || require('crypto').createHash('sha256').update(JSON.stringify(custom)).digest('hex') !== legacyDefault) {
+    if (custom.length !== 11 || crypto.createHash('sha256').update(JSON.stringify(custom)).digest('hex') !== legacyDefault) {
       return custom;
     }
   }
@@ -27,19 +28,27 @@ function getSolutions() {
 const fsMod = require('fs');
 function fsRead(f) { return fsMod.readFileSync(f, 'utf8'); }
 
+// 用可见配置生成版本号，避免多个管理页面同时编辑时静默覆盖。
+function version(list) {
+  return crypto.createHash('sha256').update(JSON.stringify(list)).digest('hex');
+}
+function staleVersion(body) {
+  return body.version !== undefined && body.version !== version(getSolutions());
+}
+
 function saveSolutions(list) {
   store.writeJson('solutions.json', list);
 }
 
 /* 校验：三语字段齐全，art 为合法 class 片段，img 为站内相对路径或空 */
 const ART_RE = /^[a-z-]{1,32}$/;
-const IMG_RE = /^(assets\/[\w./-]+\.(jpg|jpeg|png|webp))?$/;
+const IMG_RE = /^assets\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:jpe?g|png|webp)$/;
 
 const flows = ['rent', 'buy', 'skills', 'develop', 'parts', 'support', 'events', 'enterprise',
   'education', 'cleaning', 'retail', 'warehouse', 'hospitality', 'restaurant', 'automation', 'healthcare', 'other'];
 const actions = ['ask', 'check', 'plan', 'lab', 'device'];
 
-function validateSolutions(list) {
+function validateSolutions(list, { checkImages = false } = {}) {
   const ids = new Set();
   if (!Array.isArray(list)) return '必须是一个数组';
   if (list.length > 40) return '最多 40 张卡片';
@@ -68,7 +77,22 @@ function validateSolutions(list) {
       }
     }
     if (!ART_RE.test(String(c.art || ''))) return '第 ' + (i + 1) + ' 张卡的视觉样式 art 不合法';
-    if (!IMG_RE.test(String(c.img || ''))) return '第 ' + (i + 1) + ' 张卡的图片路径不合法（站内相对路径）';
+    if (c.img !== undefined && c.img !== '' && (typeof c.img !== 'string' || c.img.length > 512 || !IMG_RE.test(c.img))) {
+      return label + '的图片路径不合法（站内相对路径）';
+    }
+    // 发布与回滚时检查当前站点资源。离线备份校验不依赖目标机器的图库。
+    if (checkImages && c.img) {
+      const image = path.join(__dirname, '..', c.img);
+      if (!fsMod.statSync(image, { throwIfNoEntry: false })?.isFile()) return label + '的图片不存在，请选择站内图片或留空';
+    }
+    if (c.alt !== undefined) {
+      if (!c.alt || typeof c.alt !== 'object' || Array.isArray(c.alt)) return label + '的图片说明格式不正确';
+      for (const [lg, text] of Object.entries(c.alt)) {
+        if (!['zh','en','ja'].includes(lg) || typeof text !== 'string' || text.length > 160) {
+          return label + '的图片说明应为中英日文，每种最多 160 字';
+        }
+      }
+    }
     if (c.type && ['rent','sale','custom'].indexOf(c.type) < 0) return '第 ' + (i + 1) + ' 张卡 type 必须是 rent / sale / custom';
     if (c.robot !== undefined && typeof c.robot !== 'boolean') return '第 ' + (i + 1) + ' 张卡 robot 必须是 true/false';
     if (c.models !== undefined) {
@@ -96,4 +120,4 @@ function validateSolutions(list) {
   return null;
 }
 
-module.exports = { getSolutions, saveSolutions, validateSolutions };
+module.exports = { getSolutions, saveSolutions, validateSolutions, version, staleVersion };

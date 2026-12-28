@@ -32,7 +32,7 @@ start index.html
 先生成只含公开文件的发布目录（不要直接上传仓库根目录）：
 
 ```bash
-node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/llms
+node _tools/package-static.mjs   # → dist/：27 页 + assets + robots/sitemap/llms
 ```
 
 `server/`、`_tools/`、`.github/`、`README.md`、`package.json`、`.env*` 不会进入 `dist/`。
@@ -42,7 +42,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 - Vercel / Netlify / Cloudflare Pages：上传 `dist/`。这是纯静态站，没有 `/api/*` 与 `/admin`。
 - 对象存储 + CDN（OSS / S3 / COS）：同步 `dist/`，`index.html` 设为默认首页。
 - Nginx：`root /path/to/dist; try_files $uri $uri/ =404;`；要表单/后台时，另把 `/api/` 反代到 `node server/index.js`（见 §9）。
-- Docker：见 §9，镜像已包含全部 15 页与 API。
+- Docker：见 §9，镜像已包含全部 27 页与 API。
 
 ---
 
@@ -51,13 +51,17 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 ```
 召唤机甲-全球官网/
 ├── index.html                  # 单页官网（全部 7 个板块）
+├── partners.html               # 合作伙伴指南
+├── trade-show-robots.html      # 展会机器人租赁指南
+├── mall-robots.html            # 商场机器人活动指南
+├── hotel-delivery-robots.html  # 酒店配送机器人指南
 ├── privacy.html                # 隐私政策
 ├── terms.html                  # 服务条款
 ├── sla.html                    # 服务等级
 ├── trust.html                  # 信任与资质
 ├── llms.txt                    # LLM 可读站点摘要
-├── en/                         # 路径版英文页（index + 4 个法务页）
-├── ja/                         # 路径版日文页（index + 4 个法务页）
+├── en/                         # 路径版英文页（index + 4 个法务页 + 4 个指南）
+├── ja/                         # 路径版日文页（index + 4 个法务页 + 4 个指南）
 ├── robots.txt                  # 搜索引擎抓取规则
 ├── sitemap.xml                 # 站点地图（含 hreflang）
 │
@@ -74,6 +78,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── project-followup.js     # 独立项目阶段、跟进时间、历史与筛选
 │   ├── advisor-metrics.js      # 第一方咨询事件、匿名关联、去重与保留期
 │   ├── advisor-report.js       # 咨询会话漏斗和有效项目转化口径
+│   ├── lead-filters.js         # 合作方向、跟进日期、线索列表与 CSV 共用筛选
 │   ├── admin-analytics.js      # 看板分析 / 无 Cookie 流量 / 批量操作 / 隐私擦除
 │   ├── admin-data.js           # 数据域：全量导出 / 导入恢复
 │   ├── admin-backups.js        # 备份快照查询与手动触发
@@ -184,12 +189,12 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 |---|------|------|------|
 | — | 导航栏 | — | 固定顶部，滚动后毛玻璃 + 阴影；自动高亮当前板块 |
 | 1 | Hero | `#hero` | 大标题 + **AI 提问条**（原独立区块已并入，见下）+ 场景切换；背景是 4 个真实部署场景自动轮播（慢速推拉 + 交叉淡入 + 换场光扫），可点击接管；可选视频覆盖层 |
-| 2 | 场景解决方案 | `#solutions` | **11 卡自动缓速左滑轮播**（约 60px/s 循环；悬停不暂停，拖拽/滚轮/箭头/键盘接管时暂停，停手 3 秒恢复）。自动滑动驱动在 `assets/js/carousel.js`（`SPEED` 可调），手动交互和卡片数据在 `main.js` 的 `initCarousel`：定制机器人固定第 1 位，其后 6 张行业方案卡 + 4 张机器人卡（人形 / 服务 / AI 互动 / 工业），行业栅格锚点 `#industries`。原独立"机器人生态"板块已并入此轮播 |
+| 2 | 场景解决方案 | #solutions | 默认 7 张方案卡，每 6 秒翻页，可暂停、拖动或用方向键切换。机型区 #robots 独立展示 5 类机器人。场景由后台配置，静态内容作为离线后备。 |
 | 3 | 全球服务网络 | `#network` | 太平洋居中点阵世界地图（中国在左 / 美国在右）+ 中美市场高亮 + 枢纽脉冲 + 网络弧线（中国→四个市场 4 条 + 阿联酋↔沙特 1 条 + 美国国内链 3 条）+ 数据滚动 |
-| 4 | 合作伙伴 | `#partners` | 企业客户 / 机器人服务商双入口 |
+| 4 | 合作伙伴 | `#partners` | 设备、技术、渠道、场地、活动和运维合作入口，企业询价独立 |
 | 5 | 关于我们 | `#company` | 品牌定位声明（非制造商、非商城） |
 | — | 页脚 | — | 品牌 + 四栏导航 + 版权 |
-| — | 联系弹窗 | — | 客户 / 服务商两种模式，含校验 |
+| — | 联系弹窗 | — | 客户 / 合作两种模式，含校验 |
 
 ---
 
@@ -348,6 +353,8 @@ CDN 国家头（`CF-IPCountry` / `X-Vercel-IP-Country` / `X-Country-Code`，无 
 
 ## 6. SEO 清单
 
+合作与场景指南由 `_tools/guide-content.mjs` 提供中英日内容。修改正文或公共资源后运行 `node _tools/bump.mjs` 和 `npm run gen:guides`，同步静态页、结构化数据和 sitemap。只有正文实质变化时才调整 updated 日期。三语首页的标题、描述和 FAQ 需要同时更新词典、静态 HTML 及 JSON-LD，运行 npm run meta:check 核对。
+
 已具备：
 
 - 语义化结构：`<header> <nav> <main> <section> <article> <footer>`，单一 `<h1>`
@@ -482,7 +489,7 @@ docker compose up -d                      # 先在 .env 配 ADMIN_PASSWORD；pro
 ```
 
 > 镜像用显式 COPY 白名单；新增页面或 `en/`、`ja/` 这类语言目录后跑
-> `npm run deploy:manifest`。CI 会拦截 COPY 遗漏，并在容器里逐个请求 15 个 sitemap URL。
+> `npm run deploy:manifest`。CI 会拦截 COPY 遗漏，并在容器里逐个请求 27 个 sitemap URL。
 
 Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效果等同 `node server/index.js`：
 会自动切到项目目录、挑一个可用的 Node、开 8788 端口，关掉黑窗口即停止服务。
@@ -537,9 +544,9 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 
 | 标签页 | 功能 |
 |--------|------|
-| 数据看板 | 流量与线索汇总、小召独立项目转化和匿名咨询会话漏斗 |
-| 线索管理 | 联系表单数据的查询（关键词 + 类型筛选）、状态流转（新→已联系→已成交→已关闭）、删除 |
-| 场景方案 | 官网轮播 11 张方案卡的可视化编辑：名称/描述/标签三语、图片路径、内置视觉样式，支持添加/删除/上下排序，保存即对前台生效；可一键恢复内置默认 |
+| 数据看板 | 今日新增、待跟进、逾期、垃圾拦截、合作方向转化、小召独立项目转化与匿名咨询会话漏斗 |
+| 线索管理 | 按时间、合作方向、跟进状态、负责人或关键词筛选，支持批量指派与安排跟进。CSV 沿用筛选条件，附合作方向及独立项目的阶段与跟进历史。历史未分类的合作线索归入通用合作 |
+| 场景与机型 | 默认 7 张场景卡和 5 张机型卡。支持三语名称、说明和图片替代文本。发布、回滚或导入前检查站内图片。后台保存时校验配置版本，遇到 409 请先保留编辑内容再刷新 |
 | 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则。顶部显示线上链路、熔断状态、回退率与 p50/p95 延迟 |
 | 商品库 | 主库快照（base，只读）+ 官网差异（overrides）：预演与正式同步、历史版本回滚、逐条覆盖编辑（留空=用主库值）、恢复主库值、孤儿差异清理；显示库龄、隔离与孤儿数 |
 | 扩展配置 | 通用 JSON 配置位（`settings.json`），前台可经 `GET /api/settings` 只读消费，用于后续功能扩展 |
@@ -573,7 +580,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 - 全站安全响应头（CSP / X-Frame-Options / nosniff / Referrer-Policy / HSTS / upgrade-insecure-requests）；**API 响应同样携带安全头**（2026-09-21）。后台 `/admin/login`、`/admin` 与 `/api/admin/*` 也已覆盖：HSTS、`frame-ancestors 'none'`、每次响应独立 nonce；`admin-browser.mjs` 用真实 Chrome 验证无 CSP violation、无 JS 异常。
 - **Range/206 断点续传**（2026-09-21）：视频/大文件支持字节区间请求，拖动进度条与移动端按需拉流正常，单次默认最多 1MB。
   CSP 的 `style-src 'unsafe-inline'` 是必需的——图片槽位把 `background-image` 写在 style 属性上；后台的 `script-src-attr` 已收为 `'none'`，客户端不再生成 `onclick`/`onchange` 属性，表格操作走事件委托。
-- 静态服务是 **allowlist**：15 个公开 HTML、`robots.txt` / `sitemap.xml` / `llms.txt`，以及 `assets/` 下白名单扩展名（css/js/图片/视频/字体）；`package.json`、`.github/`、`Dockerfile`、启动脚本、README 等根文件一律 404，路径穿越与反斜杠被拒。
+- 静态服务是 **allowlist**：27 个公开 HTML、`robots.txt` / `sitemap.xml` / `llms.txt`，以及 `assets/` 下白名单扩展名（css/js/图片/视频/字体）；`package.json`、`.github/`、`Dockerfile`、启动脚本、README 等根文件一律 404，路径穿越与反斜杠被拒。
 - 只收集姓名 / 邮箱 / 公司 / 需求四项；IP 只落哈希。对外接第三方（Webhook / LLM）
   都会把你填的内容发出去——上线前请过一遍隐私政策口径。
 - 限频是进程内存实现（重启清零），上公网建议前面再套一层 CDN/网关限流。

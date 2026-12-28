@@ -1321,16 +1321,16 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   var modalEpoch = 0;
   var modalDraftKey = '';
 
-  function setModalMode(m) {
+  function setModalMode(m, role) {
     mode = m === 'partner' ? 'partner' : 'client';
     var P = mode === 'partner';
 
-    $('#modalKind').setAttribute('data-i18n', P ? 'modal.labelPartner' : 'modal.label');
+    $('#modalKind').setAttribute('data-i18n', role ? 'partner.' + role : P ? 'modal.labelPartner' : 'modal.label');
     $('#modalTitle').setAttribute('data-i18n', P ? 'modal.titlePartner' : 'modal.title');
     $('.modal__sub').setAttribute('data-i18n', P ? 'modal.subPartner' : 'modal.sub');
     msgLabel.setAttribute('data-i18n', P ? 'modal.msgPartner' : 'modal.msg');
     $('textarea[name="message"]', contactForm)
-      .setAttribute('data-i18n-placeholder', P ? 'modal.msgPartnerPh' : 'modal.msgPh');
+      .setAttribute('data-i18n-placeholder', role ? 'partner.' + role + '.example' : P ? 'modal.msgPartnerPh' : 'modal.msgPh');
     submitBtn.setAttribute('data-i18n', P ? 'modal.submitPartner' : 'modal.submit');
 
     window.I18N.apply(window.I18N.lang);
@@ -1439,9 +1439,9 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     try { sessionStorage.removeItem(draftKey()); } catch (e) { /* noop */ }
   }
 
-  function openModal(m) {
+  function openModal(m, role) {
     modalEpoch++;
-    setModalMode(m);
+    setModalMode(m, role);
     var key = draftKey();
     if (key !== modalDraftKey) contactForm.reset();
     modalDraftKey = key;
@@ -1487,7 +1487,13 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     });
   });
   $$('[data-open-partner]').forEach(function (b) {
-    b.addEventListener('click', function () { pendingProject = null; window.__smSource = 'partner'; openModal('partner'); });
+    b.addEventListener('click', function () {
+      var role = b.dataset.openPartner;
+      pendingProject = null;
+      // 沿用线索来源区分合作方向，草稿和去重也随来源隔离。
+      window.__smSource = role ? 'partner:' + role : 'partner';
+      openModal('partner', role);
+    });
   });
   $$('[data-close-modal]').forEach(function (b) {
     b.addEventListener('click', closeModal);
@@ -1629,7 +1635,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     if (!ok) {
       var bad = $('.field.is-error input', contactForm);
       if (bad) bad.focus();
-      toast(t(mode === 'partner' ? 'modal.errName' : 'modal.errEmail'));
+      toast(t(bad === nameEl ? 'modal.errName' : 'modal.errEmail'));
       return;
     }
 
@@ -1807,7 +1813,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       next.disabled = track.scrollLeft >= max;
     }
     function go(dir) {
-      track.scrollBy({ left: dir * step(), behavior: 'smooth' });
+      track.scrollBy({ left: dir * step(), behavior: 'auto' });
     }
     prev.addEventListener('click', function () { go(-1); });
     next.addEventListener('click', function () { go(1); });
@@ -1826,7 +1832,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     });
 
     /* 鼠标拖拽滚动：按住卡片即可左右拖。拖拽期间关 smooth 与 snap。
-       （自动缓滑由 index.html 内联脚本驱动，见页面底部） */
+       （自动翻页由 carousel.js 驱动） */
     var dragging = false, moved = false, startX = 0, startLeft = 0;
     track.addEventListener('pointerdown', function (e) {
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
@@ -1848,28 +1854,13 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       dragging = false;
       if (!moved) return;
       track.classList.remove('is-drag');
-      track.scrollTo({ left: Math.round(track.scrollLeft / step()) * step(), behavior: 'smooth' });
+      track.scrollTo({ left: Math.round(track.scrollLeft / step()) * step(), behavior: 'auto' });
     });
     track.addEventListener('click', function (e) {
       if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
     }, true);
 
-    /* 鼠标滚轮横滚：滚轮落在轮播上且未到边缘时，纵向滚动转为横向；
-       到边缘后放行，把滚动交还给页面。触控板原生 deltaX 不受影响。 */
-    track.addEventListener('wheel', function (e) {
-      var max = track.scrollWidth - track.clientWidth - 1;
-      var d = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (!d || (d < 0 && track.scrollLeft <= 1) || (d > 0 && track.scrollLeft >= max)) return;
-      e.preventDefault();
-      track.classList.add('is-drag');      // 复用：关掉 smooth，滚轮才跟手
-      track.scrollLeft += d;
-      clearTimeout(track.__wheelT);
-      track.__wheelT = setTimeout(function () {
-        track.classList.remove('is-drag');
-        track.scrollTo({ left: Math.round(track.scrollLeft / step()) * step(), behavior: 'smooth' });
-      }, 140);
-    }, { passive: false });
-
+    // 横向滚动交给浏览器，纵向滚轮仍可正常浏览下一段。
     update();
   }
 
@@ -2026,19 +2017,13 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     var lang = window.I18N ? window.I18N.lang : 'zh';
     return obj[lang] || obj.zh || obj.en || '';
   };
-  var IMG_DIMS = {
-    'hero-mall.webp': [1920, 1280],
-    'sol-hospitality.webp': [1920, 1417],
-    'sol-events.webp': [1280, 853],
-    'sol-tourism.webp': [1280, 853],
-    'sol-education.webp': [1280, 853],
-    'sol-enterprise.webp': [1280, 853],
-    'eco-ai.webp': [1280, 854],
-    'eco-humanoid.webp': [1280, 720],
-    'eco-service.webp': [1280, 848],
-    'eco-custom.webp': [1280, 854],
-    'eco-industrial.webp': [1280, 853]
-  };
+  // 静态图与后台选图复用同一版本、尺寸和替代文本，避免重复下载。
+  function cardPhoto(path) {
+    for (var i = 0; i < staticCards.length; i++) {
+      var photo = $('img', staticCards[i]);
+      if (photo && new URL(photo.src).pathname === path) return photo;
+    }
+  }
   function cardHTML(c) {
     /* 图片用真实 <img>+alt（图片搜索收录）；.jpg 引用自动换 .webp（转码产物），
        其他扩展名（后台自定义上传）原样保留。data-jpg 记录原路径，
@@ -2053,30 +2038,14 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     }
     var webpSrc = imgSrc.replace(/\.jpg$/, '.webp');
     var cleanWebp = webpSrc.split('?')[0];
-    var base = cleanWebp.split('/').pop();
-    var dim = IMG_DIMS[base];
-    var origImg = !dim && original ? $('img', original) : null;
-    if (origImg && (origImg.getAttribute('src') || '').split('?')[0] === cleanWebp) {
-      var ow = parseInt(origImg.getAttribute('width'), 10);
-      var oh = parseInt(origImg.getAttribute('height'), 10);
-      if (ow > 0 && oh > 0) dim = [ow, oh];
-    }
-    var verSrc = webpSrc;
-    if (webpSrc.indexOf('?') < 0) {
-      for (var si = 0; si < staticCards.length; si++) {
-        var simg = $('img', staticCards[si]);
-        var ssrc = simg ? (simg.getAttribute('src') || '') : '';
-        if (ssrc.split('?')[0] === cleanWebp && ssrc.indexOf('?') >= 0) {
-          verSrc = ssrc;
-          break;
-        }
-      }
-    }
-    var dimAttr = dim ? ' width="' + dim[0] + '" height="' + dim[1] + '"' : '';
+    var photo = cardPhoto(cleanWebp);
+    var verSrc = photo ? photo.getAttribute('src') : webpSrc;
+    var dimAttr = photo ? ' width="' + photo.getAttribute("width") + '" height="' + photo.getAttribute("height") + '"' : '';
+    var alt = (c.alt && c.alt[window.I18N.lang] || '').trim() || pick(c.name);
     var img = imgSrc
       ? '<div class="media__photo"><img src="' + escHTML(verSrc) + '"' +
         (cleanWebp !== imgSrc.split('?')[0] ? ' data-jpg="' + escHTML(imgSrc) + '"' : '') +
-        ' alt="' + escHTML(pick(c.name)) + '"' + dimAttr + ' loading="lazy" decoding="async"></div>'
+        ' alt="' + escHTML(alt) + '"' + dimAttr + ' loading="lazy" decoding="async"></div>'
       : '';
     var flow = c.flow || (original && $('button', original).dataset.flow) || 'other';
     var action = t('directory.' + (c.action || (c.robot ? 'device' : 'ask')));
@@ -2172,6 +2141,24 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     grid.prepend(fragment);
     grid.closest('section').hidden = false;
   }
+  // 新增或更换卡片后同样生效。原图也不可用时保留底层插画。
+  document.addEventListener('error', function (e) {
+    var im = e.target;
+    if (!im.matches || !im.matches('.ind__media img')) return;
+    if (im.dataset.jpg) {
+      var fallback = im.dataset.jpg;
+      delete im.dataset.jpg;
+      im.src = fallback;
+    } else {
+      // 新图缺失时可继续使用旧版场地照片，并切回卡片标题作通用说明。
+      var previous = { 'scene-events.webp': 'sol-events.webp', 'scene-hospitality.webp': 'sol-hospitality.webp' };
+      var file = new URL(im.src).pathname.split('/').pop();
+      if (Object.hasOwn(previous, file)) {
+        im.alt = im.closest('.ind').querySelector('h3').textContent;
+        im.src = new URL(previous[file], im.src).href;
+      } else im.parentElement.hidden = true;
+    }
+  }, true);
   function renderSolutions() {
     var track = $('#solTrack');
     var grid = $('#robotGrid');
@@ -2185,7 +2172,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         $$('[data-i18n]', node).forEach(function (el) { el.textContent = t(el.dataset.i18n); });
         var name = $('h3', node).textContent;
         $('button', node).dataset.name = name;
-        if ($('img', node)) $('img', node).alt = name;
+        // 图片说明允许比卡片标题更具体，静态页保留对应语言的原文。
         node.classList.add('in');
       });
     }
@@ -2217,13 +2204,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     $('.directory a').hidden = $('#robots').hidden;
     track.scrollLeft = 0;
     track.dispatchEvent(new Event('scroll'));
-    /* webp 缺失回退：后台新图只传了 jpg（未转 webp）时自动换回原路径。
-       用外部监听而非内联 onerror——服务器 CSP script-src 'self' 会拦截内联事件 */
-    document.querySelectorAll('.ind img[data-jpg]').forEach(function (im) {
-      im.addEventListener('error', function () {
-        im.src = im.getAttribute('data-jpg');
-      }, { once: true });
-    });
+
   }
   function loadSolutions() {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;

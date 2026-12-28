@@ -37,7 +37,7 @@ async function followupJourney({ id, secondId }) {
   const filter = get('lf');
   filter.value = 'project';
   filter.dispatchEvent(new Event('change', { bubbles: true }));
-  await wait(() => get('row-' + secondId)?.textContent.includes('未指派'), '列表未显示负责人状态');
+  await wait(() => get('row-' + secondId)?.textContent.includes('未分配'), '列表未显示负责人状态');
   const form = get('project-filters');
   form.elements.projectRegion.value = 'Chicago';
   form.elements.projectFlow.value = 'events';

@@ -7,6 +7,15 @@ var PROJECT_STAGE = { needs_info: '待补充', pending_vendor: '待供方', quot
 var CLOSE_REASON = { budget: '预算', timing: '时间或档期', coverage: '地区或交付', scope: '需求匹配', no_response: '未收到回复', alternative: '选择其他方案', other: '其他' };
 var STATUS = { new: '新', contacted: '已联系', won: '已成交', closed: '已关闭' };
 
+var leadRole = 'all', leadStatusFilter = 'all';
+
+function followUpCell(lead) {
+  var date = (lead.nextFollowUpAt || '').slice(0, 10);
+  var flag = lead.followUpState === 'overdue' ? 'chip chip--danger' : lead.followUpState === 'due' ? 'chip chip--warn' : 'hint';
+  var label = lead.followUpState === 'overdue' ? '逾期 · ' + date : lead.followUpState === 'due' ? '今天需跟进' : date;
+  return esc(lead.owner || '未分配') + (label ? '<br><span class="' + flag + '">' + esc(label) + '</span>' : '');
+}
+
 function projectFilters() {
   function select(key, label, choices) {
     return '<label class="form-field">' + label + '<select name="' + key + '"><option value="">全部</option>'
@@ -30,22 +39,27 @@ export function renderLeads() {
   var el = document.getElementById('tab-leads');
   el.innerHTML = '<div class="toolbar">'
     + '<span class="toolbar__group grow-2">'
-    + '<input id="lq" class="grow-2" placeholder="搜索姓名 / 邮箱 / 公司 / 需求 / 项目提交键…" value="' + esc(leadQ) + '"/>'
+    + '<input id="lq" class="grow-2" placeholder="搜索姓名、公司、需求、备注、负责人或编号…" value="' + esc(leadQ) + '"/>'
     + '<select id="lr" class="fixed-120">'
     + ['all:全部时间', 'today:今天', '7d:近7天'].map(function (o) { var p = o.split(':'); return '<option value="' + p[0] + '"' + (leadRange === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
     + '</select>'
     + '<select id="lf" class="fixed-140">'
-    + ['all:全部', 'project:独立项目', 'pending:待跟进', 'overdue:逾期未跟进', 'client:企业客户', 'partner:生态合作', 'spam:垃圾'].map(function (o) { var p = o.split(':'); return '<option value="' + p[0] + '"' + (leadFilter === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
+    + ['all:全部', 'project:独立项目', 'pending:待跟进', 'unassigned:未分配', 'due:今天需跟进', 'overdue:逾期未跟进', 'client:企业客户', 'partner:生态合作', 'spam:垃圾'].map(function (o) { var p = o.split(':'); return '<option value="' + p[0] + '"' + (leadFilter === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
+    + '</select>'
+    + '<select id="lrole" class="lead-role" aria-label="合作方向"><option value="all">全部合作方向</option></select>'
+    + '<select id="lstatus" class="fixed-120" aria-label="线索状态"><option value="all">全部状态</option>'
+    + Object.keys(STATUS).map(function (key) { return '<option value="' + key + '"' + (leadStatusFilter === key ? ' selected' : '') + '>' + STATUS[key] + '</option>'; }).join('')
     + '</select>'
     + '<button class="btn" id="lgo">查询</button>'
+    + '<button class="btn btn--ghost" id="lclear">重置</button>'
     + '</span>'
     + '<span class="toolbar__group"><a class="btn btn--ghost btn--bare" id="lexp" href="/api/admin/leads/export">导出 CSV</a></span>'
     + '</div>'
     + projectFilters()
     + '<div class="batch-bar" id="batchBar">'
     + '<span class="chip chip--info" id="bsel">已选 0 条</span>'
-    + '<select id="bact" class="fixed-140"><option value="status:contacted">设为已联系</option><option value="status:won">设为已成交</option><option value="status:closed">设为已关闭</option><option value="spam:true">标记垃圾</option><option value="spam:false">取消垃圾</option><option value="owner">指派负责人</option></select>'
-    + '<input id="bowner" class="fixed-140" placeholder="负责人（选指派时填）"/>'
+    + '<select id="bact" class="fixed-140"><option value="status:contacted">设为已联系</option><option value="status:won">设为已成交</option><option value="status:closed">设为已关闭</option><option value="spam:true">标记垃圾</option><option value="spam:false">取消垃圾</option><option value="owner">指派负责人</option><option value="followUp">安排跟进</option></select>'
+    + '<input id="bowner" class="fixed-140 is-hidden" maxlength="60" placeholder="负责人"/><input id="bfollow" type="date" class="fixed-140 is-hidden" aria-label="批量跟进日期"/>'
     + '<button type="button" class="btn btn--sm" id="bgo">应用到已选</button>'
     + '</div>'
     + '<div id="ltable"><p class="hint">加载中…</p></div>';
@@ -54,6 +68,7 @@ export function renderLeads() {
   function doSearch() {
     var q = document.getElementById('lq');
     leadQ = q ? q.value.trim() : '';
+    projectForm.hidden = leadFilter !== 'project';
     if (leadFilter === 'project') projectQuery = Object.fromEntries(new FormData(projectForm));
     leadPage = 1;
     loadLeads();
@@ -61,7 +76,8 @@ export function renderLeads() {
   document.getElementById('lgo').onclick = doSearch;
   document.getElementById('lf').onchange = function () {
     leadFilter = this.value;
-    projectForm.hidden = leadFilter !== 'project';
+    if (['client', 'project'].includes(leadFilter)) leadRole = document.getElementById('lrole').value = 'all';
+    if (leadFilter === 'pending') leadStatusFilter = document.getElementById('lstatus').value = 'all';
     doSearch();
   };
   projectForm.onsubmit = function (event) { event.preventDefault(); doSearch(); };
@@ -69,7 +85,26 @@ export function renderLeads() {
     projectForm.querySelectorAll('input, select').forEach(function (field) { field.value = ''; });
     doSearch();
   };
-  document.getElementById('lr').onchange = function () { leadRange = this.value; leadPage = 1; loadLeads(); };
+  document.getElementById('lr').onchange = function () { leadRange = this.value; doSearch(); };
+  document.getElementById('lrole').onchange = function () {
+    leadRole = this.value;
+    if (leadRole !== 'all' && ['client', 'project'].includes(leadFilter)) leadFilter = document.getElementById('lf').value = 'partner';
+    doSearch();
+  };
+  document.getElementById('lstatus').onchange = function () {
+    leadStatusFilter = this.value;
+    if (leadFilter === 'pending' && !['all', 'new'].includes(this.value)) leadFilter = document.getElementById('lf').value = 'all';
+    doSearch();
+  };
+  document.getElementById('lclear').onclick = function () {
+    leadRole = leadStatusFilter = leadFilter = leadRange = 'all';
+    leadQ = ''; leadPage = 1; projectQuery = {};
+    renderLeads();
+  };
+  document.getElementById('bact').onchange = function () {
+    document.getElementById('bowner').classList.toggle('is-hidden', this.value !== 'owner');
+    document.getElementById('bfollow').classList.toggle('is-hidden', this.value !== 'followUp');
+  };
   document.getElementById('lq').addEventListener('keydown', function (e) { if (e.key === 'Enter') { doSearch(); } });
 
   function selectedIds() {
@@ -89,10 +124,14 @@ export function renderLeads() {
     var raw = document.getElementById('bact').value;
     var action, value;
     if (raw === 'owner') { action = 'owner'; value = (document.getElementById('bowner').value || '').trim(); }
+    else if (raw === 'followUp') { action = raw; value = document.getElementById('bfollow').value; }
     else { var parts = raw.split(':'); action = parts[0]; value = action === 'spam' ? (parts[1] === 'true') : parts[1]; }
+    if (value === '') { toast(action === 'owner' ? '请填写负责人' : '请选择跟进日期'); return; }
+    var apply = this;
+    apply.disabled = true;
     api('/api/admin/leads/batch', { method: 'POST', body: JSON.stringify({ ids: ids, action: action, value: value }) })
       .then(function (r) { toast('已更新 ' + r.updated + ' 条' + (r.skipped ? '（跳过 ' + r.skipped + ' 条）' : '')); loadLeads(); })
-      .catch(function (e) { toast(e.message); });
+      .catch(function (e) { toast(e.message); }).finally(function () { apply.disabled = false; });
   };
 
   el.onclick = function (ev) {
@@ -115,7 +154,7 @@ export function renderLeads() {
     }
     if (t && t.hasAttribute && t.hasAttribute('data-lead-chk')) { syncSelCount(); return; }
     var s = t.closest ? t.closest('[data-lead-status]') : null;
-    if (s) leadStatus(s.getAttribute('data-lead-status'), s.value);
+    if (s) leadStatus(s.getAttribute('data-lead-status'), s);
   };
   loadLeads();
 }
@@ -124,29 +163,36 @@ function loadLeads() {
   var el = document.getElementById('ltable');
   var bar = document.getElementById('batchBar');
   if (bar) bar.classList.remove('is-active');
-  var query = new URLSearchParams({ filter: leadFilter, range: leadRange, q: leadQ });
+  if (!el) return;
+  var requestId = ++leadLoadVersion;
+  var qs = new URLSearchParams({ filter: leadFilter, range: leadRange, role: leadRole, status: leadStatusFilter, q: leadQ });
   if (leadFilter === 'project') {
-    Object.entries(projectQuery).forEach(function ([key, value]) { if (value.trim()) query.set(key, value.trim()); });
+    Object.entries(projectQuery).forEach(function ([key, value]) { if (value.trim()) qs.set(key, value.trim()); });
   }
-  var qs = query.toString();
-  var requestVersion = ++leadLoadVersion;
+  el.innerHTML = '<p class="hint" role="status">查询中…</p>';
   var exp = document.getElementById('lexp');
   if (exp) exp.href = '/api/admin/leads/export?' + qs;
   api('/api/admin/leads?' + qs + '&page=' + encodeURIComponent(leadPage)).then(function (r) {
-    if (requestVersion !== leadLoadVersion) return;
+    if (requestId !== leadLoadVersion || !el.isConnected) return;
+    var roles = document.getElementById('lrole');
+    roles.replaceChildren(new Option('全部合作方向', 'all'));
+    Object.entries(r.partnerRoles).forEach(function ([key, label]) { roles.add(new Option(label, key)); });
+    roles.value = leadRole;
     leadPage = r.page || 1; leadPages = r.pages || 1;
     leadCache = r.leads;
-    if (!r.leads.length) { el.innerHTML = '<div class="panel"><p class="empty-state">没有符合条件的线索。</p></div>'; return; }
-    el.innerHTML = '<div class="table-wrap"><table class="table">'
+    var archiveNote = r.archivedIncluded === false && r.archived > 0
+      ? '<p class="archive-note">另有 ' + r.archived + ' 条历史线索超过列表合并阈值，请用「导出 CSV」查看。</p>' : '';
+    if (!r.leads.length) { el.innerHTML = '<div class="panel"><p class="empty-state">没有符合条件的线索。</p></div>' + archiveNote; return; }
+    el.innerHTML = '<p class="hint" role="status">共 ' + r.total + ' 条线索</p>' + '<div class="table-wrap"><table class="table">'
       + '<thead><tr><th><input type="checkbox" id="chkAll" aria-label="全选"/></th>'
-      + ['时间', '姓名', '邮箱', '公司', '需求', '类型', '语言', '状态', '操作'].map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + ['时间', '姓名 / 公司', '邮箱', '需求', '类型', '语言', '负责人 / 跟进', '状态', '操作'].map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>'
       + r.leads.map(function (l) {
         var spamBadge = l.spam ? ' <span class="badge badge--danger">垃圾</span>' : '';
         var projBadge = (l.project || l.recordType === 'project') ? ' <span class="chip chip--info">项目</span>' : '';
         var archBadge = l.archived ? ' <span class="badge badge--warn">归档</span>' : '';
         var chkCell = l.archived ? '<td></td>' : '<td><input type="checkbox" data-lead-chk="' + esc(l.id) + '" aria-label="选择线索"/></td>';
         var statusCell = l.archived
-          ? '<span class="cell-muted">' + (STATUS[l.status] || l.status || '—') + '</span>'
+          ? '<span class="cell-muted">' + esc(STATUS[l.status] || l.status || '—') + '</span>'
           : '<select class="select-status" data-lead-status="' + esc(l.id) + '">'
             + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '"' + (l.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('')
             + '</select>';
@@ -156,29 +202,24 @@ function loadLeads() {
         return '<tr id="row-' + esc(l.id) + '">'
           + chkCell
           + '<td class="nowrap cell-muted">' + esc((l.receivedAt || '').slice(0, 16).replace('T', ' ')) + '</td>'
-          + '<td class="nowrap">' + esc(l.name) + projBadge + spamBadge + archBadge + '</td>'
+          + '<td>' + esc(l.name) + projBadge + spamBadge + archBadge + (l.company ? '<br><span class="hint">' + esc(l.company) + '</span>' : '') + '</td>'
           + '<td>' + esc(l.email) + '</td>'
-          + '<td>' + esc(l.company || '—') + '</td>'
           + '<td class="cell-message">' + esc(l.message || '—') + '</td>'
-          + '<td class="nowrap">' + (l.kind === 'partner' ? '合作' : '客户') + '</td>'
+          + '<td class="nowrap">' + (l.kind === 'partner' ? esc(l.partnerRole || '通用合作') : '客户') + '</td>'
           + '<td class="nowrap">' + esc(l.lang || '') + '</td>'
+          + '<td class="lead-follow">' + followUpCell(l) + '</td>'
           + '<td class="nowrap">' + statusCell + (projBadge && leadFilter === 'project'
-            ? '<div class="cell-muted">' + esc(PROJECT_STAGE[l.projectStage] || '阶段未设置')
-              + ' ｜ ' + esc(l.owner || '未指派') + '</div>'
-              + '<div class="cell-muted">下次跟进 ' + esc((l.nextFollowUpAt || '').slice(0, 10) || '未设置') + '</div>'
-            : '') + '</td>'
+            ? '<div class="cell-muted" data-project-stage>' + esc(PROJECT_STAGE[l.projectStage] || '阶段未设置') + '</div>' : '') + '</td>'
           + '<td class="nowrap">' + actionCell + '</td>'
           + '</tr>';
       }).join('') + '</tbody></table></div>'
-      + ((r.archivedIncluded === false && r.archived > 0)
-        ? '<p class="archive-note">另有 ' + r.archived + ' 条历史线索在归档文件中（' + (r.archivedBytes / 1048576).toFixed(1) + 'MB，超过列表合并阈值 4MB），请用「导出 CSV」查看。</p>'
-        : '')
+      + archiveNote
       + (leadPages > 1 ? '<div class="pager">'
         + '<button class="btn btn--ghost btn--sm" ' + (leadPage <= 1 ? 'disabled' : '') + ' data-lead-page="' + (leadPage - 1) + '">‹ 上一页</button>'
         + '<span class="pager__info">第 ' + leadPage + ' / ' + leadPages + ' 页 · 共 ' + r.total + ' 条</span>'
         + '<button class="btn btn--ghost btn--sm" ' + (leadPage >= leadPages ? 'disabled' : '') + ' data-lead-page="' + (leadPage + 1) + '">下一页 ›</button>'
         + '</div>' : '');
-  }).catch(function (e) { if (requestVersion === leadLoadVersion) el.innerHTML = '<p class="danger">' + esc(e.message) + '</p>'; });
+  }).catch(function (e) { if (requestId === leadLoadVersion) el.innerHTML = '<p class="danger">' + esc(e.message) + '</p>'; });
 }
 
 var projectFieldNames = {
@@ -257,7 +298,7 @@ function leadExpand(id) {
     + '<label class="form-field grow">地区<input id="region-' + esc(id) + '" value="' + esc(lead.region || '') + '" placeholder="如 德国/柏林"/></label>'
     + '<label class="form-field grow">下次跟进<input type="date" id="follow-' + esc(id) + '" value="' + esc((lead.nextFollowUpAt || '').slice(0, 10)) + '"/></label>'
     + '</div>'
-    + '<div><b>跟进备注：</b><br><textarea id="note-' + esc(id) + '" class="note-input" rows="3">' + esc(lead.note || '') + '</textarea>'
+    + '<div><b>跟进备注：</b><br><textarea id="note-' + esc(id) + '" class="note-input" rows="3" maxlength="1000">' + esc(lead.note || '') + '</textarea>'
     + '<button class="btn btn--sm note-save" data-lead-note="' + esc(id) + '">保存备注</button></div>'
     + '</div></div></td>';
   var row1 = document.getElementById('row-' + id); if (row1) row1.after(tr);
@@ -275,7 +316,8 @@ function leadNote(id) {
   var payload = { id: id, note: note };
   if (ownerEl) payload.owner = ownerEl.value.trim();
   if (regionEl) payload.region = regionEl.value.trim();
-  if (followEl) payload.nextFollowUpAt = followEl.value.trim();
+  // 编辑其他字段时保留旧的精确跟进时间。
+  if (followEl && followEl.value !== followEl.defaultValue) payload.nextFollowUpAt = followEl.value;
   if (stageEl) payload.projectStage = stageEl.value;
   if (closeEl) payload.closeReason = closeEl.value;
   var btn = document.querySelector('[data-lead-note="' + CSS.escape(id) + '"]');
@@ -283,6 +325,7 @@ function leadNote(id) {
   api('/api/admin/leads/update', { method: 'POST', body: JSON.stringify(payload) }).then(function (r) {
     applyLeadResponse(id, r);
     if (closeEl) closeEl.value = r.lead.closeReason || '';
+    if (followEl && payload.nextFollowUpAt !== undefined) followEl.defaultValue = payload.nextFollowUpAt;
     toast(r && r.archived ? '已保存（线索已归档）' : '备注与跟进信息已保存');
   }).catch(function (e) { toast(e.message); }).finally(function () {
     var lead = leadCache.find(function (item) { return item.id === id; });
@@ -294,6 +337,11 @@ function applyLeadResponse(id, result) {
   var lead = leadCache.find(function (item) { return item.id === id; });
   if (!lead || !result.lead) return;
   Object.assign(lead, result.lead, { archived: !!result.archived });
+  var row = document.getElementById('row-' + id);
+  var follow = row?.querySelector('.lead-follow');
+  if (follow) follow.innerHTML = followUpCell(lead);
+  var stage = row?.querySelector('[data-project-stage]');
+  if (stage) stage.textContent = PROJECT_STAGE[lead.projectStage] || '阶段未设置';
   var milestones = document.getElementById('pmilestones-' + id);
   if (milestones) milestones.innerHTML = projectFollowupHtml(lead);
   if (lead.archived) {
@@ -304,11 +352,17 @@ function applyLeadResponse(id, result) {
 }
 
 function leadPageGo(p) { leadPage = Math.max(1, p); loadLeads(); }
-function leadStatus(id, status) {
+function leadStatus(id, select) {
+  var status = select.value;
+  var current = leadCache.find(function (l) { return l.id === id; });
+  select.disabled = true;
   api('/api/admin/leads/update', { method: 'POST', body: JSON.stringify({ id: id, status: status }) }).then(function (r) {
     applyLeadResponse(id, r);
     toast(r && r.archived ? '状态已更新（线索已归档）' : '状态已更新');
-  }).catch(function (e) { toast(e.message); });
+  }).catch(function (e) {
+    select.value = current && current.status || 'new';
+    toast(e.message);
+  }).finally(function () { select.disabled = false; });
 }
 function leadDelete(id) {
   if (!confirm('确认删除这条线索？不可恢复。')) return;

@@ -8,7 +8,7 @@
 
   <url>
     <loc>https://www.summonmecha.com/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/"/>
@@ -20,7 +20,7 @@
   <!-- 信任与合规：主体、资质、交付流程、案例、团队、第三方核验入口 -->
   <url>
     <loc>https://www.summonmecha.com/trust.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trust.html"/>
@@ -44,7 +44,7 @@
   <!-- 隐私与数据保护 -->
   <url>
     <loc>https://www.summonmecha.com/privacy.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/privacy.html"/>
@@ -66,7 +66,7 @@
   </url>
   <url>
     <loc>https://www.summonmecha.com/en/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/"/>
@@ -76,7 +76,7 @@
   </url>
   <url>
     <loc>https://www.summonmecha.com/ja/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/"/>
@@ -88,7 +88,7 @@
   <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
   <url>
     <loc>https://www.summonmecha.com/en/trust.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trust.html"/>
@@ -110,7 +110,7 @@
   <!-- en 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
   <url>
     <loc>https://www.summonmecha.com/en/privacy.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/privacy.html"/>
@@ -132,7 +132,7 @@
   <!-- ja 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
   <url>
     <loc>https://www.summonmecha.com/ja/trust.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trust.html"/>
@@ -154,7 +154,7 @@
   <!-- ja 版法务页（由 _tools/gen-doc-lang.mjs 生成） -->
   <url>
     <loc>https://www.summonmecha.com/ja/privacy.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/privacy.html"/>
@@ -172,5 +172,103 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/terms.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/terms.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/terms.html"/>
+  </url>
+
+  <!-- gen-guides -->
+  <url>
+    <loc>https://www.summonmecha.com/partners.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/partners.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/partners.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/partners.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/partners.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/en/partners.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/partners.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/partners.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/partners.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/partners.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/ja/partners.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/partners.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/partners.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/partners.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/partners.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/trade-show-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/trade-show-robots.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/en/trade-show-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/trade-show-robots.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/ja/trade-show-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/trade-show-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/trade-show-robots.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/mall-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/mall-robots.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/en/mall-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/mall-robots.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/ja/mall-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/mall-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/mall-robots.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/hotel-delivery-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/hotel-delivery-robots.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/en/hotel-delivery-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/hotel-delivery-robots.html" />
+  </url>
+  <url>
+    <loc>https://www.summonmecha.com/ja/hotel-delivery-robots.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.summonmecha.com/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.summonmecha.com/en/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://www.summonmecha.com/ja/hotel-delivery-robots.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.summonmecha.com/hotel-delivery-robots.html" />
   </url>
 </urlset>

@@ -57,7 +57,7 @@ function fileOf(lang, page) {
   if (page === 'index') return lang === 'zh' ? 'index.html' : lang + '/index.html';
   return lang === 'zh' ? page + '.html' : lang + '/' + page + '.html';
 }
-const PAGE_NAMES = ['index', ...DOCS];
+const PAGE_NAMES = ['index', ...DOCS, 'partners', 'trade-show-robots', 'mall-robots', 'hotel-delivery-robots'];
 
 /* ── 公开页面枚举：根目录 + en/ + ja/ 一层，排除工具与备份 ── */
 const EXCLUDE = /^(?:_tools|_scaffold-backup|\.shots|server|\.git|node_modules)\//;
@@ -224,7 +224,7 @@ function crawlDecision(agent, requestPath) {
   return !rules.length || rules[0].directive === 'allow';
 }
 for (const agent of ['UnknownBot', 'Googlebot', 'OAI-SearchBot', 'ChatGPT-User', 'Bytespider', 'DeepSeekBot']) {
-  for (const route of ['/', '/en/', '/ja/', '/trust.html', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt']) {
+  for (const route of [...sitemapLocs.map(loc => new URL(loc).pathname), '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt']) {
     check('GEO crawl allowed: ' + agent + ' ' + route, crawlDecision(agent, route));
   }
   for (const route of ['/admin', '/api/contact', '/server/index.js', '/_tools/check.mjs', '/docs/MAIN-CONTRACT.md', '/.git/config', '/.env.example']) {

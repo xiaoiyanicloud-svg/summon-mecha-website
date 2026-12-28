@@ -232,6 +232,14 @@ details.fold[open] summary.fold__sum{border-bottom:1px solid #e2e8f0;color:#0f17
 .grow-220{flex:1;min-width:220px}
 .fixed-120{flex:0 0 120px}
 .fixed-140{flex:0 0 140px}
+.lead-role{flex:0 0 170px}
+.lead-follow{min-width:112px;max-width:170px;overflow-wrap:anywhere}
+#ltable>.hint{margin:0 0 8px}
+@media(max-width:640px){
+  #tab-leads .toolbar__group{flex-basis:100%;min-width:0}
+  #tab-leads .toolbar select{flex:1 1 40%;min-width:0}
+  #tab-leads .toolbar input{flex-basis:100%;min-width:0}
+}
 .fixed-200{flex:0 0 200px;min-width:160px}
 .fixed-none{flex:none}
 .min-110{min-width:110px}

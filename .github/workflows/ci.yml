@@ -47,7 +47,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8788/api/health
 
-      - name: 容器内 15 个 sitemap URL 必须全 200
+      - name: 容器内 27 个 sitemap URL 必须全 200
         run: |
           set -euo pipefail
           urls=$(grep -o '<loc>[^<]*</loc>' sitemap.xml | sed -E 's#</?loc>##g')
@@ -61,7 +61,7 @@ jobs:
             n=$((n+1))
           done
           echo "checked $n URLs"
-          [ "$n" -eq 15 ]
+          [ "$n" -eq 27 ]
 
       - name: compose 变量真的进入容器（非默认值）
         run: |

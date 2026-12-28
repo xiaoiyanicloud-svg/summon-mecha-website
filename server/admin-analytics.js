@@ -11,6 +11,8 @@ const { send, logAct, readBody } = require('./admin-shared');
 const { applyFollowup } = require('./project-followup');
 const advisorReport = require('./advisor-report');
 
+const { partnerLabel, validFollowUp } = require('./lead-filters');
+
 async function handle(req, res, pathname, ip) {
   if (pathname === '/api/admin/traffic' && req.method === 'GET') {
     const url = new URL(req.url, 'http://x');
@@ -31,6 +33,7 @@ async function handle(req, res, pathname, ip) {
     const includeArchived = archInfo.bytes <= config.ADMIN_ARCHIVE_INLINE_MAX;
     const rows = includeArchived ? store.readAllLeads() : store.readLeads();
     const byLang = Object.create(null);
+    const byPartnerRole = Object.create(null);
     const byKind = Object.create(null);
     const bySource = Object.create(null);
     const byHost = Object.create(null);
@@ -51,6 +54,7 @@ async function handle(req, res, pathname, ip) {
       const won = st === 'won';
       bump(byLang, l.lang || 'zh', won);
       bump(byKind, l.kind || 'client', won);
+      if (l.kind === 'partner') bump(byPartnerRole, partnerLabel(l), won);
       bump(bySource, l.source || 'contact', won);
       if (l.referrer) {
         try {
@@ -72,6 +76,7 @@ async function handle(req, res, pathname, ip) {
       byStatus: byStatus,
       byLang: toList(byLang, 10),
       byKind: toList(byKind, 10),
+      byPartnerRole: toList(byPartnerRole, 7),
       bySource: toList(bySource, 12),
       byReferrerHost: toList(byHost, 10),
       ai: observability.aiStatus(),
@@ -80,7 +85,8 @@ async function handle(req, res, pathname, ip) {
 
   if (pathname === '/api/admin/leads/batch' && req.method === 'POST') {
     const body = await readBody(req, res); if (body === null) return true;
-    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String).filter(Boolean))].slice(0, 200) : [];
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String).filter(Boolean))] : [];
+    if (ids.length > 200) return send(res, 400, { error: '一次最多批量处理 200 条线索' });
     if (!ids.length) return send(res, 400, { error: 'ids required' });
     const action = String(body.action || '');
     const patchBase = {};
@@ -88,9 +94,14 @@ async function handle(req, res, pathname, ip) {
       if (['new', 'contacted', 'won', 'closed'].indexOf(body.value) < 0) return send(res, 400, { error: 'invalid status' });
       patchBase.status = body.value;
     } else if (action === 'spam') {
-      patchBase.spam = !!body.value;
+      if (typeof body.value !== 'boolean') return send(res, 400, { error: 'invalid spam flag' });
+      patchBase.spam = body.value;
+    } else if (action === 'followUp') {
+      if (!validFollowUp(body.value)) return send(res, 400, { error: '请选择有效的跟进日期' });
+      patchBase.nextFollowUpAt = body.value;
     } else if (action === 'owner') {
-      patchBase.owner = String(body.value || '').trim().slice(0, 60);
+      if (typeof body.value !== 'string' || !body.value.trim() || body.value.trim().length > 60) return send(res, 400, { error: '请输入负责人，最多 60 字' });
+      patchBase.owner = body.value.trim();
     } else {
       return send(res, 400, { error: 'invalid action' });
     }

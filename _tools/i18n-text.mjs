@@ -103,7 +103,8 @@ function referencedKeys() {
   const files = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.git' || e.name === 'node_modules' || e.name === '.shots' || e.name.startsWith('_')) continue;
+      // dist 内也有一份词典，不能把构建产物里的键定义当成实际引用。
+      if (e.name === '.git' || e.name === 'node_modules' || e.name === '.shots' || e.name === 'dist' || e.name.startsWith('_')) continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
       else if (/\.(html|js|mjs)$/.test(e.name) && !p.includes('_tools')) files.push(p);
@@ -118,7 +119,11 @@ function referencedKeys() {
   return { blob, count: files.length };
 }
 const { blob } = referencedKeys();
-const isReferenced = (k) => blob.includes("'" + k + "'") || blob.includes('"' + k + '"');
+const isReferenced = (k) => {
+  const example = /^partner\.([a-z]+)\.example$/.exec(k);
+  if (example && blob.includes("'partner.' + role + '.example'") && blob.includes('data-open-partner="' + example[1] + '"')) return true;
+  return blob.includes("'" + k + "'") || blob.includes('"' + k + '"');
+};
 
 /* ── 2. 抽静态页里的 [data-i18n] 元素 ── */
 function extract(html) {

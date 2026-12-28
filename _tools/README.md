@@ -23,15 +23,16 @@
 | `deploy-manifest.mjs` | Dockerfile COPY 清单覆盖所有公开页面 |
 | `package-static.mjs` | 生成/校验 `dist` 发布包 allowlist |
 | `repo-hygiene.mjs` | 脚手架备份、未引用资源、仓库卫生 |
+| `gen-guides.mjs` / `guide-content.mjs` | 合作与场景指南三语源文、静态页和 sitemap 生成与比对 |
 | `gen-doc-lang.mjs` | 法务页三语生成与 `--check` |
 | `i18n-lock.mjs` | 三语结构锁 |
 | `i18n-text.mjs` | 三语文案一致性 |
-| `i18n-meta.mjs` | 三语头部元信息 |
+| `i18n-meta.mjs` | 三语页面元信息、分享摘要、首页问答和默认方案卡与结构化数据的一致性 |
 | `url-gate.mjs` | URL / sitemap / 页面闭环 |
 | `offsite-backup.mjs` | 异地备份与 `--self-test` |
 | `config-gate.mjs` | 环境变量、`.env.example`、compose 三处对齐 |
 | `static-allowlist.mjs` | 公开静态文件 allowlist |
-| `public-style-gate.mjs` | 公共 CSP `style-src 'self'`、15 页无内联样式、404 走公共 CSS、后台 unsafe-inline 残余显式化 |
+| `public-style-gate.mjs` | 公共 CSP `style-src 'self'`、27 页无内联样式、404 走公共 CSS、后台 unsafe-inline 残余显式化 |
 | `hardening.mjs` | 安全头、路径、限频、畸形输入回归（80 项） |
 | `html-cache-gate.mjs` | HTML ETag / 变体缓存签名 |
 | `store-regress.mjs` | 线索写入、归档、快照、恢复、轮换回归（68 项） |
@@ -53,7 +54,7 @@
 | `advisor-operations-browser.mjs` | 由 admin-browser --evidence-only 或 --operations-only 调用，使用空目录验收运营表单 |
 | `advisor-consent-browser.mjs` | 由 admin-browser --model-only 调用，使用本地返回值验收三语选择与模型建议 |
 | `project-followup-browser.mjs` | 由 admin-browser --followup-only 调用，实测项目首联、报价、阶段回退、组合筛选和 CSV |
-| `advisor-gate.mjs` | 小召三语评估与业务断言（单独运行，合成资料与临时目录） |
+| `advisor-gate.mjs` | 小召三语评估、首页 9 条示例回放与业务断言（单独运行，合成资料与临时目录） |
 | `advisor-replay.mjs` | 72 条三语真实咨询回放与 8 项模型防护，使用固定空目录与临时数据 |
 | `advisor-knowledge-gate.mjs` | 合成目录与资料测选型、技能覆盖、整段档期及参考费用 |
 | `advisor-model-gate.mjs` | 回环模拟顾问模型，验证语义防护、独立配置、协议、降级、选择和配额 |

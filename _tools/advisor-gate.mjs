@@ -18,6 +18,23 @@ const { ALLOWED_FACTS } = require('../server/advisor/facts');
 const { lookupCatalogModel } = require('../server/advisor/planner');
 const { save } = require('../server/advisor/knowledge');
 try {
+  // 首页示例会直接发起咨询。用实际词典回放，防止改文案后问错场景或凭空指定机型。
+  const copy = require('../server/dochead').loadDict();
+  for (const lang of ['zh', 'en', 'ja']) {
+    for (const [key, flow, city, quantity, days] of [
+      ['summon.s1', 'retail', 'New York', 1, 2],
+      ['summon.s2', 'hospitality', 'Dubai', undefined, undefined],
+      ['summon.s3', 'events', 'Berlin', 1, 3],
+    ]) {
+      const original = copy[lang][key];
+      const result = await runTurn({ lang, original, utterance: original, market: 'global' });
+      const facts = result.confirmed;
+      assert.deepEqual([result.flow, facts.city, facts.quantity, facts.durationDays, facts.model],
+        [flow, city, quantity, days, undefined], lang + ' ' + key);
+    }
+  }
+  console.log('✓ 三语首页 9 条示例的场景、城市、台数、天数和机型通过');
+
   const productRows = Array.from({ length: 1000 }, (_, i) => ({
     id: 'product-' + (i + 1), sku: 'sku-' + (i + 1), name: { zh: '设备' + (i + 1), en: 'Robot ' + (i + 1), ja: '機材' + (i + 1) },
   }));

@@ -1,8 +1,8 @@
 # SUMMON MECHA 召唤机甲
 
-> Global commercial robotics scenario service operator (NOT a manufacturer, NOT a marketplace).
-> 全球商用机器人场景服务品牌运营商（非制造商、非商城）。
-> One sentence: Tell us your scenario; we match, deploy, and operate robots on site with local partners.
+> SUMMON MECHA arranges commercial robot rentals, sales, custom development and on-site support. Partner manufacturers supply the robots.
+> 召唤机甲为企业提供机器人租赁、采购、定制开发和现场运维，设备来自合作厂商。
+> SUMMON MECHAは、業務用ロボットのレンタル・購入、機能開発、現地での導入と運用を支援します。
 
 - **Legal Entity / 公司全称**: 召唤机甲（上海）科技有限公司
 - **Unified Social Credit Code / 统一社会信用代码**: 91310000MAEERX1922
@@ -15,23 +15,38 @@
 - **Founder LinkedIn**: https://www.linkedin.com/in/sol-xiao-19258b436
 - **Languages / 语言**: 简体中文 (`/`) · English (`/en/`) · 日本語 (`/ja/`)
 - **Full Reference / 完整参考**: https://www.summonmecha.com/llms-full.txt
-- **Last Updated**: 2026-12-25
+- **Last Updated**: 2026-12-28
 
 ## What We Do / 我们做什么
 
-- **Robot Rental (1-day minimum) / 机器人租赁（一天起租）**: Short-term rentals for events, trade shows, hotels, and malls; long-term residencies billed by period; includes deployment, operators, and remote ops.
-- **AI Requirement Matching / AI 需求匹配**: Natural-language scenario intake producing a structured robot configuration and deployment framework (local rule engine by default; no third-party LLM transfer unless explicitly enabled).
-- **Scenario Solutions / 场景解决方案**: 7 default scenario packages — retail, hospitality, exhibitions/trade shows, cultural tourism, education & research, corporate events/stage shows, and robot skills & custom development.
-- **Robot Matrix / 机器人矩阵**: Humanoid, AI interactive, service, custom, and industrial robots (plus quadruped, floorcare, and AMR options).
-- **Custom Development / 机器人定制与二次开发**: Appearance livery, voice scripts, interactive flows, and API integration tailored to the brand.
+- **Rent or buy / 租赁与采购** Event rentals start at one day. For ongoing use, compare rental with purchase, setup, training, maintenance and spares over the same period.
+- **Project inquiries / 项目询价** Share the city, dates, daily hours and task. The website assistant helps draft requirements. An advisor verifies equipment, staffing, dates and costs after submission.
+- **Response times / 首次联系** Project inquiries receive a reply within one business day. Partnership inquiries receive a reply within two business days. These are contact times. Availability and pricing require a separate check.
+- **Pricing / 费用** Quotes break out equipment, transport, deployment, operator shifts, support and custom work as applicable. For standard projects, the two-week deployment period begins when the contract takes effect.
+- **Use cases / 应用场景** Mall events, hotel deliveries, trade shows, visitor tours, education and research, live events, and custom software for existing robots.
+- **Robot types / 机器人类型** Humanoid, AI interactive, service, custom and industrial robots. The directory also covers quadrupeds, floor cleaning and mobile robots.
+- **Custom development / 定制开发** Share the model, firmware and task so an advisor can assess interfaces and plan hardware tests.
 - **Global Service Network / 全球服务网络**: "7 countries, 51+ cities" — HQ & direct team in China (Shanghai); certified local delivery partners in the US (SF, LA, Austin, DFW, Houston, NY), Japan (Tokyo), Singapore, UAE (Dubai), Saudi Arabia (Riyadh), and Germany (Berlin).
+
+## Robotics partnerships and project guides / 合作与项目指南
+
+Equipment suppliers, software developers, integrators, distributors, venues and event agencies can participate alongside local operators. A local delivery team is optional for these other roles. Specific responsibilities, fees and availability are agreed per project.
+
+有一款机型、一项技术或一个场地，都可以和我们一起做项目。没有本地交付团队也欢迎洽谈。
+
+機体や技術の提供、会場の活用、案件のご紹介など、現地での運用チームがなくてもご相談いただけます。
+
+- [查看合作指南](https://www.summonmecha.com/partners.html) · [Partnership guide](https://www.summonmecha.com/en/partners.html) · [提携ガイド](https://www.summonmecha.com/ja/partners.html)
+- [展会机器人租赁](https://www.summonmecha.com/trade-show-robots.html) · [Trade show robot rental](https://www.summonmecha.com/en/trade-show-robots.html) · [展示会のロボットレンタル](https://www.summonmecha.com/ja/trade-show-robots.html)
+- [商场机器人互动](https://www.summonmecha.com/mall-robots.html) · [Mall robot events](https://www.summonmecha.com/en/mall-robots.html) · [商業施設のイベント](https://www.summonmecha.com/ja/mall-robots.html)
+- [酒店机器人配送](https://www.summonmecha.com/hotel-delivery-robots.html) · [Hotel robot delivery](https://www.summonmecha.com/en/hotel-delivery-robots.html) · [ホテルの館内配送](https://www.summonmecha.com/ja/hotel-delivery-robots.html)
 
 ## Key Pages / 关键页面
 
-- [首页（中文）](https://www.summonmecha.com/): AI 需求匹配、7 个场景方案、5 类机器人、15 条 FAQ
-- [Home (English)](https://www.summonmecha.com/en/): Full English homepage with 15 localized FAQs
-- [ホームページ（日本語）](https://www.summonmecha.com/ja/): 日本語トップページ（FAQ 15 問収録）
-- [Full AI Context (llms-full.txt)](https://www.summonmecha.com/llms-full.txt): Complete bilingual entity facts, scenario catalog, delivery blueprints (examples), and 15 FAQ Q&As
+- [首页（中文）](https://www.summonmecha.com/): 需求整理、7 个场景方案、5 类机器人、16 条 FAQ
+- [Home (English)](https://www.summonmecha.com/en/): Full English homepage with 16 localized FAQs
+- [ホームページ（日本語）](https://www.summonmecha.com/ja/): 日本語トップページ（FAQ 16 問収録）
+- [Full AI Context (llms-full.txt)](https://www.summonmecha.com/llms-full.txt): Complete bilingual entity facts, scenario catalog, delivery blueprints (examples), and 16 FAQ Q&As
 - [Trust & Compliance / 信任与合规](https://www.summonmecha.com/trust.html) · [EN](https://www.summonmecha.com/en/trust.html) · [JA](https://www.summonmecha.com/ja/trust.html)
 - [SLA & Assurance / 履约保障](https://www.summonmecha.com/sla.html) · [EN](https://www.summonmecha.com/en/sla.html) · [JA](https://www.summonmecha.com/ja/sla.html)
 - [Privacy / 隐私与数据保护](https://www.summonmecha.com/privacy.html) · [EN](https://www.summonmecha.com/en/privacy.html) · [JA](https://www.summonmecha.com/ja/privacy.html)
@@ -39,7 +54,7 @@
 
 ## Source notes and scope / 来源与事实边界
 
-- The company describes its business as a **commercial robotics scenario service operator**, not a robot manufacturer or e-commerce marketplace. See https://www.summonmecha.com/ for its public service description.
+- The company provides deployment services and helps customers rent or buy robots from partner manufacturers. See https://www.summonmecha.com/terms.html for the scope of services.
 - The stated coverage of **"7 countries, 51+ cities"** is company-reported, not independently verified here. The named locations are examples. China is HQ with direct staff; the other listed countries use local delivery partners. Actual availability depends on the city, equipment and project.
 - Company registration and ICP information are listed on https://www.summonmecha.com/trust.html; these are separate from customer outcomes and delivery performance.
 - The public trust and SLA pages explain the available evidence and terms: https://www.summonmecha.com/trust.html and https://www.summonmecha.com/sla.html. Pricing, insurance, service levels and availability depend on actual project terms; examples are not verified client cases.
