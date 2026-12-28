@@ -13,6 +13,7 @@ const { clientIp } = require('../net');
 const { send, readJsonBody } = require('../http');
 const products = require('../products');
 const observability = require('../observability');
+const metrics = require('../advisor-metrics');
 const aiConfig = require('../ai-config');
 const { extractLocal } = require('./extract-local');
 const { extractWithLlm } = require('./extract-llm');
@@ -157,6 +158,7 @@ async function runTurn(body, opt) {
 }
 
 function mount(req, res, pathname) {
+  if (pathname === '/api/advisor/events') { metrics.handle(req, res); return true; }
   if (pathname !== '/api/advisor/turn') return false;
   const origin = req.headers.origin;
   let matchingOrigin = !origin;

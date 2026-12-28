@@ -155,8 +155,6 @@ function route(req, res) {
     return handleContact.handleRequest(req, res);
   }
 
-  if (pathname === '/api/advisor/events') return advisorMetrics.handle(req, res);
-
   /* D3: 前端错误上报（填补"后端挂了无感知"的反向盲区：前端 JS 故障可观测） */
   if (pathname === '/api/log' && req.method === 'POST') {
     if (gate(res, 'log', req, 20, 60000, config.LOG_GLOBAL_MAX)) return;
@@ -228,8 +226,6 @@ async function backupData() {
   } catch (e) { console.error('[backup]', e.message); }
 }
 setInterval(function () { backupData(); }, 24 * 3600 * 1000).unref();
-setInterval(advisorMetrics.maintain, 3600000).unref();
-setImmediate(advisorMetrics.maintain);
 
 /* ── 最后一道防线 ──
    这是个无状态静态服务：单个请求的异常没有理由拖死整站，所以先记日志、继续服务。
@@ -322,6 +318,7 @@ try {
 }
 
 server.listen(PORT, function () {
+  advisorMetrics.startMaintenance();
   console.log('SUMMON MECHA server → http://localhost:' + PORT);
   console.log('管理后台         → http://localhost:' + PORT + '/admin');
   if (authSetup && authSetup.source === 'generated' && authSetup.password) {

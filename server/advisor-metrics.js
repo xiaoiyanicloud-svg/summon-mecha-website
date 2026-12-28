@@ -164,4 +164,9 @@ function maintain() {
   try { refresh(); } catch { /* Collection failure stays isolated from business data. */ }
 }
 
-module.exports = { handle, linkProject, entries, maintain, KEEP_DAYS };
+function startMaintenance() {
+  maintain();
+  setInterval(maintain, 3600000).unref();
+}
+
+module.exports = { handle, linkProject, entries, startMaintenance, KEEP_DAYS };
