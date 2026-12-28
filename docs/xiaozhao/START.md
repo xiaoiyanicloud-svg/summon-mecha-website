@@ -10,6 +10,17 @@
 
 建议每张卡开一个新对话。首次从 GitHub 接手时，克隆官网仓库、检出 `main`，在仓库根目录打开开发工具。多人交接时，把已有工作区改动和测试结果一起交给下一位开发者。
 
+## 接续第二轮验收版
+
+`ai-handoff-xiaozhao-58` 包含 58 张本地已验收任务卡、交接文档和合并后的三语官网。已经克隆仓库时，可以获取标签并从该版本创建工作分支。
+
+```sh
+git fetch origin tag ai-handoff-xiaozhao-58
+git switch -c continue-xiaozhao ai-handoff-xiaozhao-58
+```
+
+从 [进度表](progress.md) 和 [发布候选验收](RELEASE.md) 开始。真实模型、履约资料与生产发布按 [运营验收](LIVE.md) 单独确认。
+
 ## 本地复跑
 
 建议使用 GitHub CI 同版本的 Node.js 22。官网代码无需安装项目依赖。先用测试账号、临时 `DATA_DIR` 和随机端口配置本地服务，检查测试环境中没有真实上游或通知配置。浏览器回归需要 Chrome，可通过 `CHROME_PATH` 指定。

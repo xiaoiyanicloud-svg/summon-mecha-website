@@ -58,7 +58,12 @@ async function browserJourney(step) {
     q('.result__grid').scrollIntoView({ block: 'center', behavior: 'instant' });
     if (!state.outage) await until(() => state.events.some(e => e.event === 'draft'), '看到初案未记录');
     q('#advisorReviewConfirm').click();
-    q('.advisor-btn--primary').click();
+    const delayedFrames = [];
+    const frame = window.requestAnimationFrame;
+    if (state.outage) window.requestAnimationFrame = callback => delayedFrames.push(callback);
+    try { q('.advisor-btn--primary').click(); }
+    finally { window.requestAnimationFrame = frame; }
+    return delayedFrames;
   }
 
   async function submit(note) {
@@ -76,13 +81,16 @@ async function browserJourney(step) {
   await consult('Chicago exhibition PRIVATE-ORIGINAL-ALPHA', true);
   const first = await submit('PRIVATE-CONTACT-ALPHA');
   if (!first.body.project || !first.session) throw new Error('项目缺失匿名关联');
-  await until(() => !q('#modal').classList.contains('is-open'), '首次询盘未关闭弹窗');
+  await until(() => q('#modal').hidden && !q('#modal').classList.contains('is-open'), '首次询盘未关闭弹窗');
 
   state.outage = true;
-  await consult('Tokyo launch PRIVATE-ORIGINAL-BETA', false);
+  const delayedFrames = await consult('Tokyo launch PRIVATE-ORIGINAL-BETA', false);
   const second = await submit('PRIVATE-CONTACT-BETA');
   if (!second.body.project || first.receipt.id === second.receipt.id) throw new Error('统计掉线后独立项目未建单');
-  await until(() => !q('#modal').classList.contains('is-open'), '第二次询盘未关闭弹窗');
+  await until(() => q('#modal').hidden && !q('#modal').classList.contains('is-open'), '第二次询盘未关闭弹窗');
+  if (!delayedFrames.length) throw new Error('未模拟打开动画晚到');
+  for (const frame of delayedFrames) frame(performance.now());
+  if (!q('#modal').hidden || q('#modal').classList.contains('is-open')) throw new Error('晚到的打开动画恢复了已关闭的弹窗');
   state.outage = false;
 
   const directAction = q('[data-open-contact]');

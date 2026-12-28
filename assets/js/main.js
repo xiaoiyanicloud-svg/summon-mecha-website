@@ -1440,7 +1440,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   }
 
   function openModal(m, role) {
-    modalEpoch++;
+    var opening = ++modalEpoch;
     setModalMode(m, role);
     var key = draftKey();
     if (key !== modalDraftKey) contactForm.reset();
@@ -1450,8 +1450,11 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     modal.hidden = false;
     document.body.classList.add('is-locked');
     restoreDraft();                       // D5: 回填草稿
-    requestAnimationFrame(function () { modal.classList.add('is-open'); });
+    requestAnimationFrame(function () {
+      if (opening === modalEpoch) modal.classList.add('is-open');
+    });
     setTimeout(function () {
+      if (opening !== modalEpoch) return;
       var first = $('input[name="name"]', contactForm);
       if (first) first.focus();
     }, 260);
