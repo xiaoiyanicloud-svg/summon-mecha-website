@@ -2,17 +2,16 @@
    SUMMON MECHA — server/public.js
    静态服务 allowlist 的唯一来源。
    新增公开页面时必须同时改这里；`_tools/static-allowlist.mjs` 会拿它
-   和磁盘上的 15 个公开 HTML 做双向比对，防止“页面在 dist 里、Node 却 404”。
+   和磁盘上的 27 个公开 HTML 做双向比对，防止“页面在 dist 里、Node 却 404”。
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 
 const path = require('path');
 
-const PUBLIC_HTML = [
-  '/index.html', '/trust.html', '/privacy.html', '/terms.html', '/sla.html',
-  '/en/index.html', '/en/trust.html', '/en/privacy.html', '/en/terms.html', '/en/sla.html',
-  '/ja/index.html', '/ja/trust.html', '/ja/privacy.html', '/ja/terms.html', '/ja/sla.html',
-];
+const PUBLIC_HTML = ['', '/en', '/ja'].flatMap(prefix => [
+  'index', 'trust', 'privacy', 'terms', 'sla',
+  'partners', 'trade-show-robots', 'mall-robots', 'hotel-delivery-robots',
+].map(name => prefix + '/' + name + '.html'));
 const PUBLIC_ROOT = ['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt'];
 const PUBLIC_ASSET_EXT = new Set([
   '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico',

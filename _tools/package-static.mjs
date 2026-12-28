@@ -179,7 +179,7 @@ try {
     if (pages.length < 5) throw new Error(dir + '/ 公开 HTML 少于 5 页');
     for (const f of pages) expected.push(dir + '/' + f);
   }
-  if (expected.length < 15) throw new Error('公开 HTML 少于 15 页（根 5 + en 5 + ja 5）');
+  if (expected.length < 27) throw new Error('公开 HTML 少于 27 页（根 9 + en 9 + ja 9）');
   copyDir(path.join(ROOT, 'assets'), path.join(out, 'assets'));
 
   for (const f of ROOT_FILES) {

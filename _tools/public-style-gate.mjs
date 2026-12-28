@@ -2,7 +2,7 @@
 /* public-style-gate.mjs — 公共页 CSP 不再为内联样式开后门
    ─────────────────────────────────────────────────────────────
    1. PUBLIC_HEADERS 的 style-src 只能是 'self'，不能再带 unsafe-inline；
-   2. 15 个公开 HTML 不得出现 style= 或 <style>；
+   2. 27 个公开 HTML 不得出现 style= 或 <style>；
    3. 公共 assets JS 不得通过 .style / setAttribute('style') 绕过 CSP；
    4. HTML 404 的样式必须走 /assets/css/site.css，且页面带 error-404 钩子；
    5. 后台 CSP 仍显式保留 style-src unsafe-inline，作为 P2-46 的已知残余，
@@ -40,9 +40,9 @@ for (const dir of ['', 'en', 'ja']) {
   }
 }
 const inline = pages.filter((p) => /style\s*=|style\s*=\s*["']|<style\b/i.test(read(p)));
-check('15 个公开 HTML 无内联样式', inline.length === 0, inline.join(',') || pages.length + ' 个页面');
+check('27 个公开 HTML 无内联样式', inline.length === 0, inline.join(',') || pages.length + ' 个页面');
 const noScriptMissing = pages.filter((p) => !read(p).includes('/assets/css/noscript.css'));
-check('15 个公开 HTML 的 noscript 样式走外部文件', noScriptMissing.length === 0, noScriptMissing.join(',') || pages.length + ' 个页面');
+check('27 个公开 HTML 的 noscript 样式走外部文件', noScriptMissing.length === 0, noScriptMissing.join(',') || pages.length + ' 个页面');
 
 function walk(dir) {
   const out = [];
@@ -75,4 +75,4 @@ if (failed) {
   console.error('✗ 公共页样式/CSP 门禁失败：' + failed + ' 项');
   process.exit(1);
 }
-console.log('✅ 公共页样式/CSP 门禁通过：PUBLIC_HEADERS style-src=self，15 页无内联样式，404 走公共 CSS');
+console.log('✅ 公共页样式/CSP 门禁通过：PUBLIC_HEADERS style-src=self，27 页无内联样式，404 走公共 CSS');

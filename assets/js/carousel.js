@@ -1,59 +1,50 @@
-/* ═══ 方案轮播 · 自动缓速左滑 ═══
-   从 index.html 内联迁出：服务器 CSP script-src 'self' 会拦截内联脚本，
-   导致自动滑动失效；外部文件不受影响，CSP 可以保持严格。
-   默认持续向左缓滑，滑到末尾回到开头循环；悬停不暂停，
-   只有拖拽 / 滚轮 / 箭头 / 键盘真正接管时暂停，停手 3 秒恢复。 */
+/* 每次只滚动一张，指针停留、键盘操作和触屏拖动时让用户接管。 */
 (function () {
   'use strict';
   var track = document.getElementById('solTrack');
-  if (!track) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var toggle = document.getElementById('solToggle');
+  if (!track || !toggle) return;
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var paused = reduced.matches, visible = !window.IntersectionObserver;
+  var timer, hovering = false, dragging = false;
 
-  /* 自动滑动所需的两条样式已放进 site.css；不再运行时注入 <style>，
-     否则会被 PUBLIC_HEADERS 的 style-src 'self' 拦掉。 */
-
-  var SPEED = 60;            // px/秒
-  var RESUME = 3000;         // 停手后恢复延时 ms
-  var visible = true, holding = false, lastTs = null, acc = 0, resumeT = null;
-
-  function pause() { holding = true; clearTimeout(resumeT); track.classList.remove('is-auto'); }
-  function resume() {
-    clearTimeout(resumeT);
-    resumeT = setTimeout(function () {
-      holding = false; lastTs = null; acc = 0; track.classList.add('is-auto');
-    }, RESUME);
+  function updateButton() {
+    var key = paused ? 'sol.play' : 'sol.pause';
+    toggle.dataset.i18nAria = key;
+    toggle.setAttribute('aria-label', window.I18N.t(key));
+    toggle.querySelector('path').setAttribute('d', paused ? 'M5 2l11 7-11 7z' : 'M5 3h3v12H5zM11 3h3v12h-3z');
   }
-  function step(ts) {
-    if (visible && !holding && !document.hidden) {
-      if (lastTs != null) {
-        var dt = Math.min(64, ts - lastTs);
-        var max = track.scrollWidth - track.clientWidth - 1;
-        acc += SPEED * dt / 1000;
-        if (track.scrollLeft >= max) { track.scrollLeft = 0; acc = 0; }        // 循环
-        else if (acc >= 1) {
-          var add = Math.floor(acc);
-          track.scrollLeft = Math.min(max, track.scrollLeft + add);
-          acc -= add;
-        }
-      }
-      lastTs = ts;
-    } else { lastTs = null; acc = 0; }
-    requestAnimationFrame(step);
+  function schedule() {
+    clearTimeout(timer);
+    var max = track.scrollWidth - track.clientWidth;
+    toggle.hidden = max < 2;
+    if (toggle.hidden || paused || !visible || dragging || hovering || document.hidden || track.matches(':focus-within')) return;
+    timer = setTimeout(function () {
+      var card = track.firstElementChild;
+      if (!card) return;
+      var step = card.getBoundingClientRect().width + (parseFloat(getComputedStyle(track).columnGap) || 0);
+      track.scrollTo({ left: track.scrollLeft >= max - 2 ? 0 : track.scrollLeft + step, behavior: 'auto' });
+    }, 6000);
   }
-
-  track.addEventListener('pointerdown', pause);
-  track.addEventListener('wheel', pause, { passive: true });
-  track.addEventListener('pointerup', resume);
-  ['solPrev', 'solNext'].forEach(function (id) {
-    var b = document.getElementById(id);
-    if (b) b.addEventListener('click', function () { pause(); resume(); });
+  toggle.addEventListener('click', function () { paused = !paused; updateButton(); schedule(); });
+  track.addEventListener('pointerenter', function (e) { hovering = e.pointerType === 'mouse'; schedule(); });
+  track.addEventListener('pointerleave', function () { hovering = false; schedule(); });
+  track.addEventListener('pointerdown', function () { dragging = true; schedule(); });
+  function release() { if (dragging) { dragging = false; schedule(); } }
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  track.addEventListener('focusin', schedule);
+  track.addEventListener('focusout', function () { requestAnimationFrame(schedule); });
+  track.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  document.addEventListener('visibilitychange', schedule);
+  if (reduced.addEventListener) reduced.addEventListener('change', function () {
+    if (reduced.matches) { paused = true; updateButton(); schedule(); }
   });
-  track.addEventListener('keydown', function () { pause(); resume(); });
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(function (es) {
-      es.forEach(function (en) { visible = en.isIntersecting; });
-    }, { threshold: 0.15 }).observe(track);
-  }
-  track.classList.add('is-auto');
-  requestAnimationFrame(step);
+  if (window.IntersectionObserver) new IntersectionObserver(function (entries) {
+    visible = entries[0].isIntersecting;
+    schedule();
+  }).observe(track);
+  updateButton();
+  schedule();
 })();

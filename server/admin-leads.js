@@ -9,6 +9,7 @@ const store = require('./store');
 const config = require('./config');
 const { send, logAct, readBody } = require('./admin-shared');
 
+const { PARTNER_ROLES, partnerLabel, validFollowUp, followUpState, filterLeads } = require('./lead-filters');
 const PROJECT_STAGES = ['', 'needs_info', 'pending_vendor', 'quotable', 'quoted', 'won', 'lost'];
 
 /* 汇总数据 */
@@ -25,7 +26,7 @@ function summary() {
     const dt = new Date(dayStart - i * 86400000);
     daily.push({ d: ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2), n: 0 });
   }
-  const nowMs = Date.now();
+  const now = new Date();
   let today = 0, pending = 0, overdue = 0, spam = 0, client = 0, partner = 0;
   for (let i = 0; i < leads.length; i++) {
     const l = leads[i];
@@ -36,10 +37,7 @@ function summary() {
       if (idx >= 0 && idx < 7) daily[idx].n++;
     }
     if (l.status === 'new' && !l.spam) pending++;
-    if (!l.spam && l.status !== 'won' && l.status !== 'closed' && l.nextFollowUpAt) {
-      const ft = Date.parse(l.nextFollowUpAt);
-      if (Number.isFinite(ft) && ft < nowMs) overdue++;
-    }
+    if (followUpState(l, now) === 'overdue') overdue++;
     if (l.spam) spam++;
     if (l.kind === 'client') client++;
     else if (l.kind === 'partner') partner++;
@@ -69,39 +67,6 @@ function summary() {
   };
 }
 
-function filterLeads(list, url) {
-  let out = list;
-  const q = (url.searchParams.get('q') || '').trim().toLowerCase();
-  const filter = url.searchParams.get('filter') || 'all';
-  const range = url.searchParams.get('range') || 'all';
-  if (range === 'today') {
-    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    out = out.filter(function (l) { return new Date(l.receivedAt || 0).getTime() >= d0.getTime(); });
-  }
-  if (range === '7d') {
-    const t0 = Date.now() - 7 * 86400000;
-    out = out.filter(function (l) { return new Date(l.receivedAt || 0).getTime() >= t0; });
-  }
-  if (filter === 'pending') out = out.filter(function (l) { return l.status === 'new' && !l.spam; });
-  if (filter === 'overdue') {
-    const nowMs = Date.now();
-    out = out.filter(function (l) {
-      if (l.spam || l.status === 'won' || l.status === 'closed' || !l.nextFollowUpAt) return false;
-      const ft = Date.parse(l.nextFollowUpAt);
-      return Number.isFinite(ft) && ft < nowMs;
-    });
-  }
-  if (filter === 'spam') out = out.filter(function (l) { return l.spam; });
-  if (filter === 'project') out = out.filter(function (l) { return !!(l.project || l.recordType === 'project'); });
-  if (filter === 'client' || filter === 'partner') out = out.filter(function (l) { return l.kind === filter; });
-  if (q) out = out.filter(function (l) {
-    return [l.id, l.name, l.email, l.company, l.message, l.owner, l.region, l.submissionId].some(function (v) {
-      return typeof v === 'string' && v.toLowerCase().indexOf(q) >= 0;
-    });
-  });
-  return out;
-}
-
 async function handle(req, res, pathname, ip) {
   if (pathname === '/api/admin/summary' && req.method === 'GET') {
     return send(res, 200, Object.assign(summary(), { uptime: Math.round(process.uptime()) }));
@@ -111,7 +76,7 @@ async function handle(req, res, pathname, ip) {
     const url = new URL(req.url, 'http://x');
     const leads = filterLeads(store.readAllLeads().reverse(), url);
     const head = ['id', 'receivedAt', 'name', 'email', 'company', 'message', 'kind', 'lang', 'status', 'projectStage', 'spam', 'note', 'owner', 'region', 'nextFollowUpAt', 'source', 'referrer', 'submissionId', 'dupCount'];
-    head.push('projectMarket', 'projectFlow', 'projectOriginal', 'projectFacts', 'projectPending', 'projectSelectedIds');
+    head.push('projectMarket', 'projectFlow', 'projectOriginal', 'projectFacts', 'projectPending', 'projectSelectedIds', 'partnerRole');
     logAct(ip, 'leads.export', 'rows=' + leads.length);
     const rows = leads.map(function (l) {
       const p = l.project;
@@ -120,6 +85,7 @@ async function handle(req, res, pathname, ip) {
         projectFacts: JSON.stringify(p.facts || {}), projectPending: JSON.stringify(p.pending || []),
         projectSelectedIds: JSON.stringify(p.selectedIds || []),
       } : {};
+      values.partnerRole = partnerLabel(l);
       return head.map(function (k) {
         const cell = values[k] ?? l[k];
         let v = cell == null ? '' : String(cell);
@@ -154,10 +120,14 @@ async function handle(req, res, pathname, ip) {
     leads = filterLeads(leads, url);
     const total = leads.length;
     const perPage = 50;
-    const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
     const pages = Math.max(1, Math.ceil(total / perPage));
+    const page = Math.min(pages, Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1));
+    const now = new Date();
     return send(res, 200, {
-      leads: leads.slice((page - 1) * perPage, page * perPage),
+      leads: leads.slice((page - 1) * perPage, page * perPage).map(l => ({
+        ...l, partnerRole: partnerLabel(l), followUpState: followUpState(l, now),
+      })),
+      partnerRoles: PARTNER_ROLES,
       total: total, page: page, pages: pages,
       archived: archivedCount, archivedIncluded: includeArchived,
       archivedBytes: archInfo.bytes, archivedFiles: archInfo.files,
@@ -168,7 +138,10 @@ async function handle(req, res, pathname, ip) {
     const body = await readBody(req, res); if (body === null) return true;
     if (!body.id) return send(res, 400, { error: 'id required' });
     const patch = {};
-    if (['new', 'contacted', 'won', 'closed'].indexOf(body.status) >= 0) patch.status = body.status;
+    if (body.status !== undefined) {
+      if (!['new', 'contacted', 'won', 'closed'].includes(body.status)) return send(res, 400, { error: 'invalid status' });
+      patch.status = body.status;
+    }
     if (body.projectStage !== undefined) {
       const st = String(body.projectStage || '').trim();
       if (PROJECT_STAGES.indexOf(st) < 0) return send(res, 400, { error: 'invalid projectStage' });
@@ -178,9 +151,8 @@ async function handle(req, res, pathname, ip) {
     if (typeof body.owner === 'string') patch.owner = body.owner.trim().slice(0, 60);
     if (typeof body.region === 'string') patch.region = body.region.trim().slice(0, 60);
     if (body.nextFollowUpAt !== undefined) {
-      const f = String(body.nextFollowUpAt || '').trim();
-      if (!f) patch.nextFollowUpAt = '';
-      else if (Number.isFinite(Date.parse(f))) patch.nextFollowUpAt = f.slice(0, 32);
+      const f = body.nextFollowUpAt;
+      if (f === '' || validFollowUp(f)) patch.nextFollowUpAt = f;
       else return send(res, 400, { error: 'nextFollowUpAt invalid date' });
     }
     if (!Object.keys(patch).length) return send(res, 400, { error: 'no valid fields to update' });
@@ -201,7 +173,7 @@ async function handle(req, res, pathname, ip) {
     if (!store.appendMerge(body.id, patch2)) return send(res, 500, { error: 'write failed' });
     logAct(ip, 'lead.update', body.id);
     const stillHot = store.readLeads().some(function (l) { return l.id === body.id; });
-    return send(res, 200, { ok: true, lead: merged, archived: !stillHot });
+    return send(res, 200, { ok: true, lead: { ...merged, followUpState: followUpState(merged, new Date()) }, archived: !stillHot });
   }
 
   if (pathname === '/api/admin/leads/delete' && req.method === 'POST') {

@@ -73,7 +73,7 @@ async function handle(req, res, pathname, ip) {
       if (err) return send(res, 400, { error: 'settings: ' + err });
     }
     if (body.solutions !== undefined) {
-      const err = content.validateSolutions(body.solutions);
+      const err = content.validateSolutions(body.solutions, { checkImages: true });
       if (err) return send(res, 400, { error: 'solutions: ' + err });
     }
     if (body.rules !== undefined && body.rules !== null) {
@@ -119,13 +119,10 @@ async function handle(req, res, pathname, ip) {
       configs.push({ name: 'solutions.json', value: body.solutions });
       counts.solutions = body.solutions.length;
     }
-    if (body.products !== undefined) {
-      configs.push({ name: 'products.json', value: body.products });
-      counts.products = body.products && Array.isArray(body.products.products) ? body.products.products.length : 0;
-    }
-    if (body.productsBase !== undefined) {
-      configs.push({ name: 'products.base.json', value: body.productsBase });
-      counts.productsBase = Array.isArray(body.productsBase.products) ? body.productsBase.products.length : 0;
+    for (const [key, name] of [['products', 'products.json'], ['productsBase', 'products.base.json']]) {
+      if (body[key] === undefined) continue;
+      configs.push({ name, value: body[key] });
+      counts[key] = body[key]?.products?.length || 0;
     }
     if (body.productsOverrides !== undefined) {
       configs.push({ name: 'products.overrides.json', value: body.productsOverrides });

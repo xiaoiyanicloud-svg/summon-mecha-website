@@ -19,17 +19,19 @@ const { validateRules } = require('./admin-rules');
 async function handle(req, res, pathname, ip, token) {
   /* 场景方案卡（编辑/添加/排序/删除，保存即对前台生效） */
   if (pathname === '/api/admin/solutions' && req.method === 'GET') {
-    return send(res, 200, { solutions: content.getSolutions(), isCustom: !!store.readJson('solutions.json', null) });
+    const solutions = content.getSolutions();
+    return send(res, 200, { solutions, version: content.version(solutions), isCustom: !!store.readJson('solutions.json', null) });
   }
   if (pathname === '/api/admin/solutions/history' && req.method === 'GET') {
     return send(res, 200, { history: configHistory.list('solutions') });
   }
   if (pathname === '/api/admin/solutions/rollback' && req.method === 'POST') {
     const body = await readBody(req, res, 4096); if (body === null) return true;
+    if (content.staleVersion(body)) return send(res, 409, { error: '方案已被其他页面更新，请保留改动并刷新后再回滚' });
     let data;
     try { data = configHistory.read('solutions', body.name); }
     catch (e) { return send(res, e.code === 'NOT_FOUND' ? 404 : 400, { error: e.message }); }
-    const err = content.validateSolutions(data);
+    const err = content.validateSolutions(data, { checkImages: true });
     if (err) return send(res, 422, { error: err });
     const prev = store.readJson('solutions.json', null);
     if (prev) configHistory.snapshot('solutions', prev);
@@ -39,7 +41,8 @@ async function handle(req, res, pathname, ip, token) {
   }
   if (pathname === '/api/admin/solutions' && req.method === 'PUT') {
     const body = await readBody(req, res); if (body === null) return true;
-    const err = content.validateSolutions(body.solutions);
+    if (content.staleVersion(body)) return send(res, 409, { error: '方案已被其他页面更新，请复制未保存的内容并刷新后再编辑' });
+    const err = content.validateSolutions(body.solutions, { checkImages: true });
     if (err) return send(res, 400, { error: err });
     const prev = store.readJson('solutions.json', null);
     if (prev) configHistory.snapshot('solutions', prev);

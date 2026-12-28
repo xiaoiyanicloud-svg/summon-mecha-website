@@ -90,6 +90,7 @@ export function renderDash() {
       : '<span class="hint">暂无未命中记录（仅内存聚合匿名短词，重启清零）</span>';
     var convPane = '<div class="grid-2">'
       + miniTable('语种转化（有效线索）', a && a.byLang)
+      + miniTable('合作方向转化（有效线索）', a && a.byPartnerRole)
       + miniTable('来源入口 Top 12', a && a.bySource)
       + '</div>'
       + '<div class="panel mt-12"><div class="panel__title">AI 召唤未命中匿名短词（共 ' + esc((a && a.ai && a.ai.missCount) || 0) + ' 次）</div>'

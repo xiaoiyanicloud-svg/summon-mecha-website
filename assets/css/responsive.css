@@ -87,7 +87,12 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .head--split{ grid-template-columns:minmax(0,1fr); align-items:start; gap:22px; }
   .head--split .lead{ padding-bottom:0; }
 
-  .pgrid{ grid-template-columns:minmax(0,1fr); }
+  .partners-layout{ grid-template-columns:minmax(0,1fr); gap:18px; }
+  .partner-intro img{ object-position:center 40%; }
+  .partner-roles{ grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:28px; }
+  .partner-roles li:nth-child(2){ border-top:0; }
+  .partner-role{ padding:18px 0; }
+  .partner-role__icon{ width:25px; height:25px; }
   .tsteps{ grid-template-columns:repeat(2, minmax(0,1fr)); }
   .tstep::after{ display:none; }
   .tpromises__grid{ grid-template-columns:minmax(0,1fr); gap:10px; }
@@ -110,84 +115,150 @@ section[id], .carousel{ scroll-margin-top:100px; }
 
 /* ---------- ≤720 ---------- */
 @media (max-width:720px){
-  :root{ --pad:20px; --r-xl:22px; --r-lg:18px; }
-
+  :root{
+    --pad:clamp(16px,5.1vw,32px);
+    --sec-y:clamp(48px,12vw,68px);
+    --r-xl:22px;
+    --r-lg:18px;
+    --phone-top:env(safe-area-inset-top,0px);
+  }
+  html.sa-preview{ --phone-top:59px; }
   body{ font-size:15px; }
+  section[id], .carousel, #summonResult{ scroll-margin-top:calc(64px + var(--phone-top)); }
+  .btn{ max-width:100%; white-space:normal; text-align:center; line-height:1.4; }
 
-  .hero{ padding-top:100px; }
-  .hero__title{ font-size:clamp(38px, 10.5vw, 60px); margin-bottom:24px; }
-  html[data-lang="en"] .hero__title{ font-size:clamp(34px, 9.4vw, 54px); }
-  .hero__sub{ font-size:15px; margin-bottom:28px; }
-  .console__steps{ margin-left:0; }
-  .scenes__list{ gap:7px; }
-  .chip{ padding:8px 14px; font-size:12px; }
+  .head{ margin-bottom:24px; text-align:left; }
+  .head--split{ gap:12px; }
+  .head .h2 + .lead{ margin:12px 0 0; }
+  .eyebrow{ margin-bottom:12px; font-size:12px; letter-spacing:.1em; color:var(--ink-600); }
+  .h2,.band__lead{ font-size:clamp(25px,7.2vw,36px); line-height:1.22; }
+  .lead{ font-size:15px; line-height:1.7; text-wrap:pretty; }
+  .band{ padding-block:var(--sec-y); }
+  .band__lead{ margin-bottom:16px; }
+  .band__body{ margin-bottom:24px; font-weight:400; }
+  .tags{ gap:8px; }
+  .tagpill{ padding:7px 12px; }
 
-  /* 轮播：窄屏卡宽收窄，露出下一张边缘暗示可滑 */
-  .carousel__track{ grid-auto-columns:min(78vw, 320px); }
-
-  .h2{ font-size:clamp(28px,8.2vw,42px); }
-  .band__lead{ font-size:clamp(23px,7vw,34px); }
-
-  /* 首屏结果面板：窄屏下 4 列每格已不足 90px，降为 2 列 */
+  /* 结果区允许长项目名、编号和多语言的操作按钮换行。 */
+  .result--hero{ overflow-wrap:anywhere; }
+  .result__head{ flex-wrap:wrap; gap:6px 12px; }
+  .result__id{ letter-spacing:.06em; color:var(--ink-600); }
   .result--hero .result__grid{ grid-template-columns:repeat(2, minmax(0,1fr)); }
   .result--hero .rcell:nth-child(2n){ border-right:0; }
   .result--hero .rcell:nth-last-child(-n+2){ border-bottom:0; }
+  .rcell__k,.result__note{ font:400 13px/1.5 var(--sans); color:var(--ink-600); letter-spacing:0; }
+  .rcell__v,.advisor-q__label{ font-size:14px; }
+  .advisor-input,.advisor-fact-edit :is(input,select){ min-width:0; font-size:16px; }
+  .advisor-stage,.advisor-chip{ max-width:100%; white-space:normal; font-size:13px; }
+  .advisor-btn,.advisor-opt,.advisor-skip{ min-height:44px; max-width:100%; font-size:14px; }
+  .advisor-chip[data-edit-fact]{ min-height:40px; }
 
-  .mapbox{ padding:16px 12px 14px; }
-  .mapbox__legend{ gap:8px 16px; }
-  .lg{ font-size:9.5px; }
-  /* 世界地图等比缩到 37%（960 单位 → 360px 屏），9.5px 的城市标签只剩 3.5px，
-     不如不显示；改由下方的文字行列城市。脉冲光环同级缩成噪点，一并去掉 */
-  .wm-label{ display:none; }
-  .wm-hub-halo{ display:none; }
-  .mapbox__cities{ display:block; }
+  /* 四步交付沿一条竖线阅读，编号与标题并排。 */
+  .tsteps{ grid-template-columns:minmax(0,1fr); gap:0; margin-block:30px; }
+  .tstep,.tstep:hover{
+    padding:5px 0 26px 52px; gap:6px;
+    border:0; background:transparent; box-shadow:none; transform:none;
+  }
+  .tstep:last-child{ padding-bottom:0; }
+  .tstep__num{ position:absolute; left:0; top:0; border-radius:50%; }
+  .tstep:not(:last-child)::after{
+    content:""; display:block; left:18px; top:42px; bottom:6px;
+    width:1px; background:rgba(47,128,255,.25);
+  }
+  .tstep h3{ font-size:18px; }
+  .tpromises{ padding:20px; }
+  .tpromises__label{ font:600 16px/1.5 var(--sans); letter-spacing:0; }
+  .tpromises__grid{ gap:14px; }
 
-  .stats{ grid-template-columns:repeat(2, minmax(0,1fr)); }
-  .stat{ padding:24px 16px; }
+  /* 图例已经逐一列出城市，避免与缩小的地图标签、备用城市行重复。 */
+  .mapbox{ padding:16px 16px 20px; }
+  .mapbox__legend{ display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; }
+  .lg{ align-items:baseline; gap:8px; font:400 14px/1.55 var(--sans); letter-spacing:0; }
+  .lg:nth-child(-n+2){ grid-column:1/-1; }
+  .lg__dot{ flex:none; width:7px; height:7px; }
+  .wm-label,.wm-hub-halo{ display:none; }
+  .stats{ margin-top:26px; }
+  .stat{ padding:22px 10px; align-items:center; text-align:center; gap:6px; }
+  .stat__n{ font-size:clamp(32px,9vw,42px); }
+  .stat__k{ color:var(--ink-600); font-size:14px; letter-spacing:0; }
 
-  .pcard{ padding:26px 22px; }
-  .pcard h3{ max-width:none; }
+  .partner-intro{ padding:24px 20px; }
+  .partner-intro .h2{ padding-top:138px; font-size:clamp(25px,6.8vw,34px); }
+  .partner-intro__lead{ font-size:15px; margin-top:12px; }
+  .partner-intro__links{ margin-top:18px; gap:4px 16px; }
+  .partner-intro__links .btn{ padding:11px 16px; }
+  .partner-intro__links a{ font-size:14px; }
+  .partner-roles{ display:block; }
+  .partner-roles li:nth-child(2){ border-top:1px solid var(--hair); }
+  .partner-role{ padding:16px 2px; gap:13px; }
+  .partner-role strong{ font-size:17px; }
+  .partner-role strong + span{ font-size:14px; }
+  .partner-client,.guide-links{ flex-direction:column; align-items:flex-start; }
+  .guide-links strong{ margin-bottom:6px; }
+  .guide-links a{ width:100%; justify-content:space-between; }
 
-  .footer__cols{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:26px 20px; }
-  .footer__bottom{ flex-direction:column; align-items:flex-start; gap:10px; }
-  /* 窄屏是左对齐的竖排，桌面端那条把备案号居中的 margin:auto 必须撤掉，
-     否则 align-items:flex-start 会被 auto 外边距架空、备案号居中。 */
-  .footer__beian{ margin-inline:0; }
+  .faq__tabs{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .faq__tab{ min-height:44px; padding:8px; border-radius:12px; line-height:1.35; }
+  .faq__grid{ grid-template-columns:minmax(0,1fr); gap:0; border-top:1px solid var(--hair); }
+  .faq__item,.faq__item:hover{
+    padding:0; border:0; border-bottom:1px solid var(--hair); border-radius:0;
+    background:none; box-shadow:none; transform:none; overflow-wrap:anywhere;
+  }
+  .faq__item h3{ padding-block:18px; font-size:16px; line-height:1.5; }
+  .faq__item h3::after{ top:18px; color:var(--blue-ink); }
+  html.js .faq__item.is-open h3{ margin-bottom:0; padding-bottom:8px; }
+  .faq__item p{ font-size:15px; padding-bottom:20px; }
 
-  .modal{ padding:12px; }
-  .modal__panel{ padding:24px 20px; border-radius:20px; }
+  .footer{ padding-block:36px calc(26px + env(safe-area-inset-bottom,0px)); }
+  .footer__top{ gap:28px; padding-bottom:24px; }
+  .footer .brand--footer{ gap:8px; margin-bottom:12px; }
+  .footer .brand__en{ font-size:17px; }
+  .footer__tag{ font-size:15px; gap:4px; }
+  .footer__tag em{ font-size:11px; color:var(--ink-600); letter-spacing:.08em; }
+  .footer__cols{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 16px; }
+  .fcol{ gap:0; }
+  .fcol:has(.fmail),.fcol:has([data-i18n="doc.legal"]){ grid-column:1/-1; }
+  .fcol:has([data-i18n="doc.legal"]){ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:16px; }
+  .fcol :is(h3,h4){ grid-column:1/-1; }
+  .fcol h3,.fcol h4{ font:600 14px/1.5 var(--sans); letter-spacing:.02em; color:var(--ink-900); }
+  .fcol a,.flink,.fmail__k{ font-size:14px; white-space:normal; max-width:100%; overflow-wrap:anywhere; }
+  .fcol a,.flink{ padding-block:9px; }
+  .footer__bottom{ flex-direction:column; align-items:flex-start; gap:8px; padding-top:20px; font-size:13px; color:var(--ink-600); }
+  .footer__beian{ margin-inline:0; flex-wrap:wrap; }
+
+  /* 联系表单从底部打开，矮屏在面板内滚动。 */
+  .modal{ padding:0; place-items:end center; grid-template-columns:minmax(0,1fr); }
+  .modal__panel{
+    width:100%; max-height:calc(100dvh - var(--phone-top) - 12px);
+    padding:26px var(--pad) calc(14px + env(safe-area-inset-bottom,0px));
+    border:0; border-radius:24px 24px 0 0; overscroll-behavior:contain; overflow-wrap:anywhere;
+  }
+  .modal__x{ top:12px; right:12px; width:44px; height:44px; }
+  .modal__title,.modal__label{ padding-right:38px; }
+  .modal__sub{ font-weight:400; margin-bottom:20px; }
   .form__row{ grid-template-columns:minmax(0,1fr); }
-  .form__foot{ flex-direction:column-reverse; }
-  .form__foot .btn{ width:100%; }
+  .form,.form__row{ gap:14px; }
+  .field{ gap:6px; }
+  .field > span{ font:500 14px/1.4 var(--sans); color:var(--ink-700); letter-spacing:0; text-transform:none; }
+  .field input,.field textarea{ padding:11px 12px; font-size:16px; font-weight:400; }
+  .form__foot{ margin-top:2px; }
+  .form__foot .btn{ min-height:48px; padding:12px 16px; border-radius:14px; }
+  .form__foot .btn--solid{ flex:1; }
 
-  .toast{ bottom:20px; padding:13px 20px; font-size:12.5px; }
+  .toast{ width:max-content; bottom:calc(20px + env(safe-area-inset-bottom,0px)); padding:13px 20px; font-size:14px; }
 }
 
 /* ---------- ≤520 ---------- */
 @media (max-width:520px){
   .brand__cn{ display:none; }
-  .nav__cta{ display:none; }
-  .lang{ padding:5px 10px; }
-  .hero__hint{ display:none; }
-  .console__field{ padding:11px 14px; flex-wrap:wrap; gap:10px 12px; }
-  /* 提交按钮独占一行：中文「生成机器人方案」+ 图标在 320px 宽的行里塞不下 */
-  .console__field .btn{ flex:1 1 100%; justify-content:center; }
-  .console__foot{ padding:0 14px 12px; }
-  .console__bar{ padding:10px 14px; font-size:9.5px; }
-  .console__title{ display:none; }
-  .stats{ grid-template-columns:minmax(0,1fr); }
-  .stat{ border-right:0 !important; border-bottom:1px solid var(--hair) !important; }
-  .stat:last-child{ border-bottom:0 !important; }
-  .footer__cols{ grid-template-columns:minmax(0,1fr); }
+  .robot-options{ grid-template-columns:minmax(0,1fr); }
 }
 
 /* ---------- ≤400：极窄屏 ---------- */
 @media (max-width:400px){
   .result--hero .result__grid{ grid-template-columns:minmax(0,1fr); }
-  .result--hero .rcell{ border-right:0; border-bottom:1px solid var(--hair); }
-  .result--hero .rcell:last-child{ border-bottom:0; }
-  .hero__title{ font-size:clamp(32px,9.6vw,44px); }
-  html[data-lang="en"] .hero__title{ font-size:clamp(28px,8.4vw,38px); }
+  .result--hero .rcell{ border-right:0; }
+  .result--hero .rcell:not(:last-child){ border-bottom:1px solid var(--hair); }
 }
 
 /* ---------- 横屏 / 矮屏 ---------- */
@@ -216,8 +287,12 @@ section[id], .carousel{ scroll-margin-top:100px; }
   /* 文档页顶栏吸顶：返回首页与语言切换要始终够得着（首页那套 off-canvas
      菜单依赖 main.js 的 burger，文档页没有 main.js，所以不做折叠菜单）。 */
   .doc-bar{ position:sticky; top:0; }
-  .doc-bar__in{ padding:12px var(--pad); gap:14px; }
-  .doc-bar__home{ font-size:15px; }
+  .doc-bar__in{ padding:10px var(--pad); gap:10px; }
+  .doc-bar .brand__mark--img{ width:auto; height:24px; }
+  .doc-bar__home{ font-size:14px; line-height:44px; }
+  .doc-head .h2{ font-size:clamp(26px,7.2vw,36px); margin-bottom:14px; }
+  .doc-body,.guide{ overflow-wrap:anywhere; }
+  .doc-body :is(p,li,.doc-note),.doc-table td{ font-weight:400; }
   .fact-grid,.card-grid{ grid-template-columns:minmax(0,1fr); }
   .doc-body h2{ margin-top:32px; padding-top:19px; }
   /* 责任划分表：窄屏改为堆叠卡片。
@@ -233,10 +308,8 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .doc-table td:not(:first-child){ margin-bottom:10px; }
   .doc-table .tk{
     display:block; margin-bottom:4px;
-    font-family:var(--mono); font-size:11px; font-weight:500;
-    letter-spacing:.14em; text-transform:uppercase; color:var(--fg-4);
+    font-size:13px; font-weight:500; color:var(--ink-600);
   }
-  .doc-table th,.doc-table td{ padding:12px 14px 12px 0; }
   .dcard__row{ flex-direction:column; gap:1px; }
   .dcard__k{ min-width:0; padding-top:0; }
 }
@@ -245,9 +318,11 @@ section[id], .carousel{ scroll-margin-top:100px; }
      合计约 418px，超出视口 —— 「返回首页」被截断。去掉 wordmark，只留 logo 标记
      （它本身就是回首页的链接），同时收紧语言切换器的尺寸。 */
   .doc-bar .brand__text{ display:none; }
-  .doc-bar__in{ gap:12px; }
-  .doc-bar .lang{ padding:5px 9px; gap:7px; }
-  .doc-bar .lang__btn{ font-size:14px; letter-spacing:.04em; }
+  .doc-bar__in{ gap:6px; }
+  .doc-bar .lang{ padding:0 4px; gap:0; }
+  .doc-bar .lang__btn{ font:500 13px/40px var(--sans); padding-inline:7px; letter-spacing:0; }
+  .doc-bar .lang__btn:not(.is-active){ color:var(--ink-600); }
+  .doc-bar .brand > .brand__en{ width:7ch; line-height:1.1; }
 }
 
 /* ---------- 打印 ---------- */
@@ -282,27 +357,10 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .hero{overflow:hidden}
   .doc-bar .brand{margin-left:0}
 }
-/* 390/360 这类真机宽度：品牌全称 + 语言胶囊 + 汉堡菜单在 360px 里塞不下
-   （实测内容宽 379 > 可用 350，右侧汉堡被裁掉 29~39px）。
-   手机上只留 logo 图形，腾出的空间给导航。 */
-@media (max-width:480px){
-  .brand__text{ display:none; }
-  .brand{ gap:0; }
-}
 @media (max-width:1024px){
   @supports (padding: max(0px + env(safe-area-inset-top))){
     .nav__menu{ padding-top: calc(104px + env(safe-area-inset-top)); }
   }
-}
-@media (max-width:720px){
-  /* 方案轮播：一屏一张大卡（约 78vw），标题不再挤压断行 */
-  .sec--sol .carousel__track{grid-auto-columns:78vw}
-  .ind__body{padding:18px 18px 20px}
-  .ind__body h3{font-size:20px}
-  .ind__body p{font-size:15px}
-  .ind--robot .ind__body{padding:14px 16px}
-  /* AI 召唤控制台：内边距收紧，输入区更聚焦 */
-  .console__field{padding:14px 16px 16px}
 }
 
 /* ---------- 灵动岛 / 刘海安全区：viewport-fit=cover 下，固定顶栏与全屏菜单
@@ -439,40 +497,191 @@ section[id], .carousel{ scroll-margin-top:100px; }
 
   .sec--sol .carousel__track{ grid-auto-columns:min(78vw,320px); }
 }
-@media(max-width:720px){
-  .directory{ padding:14px; border-radius:20px; background:rgba(255,255,255,.94); backdrop-filter:none; -webkit-backdrop-filter:none; }
-  .console--hero{ background:rgba(255,255,255,.94); backdrop-filter:none; -webkit-backdrop-filter:none; }
-  .ind__type,.site-notice{ backdrop-filter:none; -webkit-backdrop-filter:none; }
-  .directory__head{ padding-bottom:8px; }
-  .directory h2{ font-size:18px; }
-  .directory h3{ margin:12px 0 8px; font-size:13px; }
-  .directory__grid{ gap:6px; }
-  .directory__grid button{ font-size:13px; min-height:44px; padding:6px 3px; border-radius:10px; }
-  .directory a:not([hidden]){ font-size:13px; min-height:44px; padding:6px 3px; }
-  .directory__grid .dir-btn--service{ min-height:44px; padding:7px 9px; gap:8px; font-size:12.5px; }
-  .dir-ico{ width:26px; height:26px; padding:5px; }
-  .directory__grid--scenarios button{ min-height:40px; font-size:12.5px; }
-  .tsteps{ grid-template-columns:minmax(0,1fr); }
-  .hero__cta{ gap:8px 10px; }
-  .hero__btn{ font-size:13px; padding:8px 15px; }
-  .hero__trust{ font-size:12px; }
-  #serviceContext,.has-service .console__label{ padding-inline:14px; }
-  #robotGrid{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  #robotGrid .ind__body{ padding:12px; }
-  #robotGrid .tag{ white-space:normal; }
+
+/* ---------- 手机导航和首屏 ---------- */
+@media (max-width:720px){
+  .nav__inner,.nav.is-stuck .nav__inner{ height:64px; gap:8px; }
+  .nav__actions{ gap:8px; margin-right:-8px; }
+  .nav .brand{ gap:7px; }
+  .nav .brand__mark--img{ height:26px; }
+  .nav .brand__en{ width:7ch; font-size:13px; line-height:1.05; }
+  .nav .brand__cn,.nav .lang__sep,.nav__cta{ display:none; }
+  .nav .lang{
+    gap:0; padding:2px; background:rgba(255,255,255,.8);
+    border:1px solid var(--ink-150);
+  }
+  .nav .lang__btn{
+    padding-inline:8px; min-width:38px; text-align:center;
+    font:500 13px/38px var(--sans); color:var(--ink-600); letter-spacing:0; border-radius:inherit;
+  }
+  .nav .lang__btn.is-active{ color:var(--blue-ink); background:var(--blue-soft); }
+  .nav__menu{
+    top:calc(64px + var(--phone-top));
+    max-height:calc(100vh - 64px - var(--phone-top));
+    max-height:calc(100dvh - 64px - var(--phone-top));
+    overflow-y:auto; overscroll-behavior:contain;
+    padding:6px var(--pad) calc(20px + env(safe-area-inset-bottom,0px));
+    border-radius:0 0 22px 22px;
+    transform:translateY(-12px); transition-duration:.25s;
+  }
+  .nav.is-menu{ background:var(--surface); }
+  html.sa-preview .nav__menu{ padding-top:6px; }
+  .nav__menu a{ padding-block:15px; font-size:17px; color:var(--ink-800); }
+  .nav__menu a:last-child{ border-bottom:0; }
+  .nav__menu::after,.hero__bg,.hero__foot{ display:none; }
+
+  /* 图片高度跟随首屏文案，咨询展开时保持原来的位置和大小。 */
+  .hero,html.sa-preview .hero{ padding:0 0 34px; }
+  .hero__inner{
+    display:grid; grid-template-columns:minmax(0,64fr) minmax(0,36fr);
+    padding-top:calc(94px + var(--phone-top));
+    background:radial-gradient(ellipse 76% 295px at 92% calc(226px + var(--phone-top)), #c9e1ff, transparent 88%),
+               linear-gradient(165deg, var(--white), #f0f6ff 360px, var(--white) 590px);
+  }
+  .hero__copy > *,.hero__inner .directory{ grid-column:1/-1; min-width:0; }
+  .hero__inner::before{
+    content:""; grid-area:1/2/4/3; margin:-18px calc(-1 * var(--pad)) -12px 0;
+    background:
+      linear-gradient(180deg, white, transparent 12%, transparent 96%, white),
+      linear-gradient(90deg, white, transparent 26%, transparent 78%, white),
+      url("../img/eco-humanoid.webp?v=572d1c95dd92") center/auto 100% no-repeat;
+    mix-blend-mode:multiply; filter:contrast(1.17);
+  }
+  .hero__inner::after{
+    content:""; grid-area:3/2/4/3; z-index:-1;
+    margin:0 calc(-1 * var(--pad)) -16px -4vw;
+    background:radial-gradient(ellipse 33% 12px at 50% calc(100% - 18px),
+      rgba(255,255,255,.48) 35%, transparent 84%, rgba(255,255,255,.9) 94%, transparent 100%),
+      radial-gradient(ellipse 42% 17px at 50% calc(100% - 18px),
+      transparent 91%, rgba(47,128,255,.2) 96%, transparent 100%);
+  }
+  html:not([data-lang="zh"]) .hero__inner::before{ grid-row-start:2; }
+  .hero__copy .eyebrow{
+    grid-row:1; font:500 12px/1.5 var(--sans); letter-spacing:.07em;
+    color:var(--blue-ink); margin-bottom:16px; text-wrap:balance;
+  }
+  .hero__title,.hero__sub{ grid-column:1; }
+  html[data-lang] .hero__title{
+    grid-row:2; display:block; font-size:clamp(36px,11.6vw,62px); font-weight:700;
+    line-height:1.12; margin-bottom:16px; white-space:normal;
+  }
+  html[data-lang="en"] .hero__title{ font-size:clamp(30px,9.2vw,50px); line-height:1.05; }
+  html[data-lang="ja"] .hero__title{ font-size:clamp(23px,7.2vw,43px); line-height:1.25; }
+  .hero__title-b{ background-image:linear-gradient(105deg,var(--blue-ink),var(--blue)); }
+  .hero__sub{
+    grid-row:3; margin:0; font-size:clamp(14px,3.8vw,17px); font-weight:400; line-height:1.68;
+    text-shadow:none; text-wrap:pretty; color:var(--ink-700);
+  }
+  .hero .anim{ animation-duration:.65s; animation-delay:calc(var(--i,1) * 55ms); }
+
+  /* 输入独占首行，下排放顾问标识和提交按钮；聚焦、选服务都不挤占输入宽度。 */
+  .console--hero,.directory,.ind__type,.site-notice{ backdrop-filter:none; -webkit-backdrop-filter:none; }
+  .console--hero{
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:8px;
+    margin:28px 0 0; padding:8px 12px 12px 16px; border-radius:20px;
+    background:var(--surface); border:1px solid rgba(47,128,255,.23);
+    box-shadow:0 12px 32px -12px rgba(26,76,155,.22),0 2px 5px rgba(26,76,155,.04);
+  }
+  .console--hero:focus-within{ border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-soft),var(--sh-card); }
+  .console--hero::before,.console--hero .console__prompt{ display:none; }
+  .console--hero .console__field{ display:contents; }
+  .console--hero .console__field input{
+    grid-column:1/-1; width:100%; min-height:48px; padding:0; margin-bottom:6px;
+  }
+  .console--hero .console__field input::placeholder{ font-size:15px; color:var(--ink-600); }
+  #summonForm .console__bar{
+    display:flex; order:1; padding:0; border:0; background:none; gap:7px;
+    color:var(--ink-600); font-size:12px; letter-spacing:0; font-weight:500; line-height:1.4;
+  }
+  .console--hero .console__dots{
+    display:block; flex:none; width:18px; height:18px;
+    background:linear-gradient(135deg,#7cc4ff,var(--blue-ink));
+    clip-path:polygon(50% 0,65% 34%,100% 50%,65% 65%,50% 100%,34% 65%,0 50%,34% 34%);
+  }
+  .console__dots i,.console--hero:not(.is-busy) .console__state,
+  .console--hero.is-busy .console__title{ display:none; }
+  .console--hero .console__state{ margin:0; overflow-wrap:anywhere; }
+  .console--hero .console__field .btn--blue{
+    order:1; min-height:44px; padding:10px 16px; font-size:15px; gap:8px; border-radius:13px;
+    background:linear-gradient(120deg,#3486ff,var(--blue-ink)); border:0;
+  }
+  #serviceContext,.console--hero.has-service .console__label,.console__direct,.console--hero .console__foot{
+    grid-column:1/-1; padding:6px 0 0;
+  }
+  #serviceContext button,.console__direct-btn,.console--hero .ex{ min-height:38px; font-size:13px; }
+  .console__direct,.console--hero .console__foot{ order:2; margin-top:12px; border-top:1px solid var(--hair); }
+  .console__direct{ color:var(--ink-600); font-size:13px; }
+  .console__steps .step{ white-space:normal; }
+  #smConsultDrafts{ order:3; margin-top:12px; }
+  #smConsultDrafts > span{ display:flex; gap:8px; width:100%; }
+  #smConsultDrafts [data-consult-action="resume"]{ flex:1; }
+  #smConsultDrafts [data-consult-action="clear"]{ color:var(--ink-600); background:var(--surface); border-color:var(--hair); }
+
+  /* 主要服务用图标导航，场景按文字长度排布。 */
+  .directory{
+    order:4; margin-top:34px; padding:0; background:none; border:0; border-radius:0; box-shadow:none;
+  }
+  .directory__head{ padding:0 0 16px; border-bottom:0; flex-wrap:wrap; gap:8px; }
+  .directory h2{ font-size:clamp(21px,5.7vw,26px); line-height:1.3; }
+  .directory select{ min-height:42px; max-width:150px; padding:6px 10px; font-size:16px; background:var(--surface); }
+  .directory h3{ font-size:16px; letter-spacing:0; margin:26px 0 14px; }
+  .directory h3:first-of-type{ position:absolute; clip-path:inset(50%); margin:0; }
+  .directory__grid{ gap:10px; }
+  .directory__grid button{
+    min-height:46px; font-size:14px; padding:8px 5px; line-height:1.35;
+    border-radius:12px; background:var(--ink-050); border-color:transparent;
+  }
+  .directory__grid--services{ grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .directory__grid .dir-btn--service{
+    flex-direction:column; justify-content:center; text-align:center; gap:8px;
+    padding:15px 4px; border-radius:16px; border:1px solid var(--ink-150);
+    background:linear-gradient(155deg,var(--white) 36%,#f4f8ff);
+    font-size:14px; font-weight:600; box-shadow:0 3px 8px rgba(34,68,110,.04);
+  }
+  .dir-ico{ width:30px; height:30px; background:none; padding:2px; stroke-width:1.4; }
+  .directory__browse{ margin-top:16px; min-height:48px; font-size:15px; }
+  .hero__cta{ order:5; margin-top:12px; gap:10px; }
+  .hero__btn{
+    flex:1 0 130px; min-height:46px; border-radius:12px; padding:10px 8px;
+    font-size:14px; white-space:normal; text-align:center; box-shadow:none;
+  }
+  .hero__trust{ order:6; font-size:13px; text-wrap:balance; line-height:1.65; }
+
+  /* 方案保持等宽滑动，机型以完整的图文单列展示。 */
+  .sec--sol .carousel__track{ grid-auto-columns:min(81vw,380px); padding-left:0; gap:12px; }
+  .carousel__nav{ justify-content:center; gap:10px 14px; flex-wrap:wrap; }
+  .sol-note{ flex-basis:100%; text-align:center; text-wrap:balance; }
+  .ind__media,.ind--robot .ind__media{ aspect-ratio:16/9; }
+  .ind__body,.ind--robot .ind__body{ padding:18px 18px 12px; }
+  .ind .ind__body h3{ font-size:20px; margin-bottom:6px; }
+  .ind .ind__body p{ font-size:15px; line-height:1.6; }
+  .ind__body > :nth-last-child(2){ margin-bottom:14px; }
+  .card__quote{ min-height:48px; padding-top:10px; font-weight:600; }
+  #robotGrid{ grid-template-columns:repeat(auto-fit,minmax(min(100%,268px),1fr)); gap:20px; }
+  .ind__pill{ padding:4px 10px; font-size:12.5px; }
+  .robot-foot__more,.robot-foot__upgrade{ padding:18px; }
+  .robot-foot__label{ font-size:15px; color:var(--ink-700); }
+  .robot-options button{ background:var(--white); border-color:var(--hair); }
+  .robot-foot__upgrade .btn{ width:100%; min-height:48px; border-radius:12px; padding:12px; font-size:14px; }
 }
-@media(max-width:600px){
-  html[data-lang="en"] .directory__grid, html[data-lang="ja"] .directory__grid{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media(max-width:540px){
+  html:is([data-lang="en"],[data-lang="ja"]) .directory__grid--scenarios,
+  html[data-lang="en"] .directory__grid--services{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html:is([data-lang="en"],[data-lang="ja"]) .hero__btn{ flex-basis:100%; }
 }
 @media(max-width:370px){
-  html[data-lang="zh"] .hero__title{ font-size:clamp(24px, 8.2vw, 32px); }
-  .directory__grid{ grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .directory__head{ flex-wrap:wrap; gap:4px; }
-  .console--hero .console__field .btn--blue{ padding:8px 11px; font-size:12.5px; }
-  #robotGrid{ grid-template-columns:minmax(0,1fr); }
-}
-@media(max-width:520px){
-  .console--hero .console__prompt{ display:none; }
-  .console--hero .console__field{ padding-left:14px; }
-  .robot-options{ grid-template-columns:1fr; }
+  .nav .brand{ gap:4px; }
+  .nav .brand__mark--img{ height:22px; }
+  .nav .brand__en{ font-size:11px; }
+  .nav__actions{ gap:4px; }
+  .hero__copy .eyebrow{ letter-spacing:.02em; }
+  .directory h2{ font-size:19px; }
+  .directory select{ padding-inline:5px; }
+  .directory__grid{ gap:8px; }
+  .directory__grid .dir-btn--service{ font-size:13px; }
+  html[data-lang="ja"] .console--hero .console__dots{ display:none; }
+  html[data-lang="ja"] .console--hero .console__title{ text-wrap:balance; }
+  .console--hero .console__field .btn--blue{ padding-inline:12px; }
+  .console--hero .console__field input::placeholder{ font-size:14px; }
+  .mapbox__legend{ grid-template-columns:minmax(0,1fr); }
 }

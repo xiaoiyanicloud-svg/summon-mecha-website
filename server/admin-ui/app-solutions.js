@@ -4,7 +4,7 @@ import { api, esc, toast } from './app-core.js';
 var ARTS = ['custom', 'retail', 'hotel', 'events', 'tourism', 'edu', 'enterprise', 'humanoid', 'service', 'ai', 'industrial'];
 var MARKET_LABELS = { all: '全部地区', US: '仅美国', global: '仅全球', hidden: '已下架' };
 var solData = [], solDirty = false, solFilter = 'all', solImages = [], solModelOpts = [], solHist = [], solIsCustom = false;
-var openSolIdx = -1;
+var openSolIdx = -1, solVersion;
 var solLangMap = {};
 
 export function renderSolutions() {
@@ -21,6 +21,7 @@ export function renderSolutions() {
     solImages = (all[2] && all[2].images) || [];
     solModelOpts = collectModelNames(all[3], r.solutions || []);
     solData = r.solutions;
+    solVersion = r.version;
     solIsCustom = !!r.isCustom;
     drawSol(el, solIsCustom, solHist);
   }).catch(function (e) { el.innerHTML = '<p class="danger">' + esc(e.message) + '</p>'; });
@@ -62,8 +63,8 @@ function solMarkDirty() {
 }
 
 function imgSrcOf(v) {
-  if (!v) return '';
-  return v.charAt(0) === '/' || /^https?:/i.test(v) ? v : '/' + v;
+  if (!v || !/^assets\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:jpe?g|png|webp)$/.test(v)) return '';
+  return '/' + v;
 }
 
 function solPreview(i) {
@@ -72,9 +73,24 @@ function solPreview(i) {
   var img = box.querySelector('img'), hint = box.querySelector('.sol-preview__empty');
   var inp = document.querySelector('[data-sol="' + i + '"][data-f="img"]');
   var v = inp ? inp.value.trim() : '';
-  if (!v) { img.classList.add('is-hidden'); hint.classList.add('is-visible'); hint.textContent = '无图 · 使用内置视觉'; return; }
-  img.classList.remove('is-hidden'); hint.classList.remove('is-visible');
-  img.src = imgSrcOf(v);
+  var src = imgSrcOf(v);
+  var thumb = document.querySelector('[data-solcard="' + i + '"] .acc-thumb');
+  if (thumb && (!!src !== (thumb.tagName === 'IMG'))) {
+    var next = document.createElement(src ? 'img' : 'span');
+    next.className = src ? 'acc-thumb' : 'acc-thumb acc-thumb--empty';
+    if (src) next.alt = ''; else next.textContent = '无图';
+    thumb.replaceWith(next);
+    thumb = next;
+  }
+  img.classList.toggle('is-hidden', !src);
+  hint.classList.toggle('is-visible', !src);
+  if (!src) {
+    img.removeAttribute('src');
+    hint.textContent = v ? '请填写站内图片路径或从图库选择' : '无图 · 使用内置视觉';
+    return;
+  }
+  img.src = src;
+  if (thumb) thumb.src = src;
 }
 
 function cardSelect(i, field, label, value, options) {
@@ -183,6 +199,7 @@ function drawSol(el, isCustom, hist) {
         + '<label class="form-field mb-6">名称<input data-sol="' + i + '" data-f="name" data-lg="' + lg + '" class="w-full" value="' + esc((c.name && c.name[lg]) || '') + '" placeholder="' + L[1] + '"/></label>'
         + '<label class="form-field mb-6">标签<input data-sol="' + i + '" data-f="tag" data-lg="' + lg + '" class="w-full" value="' + esc((c.tag && c.tag[lg]) || '') + '" placeholder="' + L[2] + '"/></label>'
         + '<label class="form-field">描述<input data-sol="' + i + '" data-f="desc" data-lg="' + lg + '" class="w-full" value="' + esc((c.desc && c.desc[lg]) || '') + '" placeholder="' + L[3] + '"/></label>'
+        + '<label class="form-field mt-6">图片说明（可选，留空用卡片名称）<input maxlength="160" data-sol="' + i + '" data-f="alt" data-lg="' + lg + '" class="w-full" value="' + esc((c.alt && c.alt[lg]) || '') + '" placeholder="描述图片中的设备、任务或场景"/></label>'
         + '</div></div>';
     });
     h += '<div class="sol-section mt-10">'
@@ -196,7 +213,7 @@ function drawSol(el, isCustom, hist) {
       + '<div class="sol-preview" data-prevbox="' + i + '">'
       + '<img data-prev="' + i + '" class="sol-preview__img" alt="预览"/>'
       + '<div class="sol-preview__empty">无图 · 使用内置视觉</div>'
-      + '<div class="sol-preview__note"><div class="sol-label">图片路径</div>'
+      + '<div class="sol-preview__note"><div class="sol-label">图片路径（换图会清空旧图说明）</div>'
       + '<input data-sol="' + i + '" data-f="img" class="w-full" value="' + esc(c.img || '') + '" placeholder="assets/img/xx.webp"/>'
       + (solImages.length ? '<div class="sol-picker-row"><select data-sol-pick="' + i + '">' + imgOpts + '</select></div>' : '')
       + '</div></div>'
@@ -219,9 +236,14 @@ function drawSol(el, isCustom, hist) {
   solData.forEach(function (c, i) {
     var img = el.querySelector('[data-prev="' + i + '"]');
     if (!img) return;
+    img.addEventListener('error', function () {
+      if (!img.getAttribute('src')) return;
+      var hint = img.nextElementSibling;
+      img.classList.add('is-hidden');
+      hint.classList.add('is-visible');
+      hint.textContent = '无法加载图片，请检查路径或从图库选择';
+    });
     solPreview(i);
-    img.addEventListener('error', function () { if (img.getAttribute('src')) img.classList.add('is-dim'); });
-    img.addEventListener('load', function () { img.classList.remove('is-dim'); });
   });
 
   var filterBar = document.getElementById('solFilters');
@@ -242,11 +264,11 @@ function drawSol(el, isCustom, hist) {
     sel.addEventListener('change', function () {
       var i = +sel.dataset.solPick;
       if (!solData[i] || !sel.value) return;
-      solData[i].img = sel.value;
       var inp = el.querySelector('[data-sol="' + i + '"][data-f="img"]');
-      if (inp) inp.value = sel.value;
-      solPreview(i);
-      solMarkDirty();
+      if (inp) {
+        inp.value = sel.value;
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       sel.value = '';
     });
   });
@@ -281,6 +303,11 @@ function drawSol(el, isCustom, hist) {
         var arr = inp.value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 12);
         if (arr.length) solData[i].models = arr; else delete solData[i].models;
         solMarkDirty(); return;
+      }
+      if (f === 'img' && inp.value.trim() !== solData[i].img && solData[i].alt) {
+        // 更换图片时移除旧图说明，避免给新图沿用完全不同的描述。
+        delete solData[i].alt;
+        el.querySelectorAll('[data-sol="' + i + '"][data-f="alt"]').forEach(function (field) { field.value = ''; });
       }
       if (lg) { solData[i][f] = solData[i][f] || {}; solData[i][f][lg] = inp.value; }
       else if (!inp.value && ['usRank', 'flow', 'action', 'id'].includes(f)) delete solData[i][f];
@@ -394,26 +421,31 @@ function drawSol(el, isCustom, hist) {
       if (!c.id) c.id = (c.robot ? 'robot-' : 'card-') + crypto.getRandomValues(new Uint32Array(2)).join('-');
       if (Array.isArray(c.models) && !c.models.length) delete c.models;
     });
-    api('/api/admin/solutions', { method: 'PUT', body: JSON.stringify({ solutions: solData }) })
+    const save = document.getElementById('solsave');
+    save.disabled = true;
+    api('/api/admin/solutions', { method: 'PUT', body: JSON.stringify({ solutions: solData, version: solVersion }) })
       .then(function () {
         toast('场景方案已保存，前台已生效'); solDirty = false;
         var b = document.getElementById('solsave'); b.textContent = '保存发布'; b.classList.remove('btn--dirty');
         renderSolutions();
       })
-      .catch(function (e) { errEl.textContent = e.message; });
+      .catch(function (e) { errEl.textContent = e.message; save.disabled = false; });
   };
   var rs = document.getElementById('solreset');
   if (rs) rs.onclick = function () {
     if (!confirm('恢复为内置默认卡片？当前自定义将被覆盖。')) return;
-    api('/api/admin/solutions', { method: 'PUT', body: JSON.stringify({ solutions: [] }) })
-      .then(function () { toast('已恢复内置默认'); solDirty = false; openSolIdx = -1; renderSolutions(); }).catch(function (e) { toast(e.message); });
+    rs.disabled = true;
+    api('/api/admin/solutions', { method: 'PUT', body: JSON.stringify({ solutions: [], version: solVersion }) })
+      .then(function () { toast('已恢复内置默认'); solDirty = false; openSolIdx = -1; renderSolutions(); })
+      .catch(function (e) { toast(e.message); rs.disabled = false; });
   };
   var rb = document.getElementById('solRollback');
   if (rb) rb.onclick = function () {
     var sel = document.getElementById('solHistSel'); if (!sel || !sel.value) return;
     if (!confirm('确认回滚到历史版本 ' + sel.value + '？当前版本会自动保留为快照。')) return;
-    api('/api/admin/solutions/rollback', { method: 'POST', body: JSON.stringify({ name: sel.value }) })
+    rb.disabled = true;
+    api('/api/admin/solutions/rollback', { method: 'POST', body: JSON.stringify({ name: sel.value, version: solVersion }) })
       .then(function () { toast('已回滚到历史版本'); solDirty = false; openSolIdx = -1; renderSolutions(); })
-      .catch(function (e) { toast(e.message); });
+      .catch(function (e) { toast(e.message); rb.disabled = false; });
   };
 }

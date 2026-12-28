@@ -30,7 +30,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
-  env: { ...process.env, PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, TRUST_PROXY: '' },
+  env: { ...process.env, PORT: String(PORT), DATA_DIR, ADMIN_PASSWORD: PASSWORD, TRUST_PROXY: '',
+    CONTACT_RATE_MAX: '40', NOTIFY_WEBHOOK_URL: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '';
@@ -127,6 +128,23 @@ try {
     it = await req('/api/admin/solutions', { headers: { cookie } });
     check('solutions GET 返回卡列表', it.r.status === 200 && Array.isArray(it.body.solutions) && it.body.solutions.length > 0,
       'count=' + (it.body && it.body.solutions ? it.body.solutions.length : 'n/a'));
+    {
+      const { version, solutions } = it.body;
+      const publish = card => json('/api/admin/solutions', 'PUT', { version, solutions: [card] }, cookie);
+      const card = { ...solutions[0], alt: { zh: '测试用图片' } };
+      const missing = { ...card, img: 'assets/img/not-a-real-scene-987.webp' };
+      const invalid = await publish({ ...card, alt: { zh: '测'.repeat(161) } });
+      const noFile = await publish(missing);
+      const badPath = await publish({ ...card, img: 'assets/../assets/img/scene-retail.webp' });
+      const badImport = await json('/api/admin/import', 'POST', { solutions: [missing] }, cookie);
+      check('图片说明、文件存在性和路径校验覆盖发布和导入', [invalid, noFile, badPath, badImport].every(x => x.r.status === 400));
+      const ok = await publish(card);
+      const stale = await json('/api/admin/solutions', 'PUT', { version, solutions: [] }, cookie);
+      const rollback = await json('/api/admin/solutions/rollback', 'POST', { version, name: 'missing' }, cookie);
+      const current = await req('/api/admin/solutions', { headers: { cookie } });
+      check('过期页面无法覆盖或回滚其他管理员保存的图片说明', version && ok.r.ok && stale.r.status === 409 &&
+        rollback.r.status === 409 && current.body.version !== version && current.body.solutions[0].alt.zh === card.alt.zh);
+    }
     it = await json('/api/admin/solutions', 'PUT', { solutions: [] }, cookie);
     check('solutions 清空走 cleared', it.r.status === 200 && it.body && it.body.cleared === true, 'HTTP ' + it.r.status);
 
@@ -394,6 +412,47 @@ try {
       email: 'partner@example.test', message: 'Workshop', elapsedMs: 9200 });
     const oldCsv = await (await fetch(BASE + '/api/admin/leads/export?filter=partner', { headers: { cookie } })).text();
     check('旧伙伴线索和旧 CSV 列可用', partner.r.status === 202 && oldCsv.includes('partner@example.test'));
+    {
+      const auth = { headers: { cookie } };
+      const list = async query => (await req('/api/admin/leads?' + query, auth)).body;
+      const ids = [];
+      for (const role of ['hardware', 'tech', 'channel', 'venue', 'events', 'ops']) {
+        const result = await json('/api/contact', 'POST', { name: 'Demo', kind: 'partner', source: 'partner:' + role,
+          email: 'directions@example.test', message: 'Test collaboration', elapsedMs: 9200 });
+        ids.push(result.body.id);
+        const rows = await list('filter=unassigned&role=' + role + '&status=new&page=99');
+        check('按合作方向筛选及分页 ' + role, result.r.status === 202 && rows.total === 1 && rows.page === 1 &&
+          rows.leads[0].id === result.body.id && rows.leads[0].partnerRole === rows.partnerRoles[role]);
+      }
+      const general = await list('role=other');
+      check('不同方向独立去重，历史线索归入通用合作', new Set(ids).size === ids.length &&
+        general.leads.some(l => l.id === partner.body.id && l.partnerRole === '通用合作'));
+      const batch = (action, value, keys = ids) => json('/api/admin/leads/batch', 'POST', { ids: keys, action, value }, cookie);
+      const edit = patch => json('/api/admin/leads/update', 'POST', { id: ids[0], ...patch }, cookie);
+      const invalid = await Promise.all([batch('owner', ' '), batch('spam', 'false'), batch('followUp', '2026-02-30'),
+        batch('status', 'new', Array.from({ length: 201 }, (_, i) => 'item' + i)),
+        edit({ status: 'wrong', note: 'must not save' }), edit({ nextFollowUpAt: '2026-02-30' })]);
+      check('拒绝错误日期、状态、空指派、非布尔垃圾标记和超量批处理', invalid.every(x => x.r.status === 400));
+      const now = new Date();
+      const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+      const follow = await batch('followUp', today);
+      const due = await list('filter=due&role=tech');
+      const late = await list('filter=overdue&role=tech');
+      const before = await req('/api/admin/summary', auth);
+      await edit({ nextFollowUpAt: '2001-01-01' });
+      const after = await req('/api/admin/summary', auth);
+      check('跟进日当天与逾期区分，汇总与列表一致', follow.body.updated === ids.length && due.total === 1 &&
+        late.total === 0 && after.body.overdue === before.body.overdue + 1 && (await list('filter=overdue&role=hardware')).total === 1);
+      await edit({ status: 'won', note: '重点合作' });
+      await batch('spam', true, [ids[1]]);
+      const filter = 'role=hardware&status=won&q=' + encodeURIComponent('重点合作');
+      const csv = await (await fetch(BASE + '/api/admin/leads/export?' + filter, auth)).text();
+      const stats = (await req('/api/admin/analytics', auth)).body.byPartnerRole;
+      check('列表与 CSV 按方向、状态和备注联合查询', (await list(filter)).total === 1 && csv.includes('partnerRole') &&
+        csv.includes(ids[0]) && csv.includes('机器人厂商与设备商') && !csv.includes(ids[1]));
+      check('合作方向看板统计成交并排除垃圾', stats.some(x => x.key === '机器人厂商与设备商' && x.winRate === 100) &&
+        !stats.some(x => x.key === '开发者与系统集成商') && (await list('filter=overdue&role=hardware')).total === 0);
+    }
     const archiveDir = path.join(DATA_DIR, 'archive');
     fs.mkdirSync(archiveDir, { recursive: true });
     fs.renameSync(path.join(DATA_DIR, 'leads.jsonl'), path.join(archiveDir, 'leads-2026-01-02T00-00-00.jsonl'));
