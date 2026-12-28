@@ -37,11 +37,19 @@ for (const gate of [
   '_tools/public-style-gate.mjs',
   '_tools/repo-hygiene.mjs --strict',
   '_tools/admin-routes.mjs',
+  '_tools/advisor-suite.mjs',
   '_tools/instance-gate.mjs',
   '_tools/html-cache-gate.mjs',
   '_tools/smoke.mjs',
 ]) {
   check('package test 含 ' + gate, test.includes(gate));
+}
+
+const advisorSuite = fs.readFileSync(path.join(ROOT, '_tools', 'advisor-suite.mjs'), 'utf8');
+for (const entry of ['advisor-gate.mjs', 'project-payload-gate.mjs', 'advisor-replay.mjs', 'advisor-knowledge-gate.mjs',
+  'advisor-model-gate.mjs', 'advisor-metrics-gate.mjs', 'advisor-release-gate.mjs', '--operations-only', '--model-only', '--followup-only',
+  '--metrics-only', '--conversion-only', '--entries-only']) {
+  check('小召专项单次执行 ' + entry, advisorSuite.split("'" + entry + "'").length === 2 && !test.includes(entry));
 }
 
 if (failed) {

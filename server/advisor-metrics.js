@@ -118,7 +118,10 @@ function normalize(body) {
       body.v !== 1 || !EVENTS.has(body.event) || typeof body.session !== 'string' || !UUID_RE.test(body.session) ||
       typeof body.flow !== 'string' || (body.card !== undefined && typeof body.card !== 'string') || !validFields(body)) return null;
   const { event, flow, market, entry, card } = body;
-  if (event === 'impression' && !require('./content').getSolutions().some(item => item.id === card && item.market !== 'hidden')) return null;
+  if (event === 'impression' && !require('./content').getSolutions().some(item =>
+    item && (item.id || item.art || 'legacy') === card &&
+    (!item.market || item.market === 'all' || item.market === market) &&
+    (!item.flow || item.flow === flow))) return null;
   return { event, session: hashSession(body.session), flow, market, entry, card };
 }
 

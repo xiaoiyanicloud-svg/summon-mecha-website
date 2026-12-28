@@ -12,6 +12,7 @@ const limits = require('../limits');
 const { clientIp } = require('../net');
 const { send, readJsonBody } = require('../http');
 const products = require('../products');
+const observability = require('../observability');
 const aiConfig = require('../ai-config');
 const { extractLocal } = require('./extract-local');
 const { extractWithLlm } = require('./extract-llm');
@@ -151,6 +152,7 @@ async function runTurn(body, opt) {
     // 目录命中只说明有此记录，不能用作设备可交付的证明。
     response.draft.options = plan.draft.options.map(({ id, label, kind, reason }) => ({ id, label, kind, reason }));
   }
+  if (options.observe) observability.recordAdvisor({ market, flow, mode, called: llmExtract?.called || 0 });
   return response;
 }
 
@@ -195,7 +197,7 @@ function mount(req, res, pathname) {
         if (parsed.error !== 'PAYLOAD_TOO_LARGE') send(res, 400, { error: 'bad request' });
         return;
       }
-      const out = await runTurn(parsed.value, { client: clientIp(req), signal: controller.signal });
+      const out = await runTurn(parsed.value, { client: clientIp(req), signal: controller.signal, observe: true });
       send(res, 200, out);
     })
     .catch(function (e) {

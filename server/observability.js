@@ -27,6 +27,38 @@ const ai = {
   lastAt: null,
 };
 
+const advisor = new Map();
+
+function recordAdvisor({ market, flow, mode, called }) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (!advisor.has(day)) {
+    const oldest = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+    for (const key of advisor.keys()) if (key < oldest) advisor.delete(key);
+    advisor.set(day, new Map());
+  }
+  const group = advisor.get(day);
+  const key = market + ':' + flow;
+  if (!group.has(key)) group.set(key, { market, flow, turns: 0, calls: 0, fallback: 0 });
+  const counts = group.get(key);
+  counts.turns++;
+  counts.calls += called;
+  if (mode === 'degraded') counts.fallback++;
+}
+
+function advisorStatus({ from, to, market, flow }) {
+  let turns = 0, calls = 0, fallback = 0;
+  for (const [day, group] of advisor) {
+    if (day < from || day > to) continue;
+    for (const row of group.values()) {
+      if ((market && row.market !== market) || (flow && row.flow !== flow)) continue;
+      turns += row.turns;
+      calls += row.calls;
+      fallback += row.fallback;
+    }
+  }
+  return { turns, calls, fallback };
+}
+
 /* 仅聚合匿名短词频，剥离邮箱/URL/长数字，绝不保存原话或 IP。 */
 function recordRecommendMiss(rawNeed) {
   ai.missCount += 1;
@@ -157,6 +189,7 @@ function status() {
 
 /* 测试用：把进程内计数清零（不影响业务状态） */
 function reset() {
+  advisor.clear();
   ai.total = 0; ai.remote = 0; ai.degraded = 0;
   ai.providers = { main: 0, openai: 0, local: 0 };
   ai.lat = [];
@@ -166,4 +199,4 @@ function reset() {
   try { require('./media-proxy').resetStats(); } catch (e) { /* 未加载就没什么可清 */ }
 }
 
-module.exports = { recordRecommend, recordRecommendMiss, aiStatus, mediaStatus, catalogHealth, status, reset, percentile, normProvider };
+module.exports = { recordAdvisor, advisorStatus, recordRecommend, recordRecommendMiss, aiStatus, mediaStatus, catalogHealth, status, reset, percentile, normProvider };

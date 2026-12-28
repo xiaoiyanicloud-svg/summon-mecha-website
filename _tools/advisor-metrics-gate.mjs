@@ -7,6 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { seedConversion } from './advisor-conversion-fixture.mjs';
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-advisor-metrics-'));
 const metricsDir = path.join(directory, 'advisor-metrics');
@@ -132,6 +133,37 @@ try {
   assert.equal(new Set(linked.map(row => row.project)).size, 2);
   assert.ok(!fs.readFileSync(dayFile, 'utf8').includes(project.email));
   console.log('✓ 真实项目回执、同会话两项目、重试去重，排除独立直联、垃圾和无会话记录');
+
+  const report = '/api/admin/advisor/conversion';
+  assert.equal((await fetch(base + report)).status, 401);
+  const auth = await post('/api/admin/login', { password });
+  const cookie = auth.headers.get('set-cookie').split(';')[0];
+  await seedConversion(base, cookie);
+  const get = async query => {
+    const r = await fetch(base + report + query, { headers: { cookie } });
+    assert.ok(r.ok, query);
+    const body = await r.json();
+    assert.ok(!/PRIVATE-CONVERSION|@example|projectFingerprint|ipHash|LD-[a-z0-9]/.test(JSON.stringify(body)));
+    return body;
+  };
+  const us = await get('?market=US&flow=retail');
+  assert.equal(us.projects.total, 10);
+  assert.deepEqual(us.projects.quotable, { percent: 50, numerator: 5, denominator: 10 });
+  assert.deepEqual(us.projects.quoted, { percent: 40, numerator: 4, denominator: 10 });
+  assert.deepEqual(us.projects.won, { percent: 25, numerator: 1, denominator: 4 });
+  assert.equal(us.projects.firstContact.samples, 1);
+  assert.ok(us.projects.pending.some(item => item.key === 'vendor'));
+  assert.deepEqual(us.projects.closures, [{ key: 'budget', count: 1 }]);
+  assert.deepEqual(us.model, { turns: 1, calls: 0, fallback: 0 });
+  assert.deepEqual([us.funnel.started, us.funnel.viewed, us.funnel.confirmed, us.funnel.submitted, us.funnel.linkedProjects], [4, 3, 2, 1, 2]);
+  assert.deepEqual([us.funnel.stoppedAtStart, us.funnel.stoppedAtDraft, us.funnel.stoppedAtConfirm], [1, 1, 1]);
+  assert.equal(us.funnel.byEntry.card.started, 1);
+  assert.equal(us.funnel.byEntry.free.started, 3);
+  assert.equal((await get('?market=global&flow=retail')).projects.total, 1);
+  assert.equal((await get('?flow=education')).projects.won.percent, null);
+  assert.equal((await get('?from=2020-01-01&to=2020-01-01')).projects.total, 0);
+  assert.equal((await fetch(base + report + '?from=2026-02-30', { headers: { cookie } })).status, 400);
+  console.log('✓ 同批项目 5/10、4/10、1/4，日期和市场筛选，会话与建单分列，接口只返回聚合');
 } finally {
   await stop();
   fs.rmSync(directory, { recursive: true, force: true });

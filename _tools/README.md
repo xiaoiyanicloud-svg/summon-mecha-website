@@ -59,6 +59,10 @@
 | `advisor-model-gate.mjs` | 回环模拟顾问模型，验证语义防护、独立配置、协议、降级、选择和配额 |
 | `advisor-metrics-gate.mjs` | 隔离 HTTP 验证咨询事件白名单、隐私信号、去重、限频、保留期与故障隔离 |
 | `advisor-metrics-browser.mjs` | 由 admin-browser --metrics-only 调用，实测可见卡片、初案、确认、建单和采集掉线 |
+| `advisor-conversion-fixture.mjs` | 临时服务的 10 个有效项目、三个中断阶段与独立会话统计样本 |
+| `advisor-entry-browser.mjs` | 由 admin-browser --entries-only 调用，覆盖三语视口、目录和设备接入、长文本、键盘与返回 |
+| `advisor-suite.mjs` | `npm test` 内的小召专项检查，统一运行项目写入、资料、模型、转化和 Chrome 任务卡 |
+| `advisor-release-gate.mjs` | 回环模拟公开增强、关闭增强、本地咨询及人工交接，验证重启后原项目可查、可导出 |
 | `project-payload-gate.mjs` | I02 项目提交校验，真实联系路由和隔离 JSONL，覆盖 400、413、202 与旧表单兼容 |
 | `ai-adapter-gate.mjs` | AI provider 适配与公开入口零外发门禁（假上游不联网：契约四段式 / main 现有格式映射 / 缺字段·版本不符·机型不在目录拒绝 / 超时 / 5xx 重试 1 次 / 坏 JSON / 401·404·429 / 熔断 / `local` 开关 / `auto` 顺序 / 不透传 answer·machines） |
 | `media-proxy-gate.mjs` | 主库图片代理门禁 31 项（假主库不联网：URL 改写白名单 / 200 与安全头 / 缓存与 304 / HEAD / 前缀外 403 / 穿越 400 / SVG 415 / 超大 413 / 404·超时·302 降级占位 / 关闭态 404 / CSP 不新增外部域名 / 私网判定） |

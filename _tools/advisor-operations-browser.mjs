@@ -245,28 +245,68 @@ async function publicCatalogJourney(lang) {
   }
   if (!card) throw Error('首页没有上架商品');
   const titles = { zh: 'Ops scrubber 中文', en: 'Ops scrubber English', ja: 'Ops scrubber 日本語' };
+  const categories = { zh: '清洁 / 洗地', en: 'Cleaning / Floor scrubbers', ja: '清掃 / 床洗浄' };
+  const image = card.querySelector('img');
+  card.scrollIntoView({ block: 'center', behavior: 'instant' });
+  for (let i = 0; i < 80 && !image?.complete; i++) await new Promise(resolve => setTimeout(resolve, 35));
   if (card.querySelector('h3')?.textContent !== titles[lang] ||
-      card.querySelector('a')?.href !== 'https://example.test/manual.pdf' || !card.querySelector('img') ||
+      card.querySelector('a')?.href !== 'https://example.test/manual.pdf' ||
+      !image?.naturalWidth || !image.src.endsWith('/assets/img/eco-service.webp') ||
+      !card.textContent.includes(categories[lang]) || !card.textContent.includes('Fixture Brand') ||
+      !card.textContent.includes('SM-SCRUBBER-TEST-Model') ||
       !card.textContent.includes('Trial specification ' + lang) ||
       !card.textContent.includes('Rental review ' + lang) || !card.textContent.includes('Purchase review ' + lang) ||
       card.textContent.includes('PRIVATE-OPS')) throw Error('商品详情、三语或租购字段不正确');
   if (lang === 'en') {
     const real = window.fetch.bind(window);
-    let payload;
-    window.fetch = (url, init) => {
+    let payload, receipt;
+    window.fetch = async (url, init) => {
       if (url === '/api/advisor/turn') payload = JSON.parse(init.body);
-      return real(url, init);
+      const response = await real(url, init);
+      if (url === '/api/contact' && response.status === 202) receipt = await response.clone().json();
+      return response;
     };
-    card.querySelector('[data-flow="rent"]').click();
-    document.getElementById('summonBtn').click();
-    for (let i = 0; i < 120 && !document.querySelector('#advisorBox input[value="SM-SCRUBBER-TEST"]'); i++) {
-      await new Promise(resolve => setTimeout(resolve, 45));
+    const q = selector => document.querySelector(selector);
+    const projectIds = [];
+    for (const mode of ['rent', 'buy']) {
+      receipt = null;
+      q(selector + ' [data-flow="' + mode + '"]').click();
+      const input = q('#summonInput');
+      input.value = 'Chicago field trial';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      q('#summonBtn').click();
+      const option = () => q('#advisorBox input[value="SM-SCRUBBER-TEST"]');
+      for (let i = 0; i < 120 && !option(); i++) await new Promise(resolve => setTimeout(resolve, 45));
+      if (payload?.facts.model !== 'SM-SCRUBBER-TEST' || payload?.facts.ownership !== mode || !option()) {
+        throw Error('小召未收到实际商品编号及租购方式 ' + mode);
+      }
+      option().click();
+      q('#advisorReviewConfirm').click();
+      q('.advisor-btn--primary').click();
+      const form = q('#contactForm');
+      form.elements.name.value = 'Catalog fixture';
+      form.elements.email.value = 'catalog-project@example.test';
+      await new Promise(resolve => setTimeout(resolve, 2700));
+      form.requestSubmit();
+      for (let i = 0; i < 120 && (!receipt || !q('#modal').hidden); i++) await new Promise(resolve => setTimeout(resolve, 45));
+      if (receipt?.projectVersion !== 1 || !receipt.id) throw Error('商品询盘未成功 ' + mode);
+      const leads = await (await real('/api/admin/leads?filter=project&q=' + encodeURIComponent(receipt.id))).json();
+      const lead = leads.leads?.find(row => row.id === receipt.id);
+      if (!lead || lead.spam || lead.project.facts.model !== 'SM-SCRUBBER-TEST' ||
+          lead.project.facts.ownership !== mode || lead.project.selectedIds[0] !== 'SM-SCRUBBER-TEST' ||
+          !lead.serverSnapshot.optionIds.includes('SM-SCRUBBER-TEST')) {
+        throw Error('前台商品选型与后台项目记录不一致 ' + mode + ' ' + JSON.stringify({
+          found: !!lead, spam: lead?.spam, model: lead?.project?.facts?.model,
+          ownership: lead?.project?.facts?.ownership, selected: lead?.project?.selectedIds,
+          resolved: lead?.serverSnapshot?.optionIds, error: leads.error,
+        }));
+      }
+      projectIds.push(receipt.id);
     }
-    if (payload?.facts.model !== 'SM-SCRUBBER-TEST' || payload?.facts.ownership !== 'rent' ||
-        !document.querySelector('#advisorBox input[value="SM-SCRUBBER-TEST"]')) throw Error('小召未收到实际商品编号');
+    if (projectIds[0] === projectIds[1]) throw Error('同邮箱的租赁和采购项目被合并');
   }
   if (document.documentElement.scrollWidth > innerWidth + 1) throw Error('手机端商品卡产生横向溢出');
-  return '名称、图片、资料与租售说明一致' + (lang === 'en' ? '，小召读取真实目录编号' : '');
+  return '名称、图片加载、资料、品牌、型号、分类和租售一致' + (lang === 'en' ? '，两个独立租购询盘与后台一致' : '');
 }
 
 async function productLifecycleJourney() {
@@ -309,6 +349,13 @@ async function productLifecycleJourney() {
     body: JSON.stringify({ v: 1, flow: 'cleaning', lang: 'en', facts: { city: 'Chicago', ownership: 'rent' } }) });
   const plan = await result.json();
   if (plan.draft.options.length !== 1 || plan.draft.options[0].id !== other) throw Error('已下架机型仍被小召选中');
+  getRow(main).querySelector('[data-mact="vis"]').click();
+  q('#msave').click();
+  await until(async () => (await active()).some(p => p.id === main && p.brand === 'Edited Brand'), '重新上架未恢复官网目录');
+  const restored = await (await fetch('/api/advisor/turn', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ v: 1, flow: 'cleaning', lang: 'en', facts: { city: 'Chicago', ownership: 'rent' } }) })).json();
+  if (!restored.draft.options.some(option => option.id === main)) throw Error('重新上架未恢复小召选型');
+  await until(() => q('[data-model-filter="state"]'), '上架后列表未刷新');
   filter('state', 'all');
   filter('text', 'SM-SCRUBBER-ALT-SKU');
   const confirm = window.confirm;
@@ -330,7 +377,7 @@ async function productLifecycleJourney() {
     const again = await (await fetch('/api/admin/products')).json();
     if (again.localProducts.some(p => p.id === other)) throw Error('删除未持久化');
   } finally { window.confirm = confirm; }
-  return '筛选、编辑、下架、关联删除保护和解除后删除均通过';
+  return '筛选、编辑、下架与重新上架、关联删除保护和解除后删除均通过';
 }
 
 export async function checkOperations({ send, check, full, base }) {

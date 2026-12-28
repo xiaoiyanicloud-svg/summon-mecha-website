@@ -16,6 +16,8 @@ import { checkOperations } from './advisor-operations-browser.mjs';
 import { checkModelConsent } from './advisor-consent-browser.mjs';
 import { checkProjectFollowup } from './project-followup-browser.mjs';
 import { checkAdvisorMetrics } from './advisor-metrics-browser.mjs';
+import { checkConversionBrowser } from './advisor-conversion-fixture.mjs';
+import { checkAdvisorEntries } from './advisor-entry-browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'BrowserPass-12345';
@@ -50,10 +52,19 @@ function connect(wsUrl, events) {
     const pending = new Map();
     ws.addEventListener('open', () => resolve(send));
     ws.addEventListener('error', reject);
+    ws.addEventListener('close', () => {
+      for (const item of pending.values()) {
+        clearTimeout(item.timer);
+        item.reject(new Error('Chrome DevTools 已关闭'));
+      }
+      pending.clear();
+    });
     ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data);
       if (msg.id && pending.has(msg.id)) {
-        pending.get(msg.id)(msg);
+        const item = pending.get(msg.id);
+        clearTimeout(item.timer);
+        item.resolve(msg);
         pending.delete(msg.id);
         return;
       }
@@ -72,12 +83,18 @@ function connect(wsUrl, events) {
       }
     });
     function send(method, params = {}) {
-      return new Promise((res) => {
+      return new Promise((resolve, reject) => {
+        if (ws.readyState !== WebSocket.OPEN) return reject(new Error('Chrome DevTools 未连接'));
         const i = ++id;
-        pending.set(i, res);
+        const timer = setTimeout(() => {
+          pending.delete(i);
+          reject(new Error('Chrome DevTools 未响应 ' + method));
+        }, 45000);
+        pending.set(i, { resolve, reject, timer });
         ws.send(JSON.stringify({ id: i, method, params }));
       });
     }
+    send.close = () => ws.close();
   });
 }
 
@@ -89,10 +106,19 @@ async function waitFor(url) {
   return false;
 }
 
+async function waitForMarkup(send, expression) {
+  const deadline = Date.now() + 5000;
+  do {
+    const response = await send('Runtime.evaluate', { expression, returnByValue: true });
+    if (response.result?.result?.value === true) return;
+    await sleep(75);
+  } while (Date.now() < deadline);
+}
+
 const chromeBin = chromePath();
 if (!chromeBin) {
   console.log('SKIP 后台浏览器回归：本机没有找到 Chrome（可用 CHROME_PATH 指定）');
-  process.exit(0);
+  process.exit(process.argv.includes('--require-browser') ? 1 : 0);
 }
 
 const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
@@ -103,7 +129,7 @@ const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], 
        卡 02 连续验证中文自由/合作/直接/超长与英日咨询共 7 次 POST，提高临时测试服限频阈值避免误撞 429。 */
     PRODUCTS_OVERLAY: '1', PRODUCTS_SYNC_ALLOW_APPLY: '1', CONTACT_RATE_MAX: '50',
     NOTIFY_WEBHOOK_URL: '', OFFSITE_DIR: '',
-    ADVISOR_METRICS_ENABLED: process.argv.includes('--metrics-only') ? '1' : '0',
+    ADVISOR_METRICS_ENABLED: process.argv.some(arg => ['--metrics-only', '--conversion-only'].includes(arg)) ? '1' : '0',
   }),
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -113,6 +139,7 @@ server.stderr.on('data', (d) => { serverErr += d.toString(); });
 let chrome = null;
 let profile = '';
 let importPath = '';
+let closeDevTools;
 try {
   if (!(await waitFor(BASE + '/api/health'))) throw new Error('server 没有起来：' + serverErr.slice(0, 300));
   const seed = await fetch(BASE + '/api/contact', {
@@ -161,6 +188,7 @@ try {
 
   const events = { exceptions: [], logs: [], requests: [] };
   const send = await connect(wsUrl, events);
+  closeDevTools = send.close;
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
@@ -170,7 +198,7 @@ try {
   });
 
   await send('Page.navigate', { url: BASE + '/admin/login' });
-  await sleep(1400);
+  await waitForMarkup(send, "typeof document.getElementById('go')?.onclick === 'function'");
   const login = await send('Runtime.evaluate', {
     expression: "({title:document.title,ready:document.readyState,go:typeof document.getElementById('go').onclick,focused:document.activeElement&&document.activeElement.id,csp:window.__csp||[]})",
     returnByValue: true,
@@ -191,7 +219,7 @@ try {
 
   events.requests.length = 0;
   await send('Page.navigate', { url: BASE + '/admin' });
-  await sleep(2200);
+  await waitForMarkup(send, "location.pathname === '/admin' && !!document.querySelector('.kpi-grid')");
   const countReq = function (file) {
     return events.requests.filter(function (u) { return u.indexOf('/admin/' + file) >= 0; }).length;
   };
@@ -230,6 +258,10 @@ try {
     await checkProjectFollowup({ send, check, base: BASE });
   } else if (process.argv.includes('--metrics-only')) {
     await checkAdvisorMetrics({ send, check, base: BASE, dataDir: DATA_DIR });
+  } else if (process.argv.includes('--conversion-only')) {
+    await checkConversionBrowser({ send, check, base: BASE, password: PASSWORD });
+  } else if (process.argv.includes('--entries-only')) {
+    await checkAdvisorEntries({ send, check, base: BASE });
   } else {
 
   console.log('4) 线索表无内联事件，事件委托可用');
@@ -319,7 +351,7 @@ try {
     returnByValue: true,
   });
   check('点击重试按钮', retryClick.result && retryClick.result.result && retryClick.result.result.value === true);
-  await sleep(1600);
+  await waitForMarkup(send, "document.getElementById('tab-solutions').textContent.length > 20 && !document.querySelector('#tab-solutions .tab-error')");
   const recovered = await send('Runtime.evaluate', {
     expression: "({error:!!document.querySelector('#tab-solutions .tab-error'),len:(document.getElementById('tab-solutions').textContent||'').length,title:(document.getElementById('pagetitle')||{}).textContent||''})",
     returnByValue: true,
@@ -337,7 +369,7 @@ try {
       expression: "(function(){var t=document.querySelector('[data-tab=\"" + tab + "\"]');if(t)t.click();return !!t;})()",
       returnByValue: true,
     });
-    await sleep(650);
+    await waitForMarkup(send, "(document.getElementById('tab-" + tab + "')?.textContent || '').length > 20");
     const r = await send('Runtime.evaluate', {
       expression: "({visible:getComputedStyle(document.getElementById('tab-" + tab + "')).display!=='none',len:(document.getElementById('tab-" + tab + "').textContent||'').length,title:(document.getElementById('pagetitle')||{}).textContent||''})",
       returnByValue: true,
@@ -1006,6 +1038,7 @@ try {
   console.error('✗ 后台浏览器回归异常：' + (e && e.message));
   process.exitCode = 1;
 } finally {
+  try { if (closeDevTools) closeDevTools(); } catch (e) { /* noop */ }
   try { if (chrome) chrome.kill(); } catch (e) { /* noop */ }
   try { if (profile) fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* noop */ }
   try { server.kill(); } catch (e) { /* noop */ }

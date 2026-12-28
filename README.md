@@ -73,6 +73,7 @@ node _tools/package-static.mjs   # → dist/：15 页 + assets + robots/sitemap/
 │   ├── admin-leads.js          # 线索域：看板 / 列表 / 更新 / 删除 / CSV
 │   ├── project-followup.js     # 独立项目阶段、跟进时间、历史与筛选
 │   ├── advisor-metrics.js      # 第一方咨询事件、匿名关联、去重与保留期
+│   ├── advisor-report.js       # 咨询会话漏斗和有效项目转化口径
 │   ├── admin-analytics.js      # 看板分析 / 无 Cookie 流量 / 批量操作 / 隐私擦除
 │   ├── admin-data.js           # 数据域：全量导出 / 导入恢复
 │   ├── admin-backups.js        # 备份快照查询与手动触发
@@ -525,6 +526,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 | `/api/health` | GET | 存活探针 `{ok,uptime,ts}` |
 | `/api/contact` | POST | 线索收集：校验 → 蜜罐/速度反垃圾 → `server/data/leads.jsonl` 落盘 → 可选 Webhook 通知。蜜罐命中返回假成功（202），非法请求 400，超频 429 |
 | `/api/advisor/turn` | POST | 公开多轮咨询默认使用本地规则，返回客户事实、下一问、评估草案和待核实项。独立模型配置启用并经访客选择后，可补充待确认的事实候选。咨询轮次本身不会写入线索。 |
+| `/api/advisor/events` | POST | 站内咨询事件，默认关闭。仅接收阶段和固定维度，不接收原话或联系方式。 |
 | `/api/content/catalog` | GET | 已上架的结构化商品，每次最多 24 款，仅公开三语名称、分类、规格、租售说明和附件。供应方只在后台维护。 |
 | `/api/recommend` | POST | 旧页面兼容入口。接收 `need` 与 `lang`，用本地规则返回四段三语评估提示及 `ref`、`source`、`mode`、`reasonCode`。 |
 | `/media/main/*` | GET/HEAD | 主库图片同源代理（`MAIN_MEDIA_BASE` 留空即关闭）。只转发白名单 host + 路径前缀下的位图，不跟 302、不转发凭证，SVG 415、超大 413、404/超时 302 到 `/assets/img/logo-mark.png`。详见 `docs/MAIN-RUNBOOK.md` |
@@ -535,7 +537,7 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 
 | 标签页 | 功能 |
 |--------|------|
-| 数据看板 | 今日新增 / 待跟进 / 累计线索 / 垃圾拦截 / 客户与合作分类 / 自定义规则状态 |
+| 数据看板 | 流量与线索汇总、小召独立项目转化和匿名咨询会话漏斗 |
 | 线索管理 | 联系表单数据的查询（关键词 + 类型筛选）、状态流转（新→已联系→已成交→已关闭）、删除 |
 | 场景方案 | 官网轮播 11 张方案卡的可视化编辑：名称/描述/标签三语、图片路径、内置视觉样式，支持添加/删除/上下排序，保存即对前台生效；可一键恢复内置默认 |
 | 推荐规则 | 在线编辑首屏「AI 召唤」的关键词匹配规则（JSON，test 正则 + zh/en/ja 三语结果），保存即对前台生效；清空则回落内置规则。顶部显示线上链路、熔断状态、回退率与 p50/p95 延迟 |
@@ -559,9 +561,10 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 `NODE_ENV`（production 下无后台口令会拒绝启动）/ `PORT` / `DATA_DIR` / `NOTIFY_WEBHOOK_URL`（新线索通知，可选）/
 `IP_SALT`（公网部署建议显式设置随机串；未设置时自动生成并持久化到 `DATA_DIR/ip-salt`；落盘只存 IP 哈希前 16 位）/
 `CONTACT_RATE_MAX`(5/时/IP) / `RECOMMEND_RATE_MAX`(30/分/IP) /
-`LLM_API_KEY` `LLM_BASE_URL` `LLM_MODEL`（可选真实 AI）。
+`LLM_API_KEY` `LLM_BASE_URL` `LLM_MODEL`（可选真实 AI）/
+`ADVISOR_METRICS_ENABLED`（第一方咨询事件统计，默认 `0`，口径见 [运营操作](docs/xiaozhao/OPERATIONS.md)）。
 
-所有服务端变量只在 `server/config.js` 读取并做类型/范围校验；`PORT=0`、`LEADS_FSYNC=maybe`、`CONTACT_RATE_MAX=abc` 这类值会直接让进程启动失败，不再静默回落到默认值。`docker-compose.yml` 已列全 37 个服务端键，`.env` 中的值会真正进容器；`config-gate.mjs` 负责三处对齐，并在 CI 里用非默认值跑一次 compose 容器校验。`NODE_ENV=production` 时，若既没有 `ADMIN_PASSWORD`、也没有 `DATA_DIR/admin.json`，进程会拒绝启动；development 没有任何口令时会生成一次性随机口令并只打印一次，任何环境都不存在固定默认口令。
+所有服务端变量只在 `server/config.js` 读取并做类型/范围校验。无效值会让进程启动失败。`config-gate.mjs` 核对配置、`.env.example` 和 `docker-compose.yml`，CI 用非默认值运行一次 compose 容器校验。`NODE_ENV=production` 时，若既没有 `ADMIN_PASSWORD`、也没有 `DATA_DIR/admin.json`，进程会拒绝启动。development 没有配置口令时会生成一次性随机口令并只打印一次。
 
 接线 main 的那批键（`PRODUCTS_*` / `MAIN_*` / `RECOMMEND_PROVIDER`）**默认全部关闭**，含义、灰度顺序、回滚与排障见 §9c 与 `docs/MAIN-RUNBOOK.md`。
 

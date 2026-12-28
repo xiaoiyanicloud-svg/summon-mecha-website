@@ -1183,7 +1183,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     var body = {
       v: 1, lang: session.lang, market: session.market, original: session.original,
       flow: prev ? prev.flow : session.flow, facts: prev ? prev.confirmed : (session.prefillFacts || {}),
-      skipped: prev ? prev.skipped : [], utterance: item ? item.text : session.freshCheck ? '' : session.original,
+      skipped: prev ? prev.skipped : [],
+      utterance: item ? item.text : session.freshCheck ? '' : (session.catalogUtterance ?? session.original),
       revision: prev ? prev.revision + 1 : 0, turnCount: prev ? prev.revision + 2 : 1,
       remoteAllowed: !!(remoteConsent && remoteConsent.checked && consentVersion && !item && !session.freshCheck)
     };
@@ -1254,6 +1255,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       draftId: makeSubmissionId(), original: need, lang: window.I18N ? window.I18N.lang : 'zh',
       market: market.value, flow: selection ? selection.flow : undefined,
       source: selection ? selection.source : '', data: null, queue: [], inputs: {},
+      catalogUtterance: selection?.catalogProduct ? raw : undefined,
       prefillFacts: selection?.catalogProduct ? { model: selection.catalogProduct, ownership: selection.flow } : null
     };
     trackConsultation('start', advisorSession);

@@ -9,12 +9,21 @@ const store = require('./store');
 const config = require('./config');
 const { send, logAct, readBody } = require('./admin-shared');
 const { applyFollowup } = require('./project-followup');
+const advisorReport = require('./advisor-report');
 
 async function handle(req, res, pathname, ip) {
   if (pathname === '/api/admin/traffic' && req.method === 'GET') {
     const url = new URL(req.url, 'http://x');
     const days = parseInt(url.searchParams.get('days') || '7', 10) || 7;
     return send(res, 200, require('./traffic').summary(days));
+  }
+
+  if (pathname === '/api/admin/advisor/conversion' && req.method === 'GET') {
+    const filters = advisorReport.parseFilters(new URL(req.url, 'http://x').searchParams);
+    if (!filters) return send(res, 400, { error: '无效的日期、市场或场景筛选' });
+    const included = store.archiveSummary().bytes <= config.ADMIN_ARCHIVE_INLINE_MAX;
+    const leads = included ? store.readAllLeads() : store.readLeads();
+    return send(res, 200, advisorReport.report(leads, filters, included));
   }
 
   if (pathname === '/api/admin/analytics' && req.method === 'GET') {
