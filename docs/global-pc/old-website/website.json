@@ -1,0 +1,1163 @@
+{
+  "gates": [
+    {
+      "command": "_tools/check.mjs",
+      "status": 0,
+      "warnings": "警告 0"
+    },
+    {
+      "command": "_tools/i18n-lock.mjs --check",
+      "status": 0,
+      "warnings": null
+    },
+    {
+      "command": "_tools/i18n-text.mjs --check",
+      "status": 0,
+      "warnings": null
+    },
+    {
+      "command": "_tools/i18n-meta.mjs --check",
+      "status": 0,
+      "warnings": null
+    },
+    {
+      "command": "_tools/url-gate.mjs --static",
+      "status": 0,
+      "warnings": null
+    },
+    {
+      "command": "_tools/static-allowlist.mjs",
+      "status": 0,
+      "warnings": null
+    },
+    {
+      "command": "_tools/docs-gate.mjs",
+      "status": 0,
+      "warnings": null
+    }
+  ],
+  "pages": [
+    {
+      "route": "/",
+      "status": 200,
+      "html": "21ade1695ddb00172e1e74c34312cf6e51c980a253c0cff2852aef1564538e74",
+      "canonical": "https://www.summonmecha.com/",
+      "lang": "zh",
+      "title": "商用机器人租赁、采购与定制｜召唤机甲 SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 1
+    },
+    {
+      "route": "/trust.html",
+      "status": 200,
+      "html": "91feeadf684bcfdd152701dc6203878291a3680327efd945f86a273b8258ffa2",
+      "canonical": "https://www.summonmecha.com/trust.html",
+      "lang": "zh",
+      "title": "信任与合规｜公司主体 · 资质 · 交付流程｜召唤机甲 SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/sla.html",
+      "status": 200,
+      "html": "11cc76606adfc7f8c1955aa8f0fa51dc00d6f67aafaadbf0239a85c4adf5e80f",
+      "canonical": "https://www.summonmecha.com/sla.html",
+      "lang": "zh",
+      "title": "服务等级与履约保障｜响应时限 · 责任划分 · 保险｜召唤机甲 SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/privacy.html",
+      "status": 200,
+      "html": "98025167beedf8315ca8b6673ba2b98ee97d38740bdbf3be2cc8b7c22fd4c6ee",
+      "canonical": "https://www.summonmecha.com/privacy.html",
+      "lang": "zh",
+      "title": "隐私与数据保护｜召唤机甲 SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/terms.html",
+      "status": 200,
+      "html": "0f87f3dd2c9f8851efc9882c677f13517385c65f366f78d3e7279a94c86655dd",
+      "canonical": "https://www.summonmecha.com/terms.html",
+      "lang": "zh",
+      "title": "服务条款｜召唤机甲 SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/en/",
+      "status": 200,
+      "html": "8007aed2bb20b12a3ddf2ce14cf06c6e7ccc4bff11c24de8e57e1f5d3d314247",
+      "canonical": "https://www.summonmecha.com/en/",
+      "lang": "en",
+      "title": "Robot Rentals, Sales &amp; Customization | SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 1
+    },
+    {
+      "route": "/ja/",
+      "status": 200,
+      "html": "a3c3e3b897a9c12caa7f7a267795b32d4e2392e03c2f263d31727c264f54e43e",
+      "canonical": "https://www.summonmecha.com/ja/",
+      "lang": "ja",
+      "title": "業務用ロボットのレンタル・購入・カスタマイズ｜SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 1
+    },
+    {
+      "route": "/en/trust.html",
+      "status": 200,
+      "html": "66a419943f1c906a409eed2cef9576046ae02f19be1ceeae96307b56adfd4d73",
+      "canonical": "https://www.summonmecha.com/en/trust.html",
+      "lang": "en",
+      "title": "Trust &amp; Compliance | Entity &amp; Delivery | SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/en/sla.html",
+      "status": 200,
+      "html": "7bb23d0efac7214af38863a7bd393ef0b94e269d79138170eb23c064283f23de",
+      "canonical": "https://www.summonmecha.com/en/sla.html",
+      "lang": "en",
+      "title": "Service Levels &amp; Assurance | Liability | SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/en/privacy.html",
+      "status": 200,
+      "html": "72b42991da7bea50b77847f8a47abde2c49490ad1ec44a293c4ecc76c07ec789",
+      "canonical": "https://www.summonmecha.com/en/privacy.html",
+      "lang": "en",
+      "title": "Privacy &amp; Data Protection | SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/en/terms.html",
+      "status": 200,
+      "html": "66726adee81a4cda95022c8d8bf0f47c761dda0b71f7602a3df357cd89324103",
+      "canonical": "https://www.summonmecha.com/en/terms.html",
+      "lang": "en",
+      "title": "Terms of Service | SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/ja/trust.html",
+      "status": 200,
+      "html": "e14fc52d3538af004866ae685c1541695c6419de12eeaea868f21b1bb06a71d8",
+      "canonical": "https://www.summonmecha.com/ja/trust.html",
+      "lang": "ja",
+      "title": "信頼とコンプライアンス｜法人情報・資格・導入プロセス｜SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/ja/sla.html",
+      "status": 200,
+      "html": "c5bb796e8c0dfc9d88a648aecce850fefa70824899ce7257afe25880fc9ca805",
+      "canonical": "https://www.summonmecha.com/ja/sla.html",
+      "lang": "ja",
+      "title": "サービス品質と履行保証｜対応時間・責任分界・保険｜SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/ja/privacy.html",
+      "status": 200,
+      "html": "8501be8295f7b55a9bee8f48066e74ed588c1861ed6ac346824b555d155d6a30",
+      "canonical": "https://www.summonmecha.com/ja/privacy.html",
+      "lang": "ja",
+      "title": "プライバシーとデータ保護｜SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/ja/terms.html",
+      "status": 200,
+      "html": "9ec570ca5f7782c71f6e1557d3ad9b679fc75606d65aab929e78cf4691e592c8",
+      "canonical": "https://www.summonmecha.com/ja/terms.html",
+      "lang": "ja",
+      "title": "利用規約｜SUMMON MECHA",
+      "alternate": 4,
+      "jsonLD": 2
+    },
+    {
+      "route": "/partners.html",
+      "status": 200,
+      "html": "822bfce3a6868b5d281c7c0790d77eaa42e12deff25c4d2fb69c92613b2975e0",
+      "canonical": "https://www.summonmecha.com/partners.html",
+      "lang": "zh",
+      "title": "机器人项目合作指南 | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/en/partners.html",
+      "status": 200,
+      "html": "95706989ad4ad1d704b52585d8aa57c682292d047cd1dea1b26758d339048039",
+      "canonical": "https://www.summonmecha.com/en/partners.html",
+      "lang": "en",
+      "title": "How to partner with SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/ja/partners.html",
+      "status": 200,
+      "html": "a3ec856217d597983b95d5c894c89c1b6a5c0ad2b5afa1d3a3bc480448dade46",
+      "canonical": "https://www.summonmecha.com/ja/partners.html",
+      "lang": "ja",
+      "title": "ロボット事業の提携ガイド | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/trade-show-robots.html",
+      "status": 200,
+      "html": "d3ff2c4831b846f9578cedaea339b85f6f6aca11dace68947cbd5c836139c641",
+      "canonical": "https://www.summonmecha.com/trade-show-robots.html",
+      "lang": "zh",
+      "title": "展会机器人租赁指南 | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/en/trade-show-robots.html",
+      "status": 200,
+      "html": "e99d728a5200f66dddb5b3125e12abc0662707171b34298bf37f3dbabcf1cab6",
+      "canonical": "https://www.summonmecha.com/en/trade-show-robots.html",
+      "lang": "en",
+      "title": "How to rent a robot for a trade show | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/ja/trade-show-robots.html",
+      "status": 200,
+      "html": "b23fb0731511d31339ef3cb979e38318eace87e1a7f6fc472c64f7b754d20b41",
+      "canonical": "https://www.summonmecha.com/ja/trade-show-robots.html",
+      "lang": "ja",
+      "title": "展示会向けロボットの借り方 | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/mall-robots.html",
+      "status": 200,
+      "html": "7bb7ba79b40b68efb5efaabd8ec3b0b33860b2541305943d64195e3e5b8be0a5",
+      "canonical": "https://www.summonmecha.com/mall-robots.html",
+      "lang": "zh",
+      "title": "商场机器人活动策划指南 | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/en/mall-robots.html",
+      "status": 200,
+      "html": "5f861cf0109fea1bed4f4942f8205a8ca7796fca07e0c09c0361f6b6bb13a45d",
+      "canonical": "https://www.summonmecha.com/en/mall-robots.html",
+      "lang": "en",
+      "title": "Planning a robot event at a mall | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/ja/mall-robots.html",
+      "status": 200,
+      "html": "8b974cbd5d85b22ea35d4669a3fe7b89f392f4e4d5684764f016191bdfe91197",
+      "canonical": "https://www.summonmecha.com/ja/mall-robots.html",
+      "lang": "ja",
+      "title": "商業施設のロボットイベント企画 | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/hotel-delivery-robots.html",
+      "status": 200,
+      "html": "3b2daa841eb356727eb20dc4768023e35c59e937d295d8eb3a0563debefd9fea",
+      "canonical": "https://www.summonmecha.com/hotel-delivery-robots.html",
+      "lang": "zh",
+      "title": "酒店配送机器人试点指南 | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/en/hotel-delivery-robots.html",
+      "status": 200,
+      "html": "4ce6019f09030a28aaca40b46f51ab4e7228f4c8b6cccc5dbb52d86d20ade715",
+      "canonical": "https://www.summonmecha.com/en/hotel-delivery-robots.html",
+      "lang": "en",
+      "title": "How to pilot a hotel delivery robot | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    },
+    {
+      "route": "/ja/hotel-delivery-robots.html",
+      "status": 200,
+      "html": "606c21bf9915f9771ff1ad38728f5d5fa61603fa5202966e5ea762b7d9972f6f",
+      "canonical": "https://www.summonmecha.com/ja/hotel-delivery-robots.html",
+      "lang": "ja",
+      "title": "ホテルでの配送ロボットの試験運用 | SUMMON MECHA",
+      "alternate": 7,
+      "jsonLD": 1
+    }
+  ],
+  "requests": [
+    {
+      "route": "settings",
+      "status": 200,
+      "keys": [
+        "capabilities",
+        "settings"
+      ]
+    },
+    {
+      "route": "content/catalog",
+      "status": 200,
+      "keys": [
+        "items"
+      ]
+    },
+    {
+      "route": "content/solutions",
+      "status": 200,
+      "keys": [
+        "solutions"
+      ]
+    },
+    {
+      "route": "admin/summary",
+      "status": 401,
+      "keys": [
+        "error"
+      ]
+    },
+    {
+      "route": "admin/login",
+      "status": 403,
+      "keys": [
+        "error"
+      ]
+    },
+    {
+      "route": "advisor/turn",
+      "status": 400,
+      "keys": [
+        "error"
+      ]
+    },
+    {
+      "route": "advisor/turn",
+      "status": 403,
+      "keys": [
+        "error"
+      ]
+    },
+    {
+      "route": "advisor/events",
+      "status": 204,
+      "keys": []
+    },
+    {
+      "route": "recommend",
+      "status": 200,
+      "keys": [
+        "delivery",
+        "deploy",
+        "mode",
+        "reasonCode",
+        "ref",
+        "robot",
+        "scene",
+        "source"
+      ]
+    },
+    {
+      "route": "contact",
+      "status": 202,
+      "keys": [
+        "id",
+        "merged",
+        "ok"
+      ]
+    },
+    {
+      "route": "contact",
+      "status": 202,
+      "keys": [
+        "id",
+        "ok",
+        "projectVersion",
+        "replayed"
+      ]
+    },
+    {
+      "route": "contact",
+      "status": 202,
+      "keys": [
+        "id",
+        "ok",
+        "projectVersion",
+        "replayed"
+      ]
+    },
+    {
+      "route": "contact",
+      "status": 409,
+      "keys": [
+        "code",
+        "error"
+      ]
+    }
+  ],
+  "ui": {
+    "zh": {
+      "actions": [
+        {
+          "flow": "rent",
+          "status": 200,
+          "prompt": "机器人租赁",
+          "mode": "local",
+          "replyFlow": "rent",
+          "lang": "zh",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "buy",
+          "status": 200,
+          "prompt": "机器人购买",
+          "mode": "local",
+          "replyFlow": "buy",
+          "lang": "zh",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "skills",
+          "status": 200,
+          "prompt": "技能升级",
+          "mode": "local",
+          "replyFlow": "skills",
+          "lang": "zh",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "develop",
+          "status": 200,
+          "prompt": "定制开发",
+          "mode": "local",
+          "replyFlow": "develop",
+          "lang": "zh",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "parts",
+          "status": 200,
+          "prompt": "配件与套件",
+          "mode": "local",
+          "replyFlow": "parts",
+          "lang": "zh",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "support",
+          "status": 200,
+          "prompt": "部署与运维",
+          "mode": "local",
+          "replyFlow": "support",
+          "lang": "zh",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        }
+      ],
+      "widths": [
+        {
+          "width": 1920,
+          "document": 1920,
+          "visible": 6
+        },
+        {
+          "width": 1440,
+          "document": 1440,
+          "visible": 6
+        },
+        {
+          "width": 1280,
+          "document": 1280,
+          "visible": 6
+        },
+        {
+          "width": 1024,
+          "document": 1024,
+          "visible": 6
+        },
+        {
+          "width": 720,
+          "document": 720,
+          "visible": 6
+        },
+        {
+          "width": 375,
+          "document": 375,
+          "visible": 6
+        },
+        {
+          "width": 360,
+          "document": 360,
+          "visible": 6
+        }
+      ],
+      "restoredDrafts": 0,
+      "title": "商用机器人租赁、采购与定制｜召唤机甲 SUMMON MECHA",
+      "nav": "机器人机型"
+    },
+    "en": {
+      "actions": [
+        {
+          "flow": "rent",
+          "status": 200,
+          "prompt": "Robot rental",
+          "mode": "local",
+          "replyFlow": "rent",
+          "lang": "en",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "buy",
+          "status": 200,
+          "prompt": "Buy robots",
+          "mode": "local",
+          "replyFlow": "buy",
+          "lang": "en",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "skills",
+          "status": 200,
+          "prompt": "Skill upgrades",
+          "mode": "local",
+          "replyFlow": "skills",
+          "lang": "en",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "develop",
+          "status": 200,
+          "prompt": "Custom development",
+          "mode": "local",
+          "replyFlow": "develop",
+          "lang": "en",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "parts",
+          "status": 200,
+          "prompt": "Parts & kits",
+          "mode": "local",
+          "replyFlow": "parts",
+          "lang": "en",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "support",
+          "status": 200,
+          "prompt": "Setup & support",
+          "mode": "local",
+          "replyFlow": "support",
+          "lang": "en",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        }
+      ],
+      "widths": [
+        {
+          "width": 1920,
+          "document": 1920,
+          "visible": 6
+        },
+        {
+          "width": 1440,
+          "document": 1440,
+          "visible": 6
+        },
+        {
+          "width": 1280,
+          "document": 1280,
+          "visible": 6
+        },
+        {
+          "width": 1024,
+          "document": 1024,
+          "visible": 6
+        },
+        {
+          "width": 720,
+          "document": 720,
+          "visible": 6
+        },
+        {
+          "width": 375,
+          "document": 375,
+          "visible": 6
+        },
+        {
+          "width": 360,
+          "document": 360,
+          "visible": 6
+        }
+      ],
+      "restoredDrafts": 1,
+      "title": "Robot Rentals, Sales & Customization | SUMMON MECHA",
+      "nav": "Robots"
+    },
+    "ja": {
+      "actions": [
+        {
+          "flow": "rent",
+          "status": 200,
+          "prompt": "レンタル",
+          "mode": "local",
+          "replyFlow": "rent",
+          "lang": "ja",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "buy",
+          "status": 200,
+          "prompt": "ロボット購入",
+          "mode": "local",
+          "replyFlow": "buy",
+          "lang": "ja",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "skills",
+          "status": 200,
+          "prompt": "機能追加",
+          "mode": "local",
+          "replyFlow": "skills",
+          "lang": "ja",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "develop",
+          "status": 200,
+          "prompt": "個別開発",
+          "mode": "local",
+          "replyFlow": "develop",
+          "lang": "ja",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "parts",
+          "status": 200,
+          "prompt": "部品・キット",
+          "mode": "local",
+          "replyFlow": "parts",
+          "lang": "ja",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        },
+        {
+          "flow": "support",
+          "status": 200,
+          "prompt": "導入・保守",
+          "mode": "local",
+          "replyFlow": "support",
+          "lang": "ja",
+          "market": "global",
+          "keys": [
+            "catalogVersion",
+            "confirmed",
+            "conflicts",
+            "draft",
+            "flow",
+            "invalidated",
+            "knowledgeVersion",
+            "lang",
+            "latencyMs",
+            "market",
+            "missing",
+            "mode",
+            "nextQuestions",
+            "proposed",
+            "reasonCode",
+            "revision",
+            "skipped",
+            "stage",
+            "v",
+            "verification"
+          ],
+          "scheduled": false
+        }
+      ],
+      "widths": [
+        {
+          "width": 1920,
+          "document": 1920,
+          "visible": 6
+        },
+        {
+          "width": 1440,
+          "document": 1440,
+          "visible": 6
+        },
+        {
+          "width": 1280,
+          "document": 1280,
+          "visible": 6
+        },
+        {
+          "width": 1024,
+          "document": 1024,
+          "visible": 6
+        },
+        {
+          "width": 720,
+          "document": 720,
+          "visible": 6
+        },
+        {
+          "width": 375,
+          "document": 375,
+          "visible": 6
+        },
+        {
+          "width": 360,
+          "document": 360,
+          "visible": 6
+        }
+      ],
+      "restoredDrafts": 1,
+      "title": "業務用ロボットのレンタル・購入・カスタマイズ｜SUMMON MECHA",
+      "nav": "ロボット機種"
+    }
+  },
+  "failures": [],
+  "contact": {
+    "first": 202,
+    "merged": true,
+    "replayed": true,
+    "conflict": "SUBMISSION_CONFLICT"
+  },
+  "tabs": [
+    "dash",
+    "leads",
+    "solutions",
+    "rules",
+    "products",
+    "logs",
+    "settings"
+  ],
+  "leads": {
+    "rows": 2,
+    "duplicate": 1
+  },
+  "export": {
+    "status": 200,
+    "type": "text/csv"
+  },
+  "browser": {
+    "blocked": 0,
+    "errors": [],
+    "api": [],
+    "browser": "159.0.8154.113"
+  },
+  "upstream": [
+    "/notify",
+    "/probe"
+  ]
+}
