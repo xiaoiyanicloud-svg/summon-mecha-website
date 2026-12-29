@@ -1,0 +1,191 @@
+{
+  "host": {
+    "os": "win32",
+    "release": "10.0.26300",
+    "node": "v22.20.0",
+    "arch": "x64",
+    "coresVisible": 16,
+    "parallelism": 16,
+    "memoryMiB": 32607
+  },
+  "pacing": {
+    "rounds": 3,
+    "cycles": 34,
+    "concurrency": 2,
+    "intervalMs": 175
+  },
+  "dataset": {
+    "inquiries": 1,
+    "users": 1,
+    "languages": 3
+  },
+  "failures": [],
+  "first": [
+    {
+      "name": "home-zh",
+      "ms": 11.338,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "home-en",
+      "ms": 5.643,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "home-ja",
+      "ms": 5.276,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "solutions",
+      "ms": 1.812,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "catalog",
+      "ms": 1.772,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "leads",
+      "ms": 2.551,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "localAdvisor",
+      "ms": 10.413,
+      "status": 200,
+      "valid": true
+    }
+  ],
+  "summary": {
+    "home-zh": {
+      "n": 102,
+      "p50": 5.967,
+      "p95": 23.668,
+      "p99": 26.15,
+      "max": 28.729,
+      "failed": 0,
+      "errorRate": 0,
+      "perSecond": 5.71
+    },
+    "home-en": {
+      "n": 102,
+      "p50": 5.257,
+      "p95": 22.19,
+      "p99": 23.133,
+      "max": 31.244,
+      "failed": 0,
+      "errorRate": 0,
+      "perSecond": 5.71
+    },
+    "home-ja": {
+      "n": 102,
+      "p50": 4.075,
+      "p95": 19.323,
+      "p99": 25.581,
+      "max": 26.496,
+      "failed": 0,
+      "errorRate": 0,
+      "perSecond": 5.71
+    },
+    "solutions": {
+      "n": 102,
+      "p50": 2.527,
+      "p95": 12.932,
+      "p99": 18.567,
+      "max": 19.605,
+      "failed": 0,
+      "errorRate": 0,
+      "perSecond": 5.71
+    },
+    "catalog": {
+      "n": 102,
+      "p50": 1.391,
+      "p95": 7.688,
+      "p99": 10.999,
+      "max": 15.157,
+      "failed": 0,
+      "errorRate": 0,
+      "perSecond": 5.71
+    },
+    "leads": {
+      "n": 102,
+      "p50": 1.843,
+      "p95": 9.817,
+      "p99": 11.459,
+      "max": 13.774,
+      "failed": 0,
+      "errorRate": 0,
+      "perSecond": 5.71
+    },
+    "localAdvisor": {
+      "n": 24,
+      "p50": 9.25,
+      "p95": 32.327,
+      "p99": 36.073,
+      "max": 36.073,
+      "failed": 0,
+      "errorRate": 0,
+      "perSecond": 9.934
+    }
+  },
+  "oldSessionAfterRestart": 401,
+  "replay": [
+    {
+      "name": "home-zh",
+      "ms": 10.113,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "home-en",
+      "ms": 4.863,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "home-ja",
+      "ms": 4.908,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "solutions",
+      "ms": 1.804,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "catalog",
+      "ms": 1.538,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "leads",
+      "ms": 3.249,
+      "status": 200,
+      "valid": true
+    },
+    {
+      "name": "localAdvisor",
+      "ms": 10.021,
+      "status": 200,
+      "valid": true
+    }
+  ],
+  "resumeMs": 354,
+  "merged": true,
+  "rowsAfterRetry": 1,
+  "upstream": [
+    "/notify",
+    "/probe"
+  ]
+}

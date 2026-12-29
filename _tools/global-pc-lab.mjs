@@ -138,8 +138,18 @@ export async function withWebsite(work, source = path.dirname(tools)) {
       assert.equal(check.mock, true)
       return check
     }
+    const restart = async () => {
+      assert.ok(child?.connected && child.exitCode === null && !child.signalCode)
+      const ended = wait(child, 'exit', 6000)
+      child.send('stop', () => {})
+      await ended
+      assert.equal(fs.existsSync(path.join(data, '.instance.lock')), false)
+      child = undefined
+      // 仍使用本批次目录和端口。start 再次完整校验锁、身份与出站范围。
+      return start()
+    }
     return await work({ root, site, data, profile, output, files, base: 'http://' + host + ':' + port,
-      start, verify, hits, admin: env.ADMIN_PASSWORD })
+      start, restart, verify, hits, admin: env.ADMIN_PASSWORD })
   } catch (error) {
     failed = true
     throw error
