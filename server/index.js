@@ -61,6 +61,11 @@ function route(req, res) {
   try { pathname = new URL(req.url, 'http://x').pathname; }
   catch (e) { return send(res, 400, { error: 'bad url' }); }
 
+  // 只截取新前缀，保留旧站 API、后台、资源和首页原有顺序。
+  if (req.url.startsWith('/pc-api/') || pathname.startsWith('/pc-api/')) {
+    return require('./pc-gateway').route(req, res);
+  }
+
   /* API（限频对公网部署建议再套一层网关/CDN 限流） */
   if (pathname === '/api/health' && req.method === 'GET') {
     let leads = 0;

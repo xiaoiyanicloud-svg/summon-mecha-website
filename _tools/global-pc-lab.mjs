@@ -94,10 +94,16 @@ export async function withWebsite(work, source = path.dirname(tools)) {
   const output = path.join(root, 'output')
   const marker = path.join(root, '.batch')
   const hits = []
-  let child, failed
+  let child, failed, pc
   const mock = http.createServer((req, res) => {
     const route = new URL(req.url, 'http://127.0.0.1').pathname
     hits.push(route)
+    if (pc && route.startsWith('/pc-api/v1/')) {
+      return Promise.resolve(pc(req, res)).catch(() => {
+        if (!res.headersSent) res.writeHead(503)
+        res.end()
+      })
+    }
     res.setHeader('Content-Type', 'application/json')
     res.writeHead(['/probe', '/notify', '/catalog'].includes(route) ? 200 : 503)
     res.end(JSON.stringify({ synthetic: true, items: [] }))
@@ -149,7 +155,8 @@ export async function withWebsite(work, source = path.dirname(tools)) {
       return start()
     }
     return await work({ root, site, data, profile, output, files, base: 'http://' + host + ':' + port,
-      start, restart, verify, hits, admin: env.ADMIN_PASSWORD })
+      start, restart, verify, hits, admin: env.ADMIN_PASSWORD, mockURL,
+      mountPC(fn) { assert.ok(!pc && typeof fn === 'function'); pc = fn } })
   } catch (error) {
     failed = true
     throw error

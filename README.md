@@ -141,6 +141,7 @@ node _tools/package-static.mjs   # → dist/：27 页 + assets + robots/sitemap/
 │   ├── admin-products.js      # 后台商品库域：products 视图 / 同步状态 / 触发同步 / 回滚 / 覆盖保存（apply 受闸门限制）
 │   ├── recommend.js            # POST /api/recommend AI 匹配（本地规则引擎 + 后台自定义规则）
 │   ├── ai-provider.js          # AI provider 链：主库 AI → LLM → 本地规则（超时 / 熔断 / 响应映射）
+│   ├── pc-gateway.js           # /pc-api/v1/ 受控市场路由，缺少独立登记时关闭
 │   ├── media-proxy.js          # 主库图片代理 /media/main/*（host+前缀白名单 / 类型与大小限制 / 缓存 / 防 SSRF）
 │   ├── observability.js        # 运维计数：AI 回退率/延迟分位、商品库库龄/隔离/孤儿、图片代理计数
 │   ├── rule-limits.js          # rules.json 大小 / 条数 / test 与 result 单字段长度上限
@@ -729,6 +730,16 @@ Windows 下也可以**双击项目根目录的 `启动本地预览.cmd`**，效�
 - 主库 AI 现有格式只有中文：英文/日文页面会拒绝采用（`MAIN_LANG_UNSUPPORTED`），回落到本地规则；要三语就让 main 走契约四段式。
 - 所有计数（回退率、延迟、代理命中）都在**进程内**，重启清零，不是持久化指标；没有接入告警系统，只能靠后台或 cron 拉 `/api/admin/products/status`。
 - 首屏 AI 预算 8s 是硬约束：主库 AI 超时（默认 6s）+ 回落必须在这之内完成。
+
+## 9d. 区域 PC 受控入口
+
+仅增加 /pc-api/v1/ 前缀。默认不启用。原首页、静态资源、/api/*、/admin 和 /media/main/* 沿用原有路径。此处不签发数据库或模型凭据，不存储区域客户资料，不从浏览器参数推断区域。
+
+服务只读取固定 DATA_DIR/pc-gateway.json 中的公开路由登记。文件需要由运维只读挂载，应用账号不得编辑，不能经管理导入或网站表单生成。登记文件不入仓库。顶层 enabled 必须为布尔真，origin 为官网精确 HTTPS Origin，targets 为一至两个已批准目标。每个目标的 origin 是后端的 HTTPS Origin，host 为对应的精确 DNS 主机名，markets 为该目标获准的市场码数组。每个目标一个独立主机。目标不得与官网同源，市场不得重复。测试环境才允许专用 127.0.0.1 端口。不要配置根域 Cookie、用户传入上游、通用代理或自动重投。
+
+只有 GET /pc-api/v1/markets 会并行合并各目标的已发布公开选项，单侧失联时不显示该侧选项。带市场的请求只发往该市场的唯一目标。文件缺失或关闭时返回 404，登记矛盾时新入口返回 503。回退时撤销对应市场的新入口并保留其他路由。存量订单回调、售后和关闭销售是不同的控制范围，不能靠删除路由撤销合法存量受理。
+
+接入前确认网关只允许约定主机、HTTPS、受控节点网络和独立配额。独立服务端执行来源、Cookie、权限与渠道复核。正式国家、域名、市场开关和投放未确认时维持关闭。联调与复跑见 [P01-A.2](docs/global-pc/P01-A.2.md)。
 
 ## 10. 辅助脚本（部署时可删）
 
