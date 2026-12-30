@@ -58,7 +58,7 @@ function page(route, lang, settings, t) {
     }[route];
     if (profile) return { key: profile[0], title: profile[1], scripts: ['pc-account'] };
     const order = /^\/account\/orders\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
-    if (order) return { key: 'order', ref: order[1], title: t('订单详情', 'Order details', '注文詳細'), scripts: ['pc-account'] };
+    if (order) return { key: 'order', ref: order[1], title: t('订单详情', 'Order details', '注文詳細'), scripts: ['pc-payment', 'pc-account'] };
   }
   if (has('inquiries')) {
     if (route === '/inquiries/new/') return { key: 'inquiry-new', title: t('提交咨询', 'New inquiry', 'お問い合わせ'), scripts: ['pc-inquiries'] };

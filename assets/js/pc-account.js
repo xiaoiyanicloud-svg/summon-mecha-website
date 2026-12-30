@@ -122,6 +122,7 @@
       for (const d of order.deposits) pane.append(el('p', {}, t('另付押金', 'Separate deposit', '別途保証金'), ' ', money(d.amount),
         ' · ', d.returned ? t('退还已核实', 'Return confirmed', '返金確認済み') : paid[d.confirmed ? 'confirmed' : 'unconfirmed']));
       pane.append(el('strong', {}, money(order.totals.grand_total)), link('/account/orders/', types.orders));
+      if (has('checkout')) pane.append(PcUI.orderPayments(ctx, order));
       if (order.cancel_request === 'pending_review') pane.append(notice(t('取消正在复核，库存尚未释放。', 'Cancellation is under review. Stock remains reserved.', '取消申請を確認中です。在庫は確保されています。')));
       if (order.allowed_actions.includes('cancel')) {
         const cancel = el('form', { class: 'pc-form' },
