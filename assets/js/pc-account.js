@@ -127,7 +127,13 @@
   function assetCard(item, reload) {
     const card = el('article', { class: 'pc-panel' }, el('strong', {}, item.title || types[item.kind]), el('p', {}, item.status));
     if (item.kind === 'after_sales') card.append(trackCase(item.ref, t('查看售后详情', 'View case', '申請詳細')));
-    if (item.kind === 'devices') card.append(el('small', {}, t('登记记录不代表设备所有权。', 'Registration alone does not establish ownership.', '登録記録は所有権の証明にはなりません。')));
+    if (item.kind === 'devices' && item.ownership === 'confirmed') {
+      card.append(el('p', {}, t('已核实归属', 'Ownership confirmed', '所有権確認済み'), ' · ', item.region, ' · ', item.model,
+        ' · ', item.firmware, ' · ', item.valid_to));
+      if (has('entitlements')) card.append(link('/account/assets/?kind=entitlements', types.entitlements));
+    } else if (item.kind === 'devices' && item.ownership === 'review_required') {
+      card.append(el('p', {}, t('需人工复核归属，新授权暂停。', 'Ownership review required. New grants paused.', '所有権を要確認。新規許可を停止中です。')));
+    } else if (item.kind === 'devices') card.append(el('small', {}, t('登记记录不代表设备所有权。', 'Registration alone does not establish ownership.', '登録記録は所有権の証明にはなりません。')));
     if (item.actions.includes('remove')) {
       const form = el('form', {}, submit(t('移出收藏', 'Remove from saved', 'お気に入りから削除')));
       card.append(command(form, async (_, key) => { await send('me/favorites/' + item.ref, {}, key, 'DELETE'); reload(); }));

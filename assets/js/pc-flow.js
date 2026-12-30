@@ -83,6 +83,37 @@
       ...requirements[flow].map(control), extra, check);
     body.replaceChildren(el('div', { class: 'pc-split' }, form, el('aside', { class: 'pc-aside' },
       el('h2', {}, t('需求摘要', 'Summary', '選択内容')), summary, answer, contact())));
+    if (flow === 'skills' && PcUI.has('entitlements')) {
+      form.elements.quantity.readOnly = true;
+      if (ctx.session_state === 'authenticated') {
+        const devices = el('select', { name: 'device_ref' });
+        devices.add(new Option(t('先查看适配范围', 'Check compatibility first', 'まず対応範囲を確認'), ''));
+        const holder = el('label', {}, t('本人设备', 'My device', '登録機器'), devices);
+        form.insertBefore(holder, extra);
+        const moreDevices = btn(t('加载设备', 'Load devices', '機器を表示'), () => fetchDevices(moreDevices.dataset.cursor));
+        holder.append(moreDevices);
+        async function fetchDevices(cursor) {
+          moreDevices.disabled = true;
+          try {
+            const page = await request('me/assets', { kind: 'devices', cursor });
+            if (at !== Pc.epoch) return;
+            for (const item of page.items) {
+              const option = new Option([item.title, item.model, item.firmware, item.ref.slice(0, 8)].filter(Boolean).join(' · '), item.ref);
+              if (item.ownership !== 'confirmed') {
+                option.disabled = true;
+                option.text += t('（待确权）', ' (unconfirmed)', '（未確認）');
+              }
+              devices.add(option);
+            }
+            moreDevices.hidden = !page.next_cursor;
+            if (page.next_cursor) moreDevices.dataset.cursor = page.next_cursor;
+          } catch (err) {
+            status.replaceChildren(problem(err, () => fetchDevices(cursor)));
+          } finally { moreDevices.disabled = false; }
+        }
+        fetchDevices();
+      } else form.insertBefore(link('/account/login/', t('登录后核验设备与权益', 'Sign in to check device rights', 'ログインして機器と権利を確認')), extra);
+    }
     const values = () => Object.fromEntries(new FormData(form));
     const row = (k, v) => [el('dt', {}, k), el('dd', {}, v || unknown)];
     function changed() {
@@ -181,6 +212,27 @@
         }
         if (decision.price?.money) info.push(...row(t('计价单位', 'Rate', '単価'), price(decision.price)));
         if (flow === 'buy') info.push(...row(t('确认交期', 'Confirmed delivery', '確定納期'), null));
+        if (flow === 'skills' && PcUI.has('entitlements')) {
+          const rights = await request('skills/' + selected.public_id + '/eligibility', {
+            device_ref: plan.device_ref, firmware: plan.firmware, area_ref: plan.area_ref, offer_ref: input.offer_ref
+          });
+          if (id !== revision || at !== Pc.epoch) return;
+          const grades = { L1: t('已验证范围', 'Verified scope', '検証済み範囲'), L2: t('需适配', 'Adaptation required', '調整が必要'),
+            L3: t('仅介绍', 'Information only', '紹介のみ') };
+          info.push(...row(t('当前版本', 'Current version', '現行バージョン'), rights.version));
+          for (const model of rights.models) info.push(...row(model.level + ' · ' + model.model,
+            grades[model.level] + ' · ' + model.firmware.join(' / ') + ' · ' + model.expires_at));
+          info.push(...row(t('单设备许可', 'Per-device license', '機器単位の許可'),
+            rights.purchasable ? t('可购买，需人工安装', 'Eligible to buy. Manual installation', '購入可、手動インストール') :
+              t('尚未开放购买或已有权益', 'Purchase unavailable or already owned', '購入不可または権利取得済み')));
+          if (rights.entitlement_ref) info.push(el('dt', {}, t('已持有', 'Owned', '取得済み')), el('dd', {},
+            link('/account/assets/?kind=entitlements', t('查看技能权益', 'View license', '利用権を確認'))));
+          if (v.version && v.version.trim() !== rights.version) {
+            answer.replaceChildren(notice(t('所选版本与在售版本不同，请重新核实。', 'Requested version differs. Check it again.',
+              '指定バージョンと販売中の版が異なります。再確認してください。'), contact()));
+            return;
+          }
+        }
         const action = () => PcUI.flowAction?.({ ctx, flow, v, input, selected, decision }) || contact();
         answer.replaceChildren(el('dl', { class: 'pc-spec' }, info), PcUI.result(decision, flow, selected.public_id, action));
       } catch (err) { if (id === revision && at === Pc.epoch) answer.replaceChildren(problem(err, () => form.requestSubmit())); }
