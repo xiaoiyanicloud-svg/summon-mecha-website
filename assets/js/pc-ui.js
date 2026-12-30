@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const { el, t, prefix, locale, choose, validRef } = Pc;
+  const { el, t, prefix, locale, choose, validRef, request, stage, recall } = Pc;
   const root = document.querySelector('main.pc');
   const body = document.getElementById('pc-content');
   const heading = root.querySelector('h1');
@@ -195,4 +195,71 @@
     return target;
   }
   PcUI.collection = collection;
+  navigation.add('/account/inquiries/');
+  function evidence(ctx, purpose, owner) {
+    const policy = ctx.attachments;
+    if (!policy?.purposes?.includes(purpose)) return null;
+    const form = el('form', { class: 'pc-form pc-panel' });
+    const input = el('input', { type: 'file', name: 'file', accept: 'image/jpeg,image/png,application/pdf', required: true });
+    form.append(el('label', {}, t('补充材料', 'Supporting documents', '補足資料') + ' · JPEG / PNG / PDF · '
+      + Math.floor(policy.max_bytes / 1024) + ' KiB', input), submit(t('上传并送检', 'Upload for scanning', 'アップロード・検査')));
+    const show = ref => {
+      const output = el('div', { role: 'status' });
+      const refresh = async download => {
+        try {
+          const result = await request('attachments/' + ref, { purpose, owner_ref: owner, download: download ? 1 : null });
+          if (download && result.content_base64 && result.status === 'clean') {
+            const bytes = Uint8Array.from(atob(result.content_base64), c => c.charCodeAt(0));
+            const src = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+            const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' }[result.media_type];
+            el('a', { href: src, download: ref + '.' + ext }).click();
+            setTimeout(() => URL.revokeObjectURL(src), 30000);
+            return;
+          }
+          const clean = result.status === 'clean';
+          output.replaceChildren(notice(clean ? t('扫描通过', 'Scan passed', '検査済み')
+            : result.status === 'pending' ? t('待扫描', 'Awaiting scan', '検査待ち') : t('文件未通过', 'Rejected', '利用不可'),
+          btn(clean ? t('下载', 'Download', 'ダウンロード') : t('刷新状态', 'Refresh', '更新'), () => refresh(clean))));
+        } catch (e) { output.replaceChildren(errorText(e)); }
+      };
+      refresh(false);
+      return output;
+    };
+    const previous = recall('proof.' + owner + '.' + purpose);
+    const feedback = el('div', { role: 'status' });
+    form.append(feedback);
+    if (validRef(previous)) feedback.append(show(previous));
+    return command(form, async (v, key) => {
+      if (!v.file?.size || v.file.size > policy.max_bytes) return t('请核对文件大小', 'Check file size', 'ファイルサイズを確認してください');
+      const body = new FormData();
+      body.set('file', v.file, 'attachment');
+      body.set('owner_ref', owner);
+      body.set('purpose', purpose);
+      const result = await request('attachments', {}, { method: 'POST', key, body });
+      form.reset();
+      stage('proof.' + owner + '.' + purpose, result.attachment_ref);
+      return show(result.attachment_ref);
+    }, feedback);
+  }
+  PcUI.evidence = evidence;
+
+  function inquiryAction({ ctx, flow, v, input, selected, decision }) {
+    if (!has('inquiries') || !ctx.inquiries?.kinds?.includes('project') ||
+        !decision.allowed_actions.some(k => ['inquire', 'request_quote'].includes(k))) return null;
+    return btn(t('提交项目咨询', 'Start project inquiry', 'プロジェクト相談へ'), () => {
+      const facts = {}, labels = {};
+      for (const [name, value] of Object.entries(v)) {
+        if (!value || ['product', 'variant', 'device_ref'].includes(name) || !/^[a-z_]+$/.test(name)) continue;
+        const field = root.querySelector('[name="' + name + '"]');
+        facts[name] = value;
+        labels[name] = field?.closest('label')?.firstChild?.textContent || name;
+      }
+      const stored = stage('inquiry_intent', { input, flow, facts, labels, title: selected.title, message: v.task_goal || selected.title,
+        revision: decision.evidence_rev, submission_id: ctx.market + '.' + crypto.randomUUID() });
+      if (stored) location.assign(prefix() + '/inquiries/new/');
+      else alert(t('浏览器无法暂存本次选择。', 'This browser cannot save your selection.', '選択内容を保存できません。'));
+    }, 'pc-btn pc-primary');
+  }
+  PcUI.flowAction = inquiryAction;
+
 })();

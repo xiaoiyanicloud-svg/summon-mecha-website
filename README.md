@@ -1242,3 +1242,9 @@ PC 产品目录仅匹配三语 /products/ 和小写公开 UUID 的详情路径�
 pc-media/摘要 只接受本地只读文件，单件最多 32 MiB。拒绝外部 URL、符号链接、不匹配的授权、格式或摘要。/products-sitemap.xml 与原 sitemap.xml 分离，技术页每页最多 48 项。筛选条件、区域专用入口和私人页面不进入索引。回退先撤销 pages.publication 及相关业务开关。
 
 pages.account 独立控制账户页。登录方式以当前区域返回的 account.methods 为准。关闭目录时仍可保留登录、已受理单据、售后和历史服务入口。/account/ 及其子页面禁止公共缓存或收录，密码和验证凭据仅随本次同源请求发送。
+
+### 区域咨询和附件
+
+`pages.inquiries` 独立开放三语 /inquiries/new/、本人 /account/inquiries/ 和凭本浏览器原受理会话核对的 /account/inquiries/{ref}/。首页需同时启用 catalog。已选服务地时按 G02 受理项和同意版本直达本区 IN01，保留原键核对。区域不可用时不转投。原独立项目、未选区咨询沿既有协议，旧接口拒收区域字段。上线前需按市场核准唯一写入方及保留期限。
+
+网关仅在 IN08 上传路径放行限定长度的 multipart，保留 Origin、CSRF 与本市场会话。私有附件由核心区域独立扫描，下载再次核对受理主体、用途和状态。静态目录不承载经营文件。

@@ -1346,6 +1346,8 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     return mode === 'client' && pendingProject && /^advisor:/.test(window.__smSource || '');
   }
   function draftKey() {
+    var ctx = regionalDraft();
+    if (ctx) return [DRAFT_KEY, 'pc', ctx.region, ctx.market, ctx.area.area_ref, ctx.subject_ref, mode].join(':');
     if (activeProject()) return DRAFT_KEY + ':project:' + pendingProject.submissionId;
     return DRAFT_KEY + ':' + mode + ':' + (window.__smSource || 'contact');
   }
@@ -1417,7 +1419,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     lastPrefill = '';
     try {
       var saved = sessionStorage.getItem(draftKey());
-      if (!saved && !selection) {
+      if (!saved && !selection && !regionalDraft()) {
         var legacy = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
         if (legacy && legacy.mode === mode) {
           saved = JSON.stringify(legacy);
@@ -1439,6 +1441,75 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     try { sessionStorage.removeItem(draftKey()); } catch (e) { /* noop */ }
   }
 
+  // 保留未选区和旧项目协议。已选定的新受理方不能在失败时切回旧站。
+  var regionalReceipt = null;
+  function showRegionalContact() {
+    if (!window.Pc || !contactForm || !document.documentElement.hasAttribute('data-pc-inquiries')) return;
+    var prior = contactForm.querySelector('[data-pc-consent]');
+    if (prior) prior.remove();
+    var ctx = window.Pc.context;
+    if (activeProject() || !ctx) return;
+    if (!ctx.inquiries?.kinds?.includes(mode)) {
+      submitBtn.before(Pc.el('p', { 'data-pc-consent': true, role: 'status' },
+        Pc.t('此服务地暂未开放此类咨询。', 'This inquiry type is unavailable here.', '選択地域ではこの相談を受け付けていません。')));
+      submitBtn.disabled = true;
+      return;
+    }
+    var wording = Pc.t('我同意将本次咨询提交到所选服务地，适用隐私条款版本 ',
+      'I consent to sending this inquiry to the selected area under privacy revision ',
+      '選択した地域への相談送信とプライバシーポリシーに同意します。版 ');
+    var label = Pc.el('label', { 'data-pc-consent': true, class: 'pc-contact-opt' },
+      Pc.el('input', { type: 'checkbox', required: true }), Pc.label(ctx.area) + ' · ' + wording + ctx.inquiries.consent_rev);
+    submitBtn.before(label);
+  }
+  document.addEventListener('pc:reset', function (event) {
+    var label = contactForm.querySelector('[data-pc-consent]');
+    if (label) label.remove();
+    if (event.detail === 'change') {
+      regionalReceipt = null;
+      if (!modal.hidden && !activeProject()) { contactForm.reset(); closeModal(); }
+    }
+  });
+  async function sendContactToOwner(payload, project) {
+    if (project || !document.documentElement.hasAttribute('data-pc-inquiries')) {
+      return submitContact(payload, project && canTrackConsultation() ? metricSessionId(project.draftId) : '');
+    }
+    if (!window.Pc) throw new Error('Regional intake unavailable');
+    await Pc.ready;
+    var ctx = Pc.context;
+    var label = contactForm.querySelector('[data-pc-consent]');
+    if (!label && ctx?.inquiries?.kinds?.includes(payload.kind)) {
+      showRegionalContact();
+      throw new Error('Consent required');
+    }
+    if (!label && !regionalReceipt && !ctx) return submitContact(payload, '');
+    if (!label || !ctx || !label.querySelector('input')?.checked || !ctx.inquiries.kinds.includes(payload.kind)) {
+      throw new Error('Regional confirmation required');
+    }
+    regionalReceipt = ctx.market;
+    var ack = await Pc.accept({ kind: payload.kind, source: 'site.contact', locale: payload.lang,
+      area_ref: ctx.area.area_ref, consent_rev: ctx.inquiries.consent_rev, website: payload.website,
+      contact: { name: payload.name, email: payload.email, company: payload.company }, message: payload.message });
+    Pc.stage('last_receipt', ack.ref, 86400000);
+    regionalReceipt = null;
+    return { ok: true, regional: true, id: ack.ref, replayed: ack.replayed };
+  }
+
+
+  function regionalDraft() {
+    return !activeProject() && document.documentElement.hasAttribute('data-pc-inquiries') && window.Pc?.context;
+  }
+  document.addEventListener('pc:context', function () {
+    if (modal.hidden || activeProject() || !document.documentElement.hasAttribute('data-pc-inquiries')) return;
+    if (modalDraftKey !== draftKey()) {
+      contactForm.reset();
+      modalDraftKey = draftKey();
+      restoreDraft();
+    }
+    submitBtn.disabled = false;
+    showRegionalContact();
+  });
+
   function openModal(m, role) {
     var opening = ++modalEpoch;
     setModalMode(m, role);
@@ -1450,6 +1521,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     modal.hidden = false;
     document.body.classList.add('is-locked');
     restoreDraft();                       // D5: 回填草稿
+    showRegionalContact();
     requestAnimationFrame(function () {
       if (opening === modalEpoch) modal.classList.add('is-open');
     });
@@ -1722,11 +1794,15 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         }
         setFormError('');
         closeModal();
-        toast(project && receipt ? t('advisor.projectReceived').replace('{id}', receipt.id)
+        toast((project || receipt?.regional) && receipt ? t('advisor.projectReceived').replace('{id}', receipt.id)
           : t(mode === 'partner' ? 'toast.okPartner' : 'toast.ok'));
         return;
       }
       /* 失败绝不能伪装成功：弹窗保持打开，草稿留在本地，给出重试与邮件兜底。 */
+      if (err && ['SUBMISSION_CONFLICT', 'IDEMPOTENCY_CONFLICT'].includes(err.code)) {
+        setFormError('modal.projectChanged');
+        return;
+      }
       if (err && err.code === 'project_receipt_missing') {
         setFormError('modal.projectReceipt');
         return;
@@ -1772,7 +1848,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       setFormError(mode === 'partner' ? 'modal.failPartner' : 'modal.fail');
       toast(t(mode === 'partner' ? 'toast.failPartner' : 'toast.fail').replace('{email}', contactEmailFallback()));
     }
-    submitContact(payload, project && canTrackConsultation() ? metricSessionId(project.draftId) : '').then(function (receipt) {
+    sendContactToOwner(payload, project).then(function (receipt) {
       done(true, null, receipt);
     })['catch'](function (err) {
       done(false, err);

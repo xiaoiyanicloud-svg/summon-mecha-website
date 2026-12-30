@@ -60,6 +60,14 @@ function page(route, lang, settings, t) {
     const order = /^\/account\/orders\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
     if (order) return { key: 'order', ref: order[1], title: t('订单详情', 'Order details', '注文詳細'), scripts: ['pc-account'] };
   }
+  if (has('inquiries')) {
+    if (route === '/inquiries/new/') return { key: 'inquiry-new', title: t('提交咨询', 'New inquiry', 'お問い合わせ'), scripts: ['pc-inquiries'] };
+    if (route === '/account/inquiries/' && has('account')) {
+      return { key: 'inquiries', title: t('我的询盘', 'Inquiries', 'お問い合わせ一覧'), scripts: ['pc-inquiries'] };
+    }
+    const item = /^\/account\/inquiries\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
+    if (item) return { key: 'inquiry', ref: item[1], title: t('受理详情', 'Receipt', '受付詳細'), scripts: ['pc-inquiries'] };
+  }
   if (!has('catalog')) return null;
   const descriptions = {
     rent: t('按现场日期核实机型、人员、运输与布撤场条件。查询不会锁定档期。',

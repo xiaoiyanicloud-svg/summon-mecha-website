@@ -48,7 +48,7 @@
     const method = opts.method || 'GET';
     if (method !== 'GET') {
       if (!current || current.market !== market || !current.csrf_token) throw error('CSRF_FAILED');
-      headers['Content-Type'] = 'application/json';
+      if (!(opts.body instanceof FormData)) headers['Content-Type'] = 'application/json';
       headers['X-CSRF-TOKEN'] = current.csrf_token;
       if (opts.key) headers['Idempotency-Key'] = opts.key;
     }
@@ -61,7 +61,7 @@
     const timer = setTimeout(stop, 12000);
     try {
       const response = await fetch('/pc-api/v1/' + (market ? market + '/' : '') + path + '?' + params, {
-        method, headers, body: method === 'GET' ? undefined : JSON.stringify(opts.body ?? {}),
+        method, headers, body: method === 'GET' ? undefined : opts.body instanceof FormData ? opts.body : JSON.stringify(opts.body ?? {}),
         cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: abort.signal
       });
       const json = await response.json();
@@ -94,6 +94,7 @@
       button.title = current ? label(current.area) : t('选择服务地', 'Choose service area', 'サービス地域を選択');
       button.setAttribute('aria-label', button.title);
     }
+    document.dispatchEvent(new CustomEvent('pc:context', { detail }));
     for (const fn of clients) fn(current, detail);
   }
   function invalidate(cause) {
@@ -221,7 +222,53 @@
     window.addEventListener('pageshow', e => { if (e.persisted) reset(storage.read(areaKey), 'back').catch(() => {}); });
     reset(remembered, 'initial').catch(() => {});
   };
+  const stagedKey = 'sm-pc-business-v1';
+  function scope(ctx) {
+    return ctx && [ctx.region, ctx.market, ctx.area.area_ref, ctx.subject_ref].join('.');
+  }
+  function stage(name, value, ttl = 20 * 60 * 1000) {
+    if (!current || !current.subject_ref) return false;
+    const data = storage.read(stagedKey);
+    const records = data?.scope === scope(current) ? data.records : {};
+    if (value == null) delete records[name];
+    else records[name] = { value, expires: Date.now() + ttl };
+    return storage.write(stagedKey, { scope: scope(current), records });
+  }
+  function recall(name) {
+    const data = storage.read(stagedKey);
+    const record = data?.scope === scope(current) ? data?.records?.[name] : null;
+    return record?.expires > Date.now() ? record.value : null;
+  }
+  document.addEventListener('pc:reset', e => {
+    if (e.detail === 'change') storage.write(stagedKey, null);
+  });
+  document.addEventListener('pc:logout', () => storage.write(stagedKey, null));
+  function fingerprint(text) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(bytes =>
+      Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join(''));
+  }
+  async function accept(payload) {
+    const ctx = current;
+    const slot = 'receipt.' + payload.source + '.' + payload.kind;
+    const signature = await fingerprint(JSON.stringify(payload));
+    if (!ctx || ctx !== current) throw expired();
+    const retry = recall(slot);
+    if (retry && retry.signature !== signature) throw error('IDEMPOTENCY_CONFLICT');
+    const key = retry?.key || crypto.randomUUID();
+    if (!stage(slot, { signature, key }, 86400000)) throw error('STORAGE_UNAVAILABLE');
+    try {
+      const result = await request('inquiries', {}, { method: 'POST', body: payload, key });
+      if (!validRef(result.ref) || ctx !== current) throw error('REGION_UNAVAILABLE');
+      stage(slot, null);
+      return result;
+    } catch (e) {
+      if (ctx === current && [400, 403, 422].includes(e.status)) stage(slot, null);
+      throw e;
+    }
+  }
+
   window.Pc = {
+    stage, recall, accept,
     t, el, locale, prefix, flows, validRef, storage, label, request, choose, regionButton, unavailable,
     get context() { return current; },
     get epoch() { return epoch; },

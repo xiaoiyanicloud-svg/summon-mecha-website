@@ -13,7 +13,7 @@ function settings(req, standalone = false) {
     const enabled = flows.filter(flow => features.includes('catalog') && config.pages.services?.[flow] === true);
     const js = asset('js/pc-context.js');
     const css = asset('css/pc-context.css');
-    const key = ['catalog', ...enabled, js.slice(-12), css.slice(-12)].join('-');
+    const key = [...features, ...enabled, js.slice(-12), css.slice(-12)].join('-');
     return { key, features, enabled, js, css, origin: config.origin.origin, publication: config.pages.publication };
   } catch (e) {
     return null;
@@ -22,6 +22,7 @@ function settings(req, standalone = false) {
 
 function transform(html, options) {
   if (!options.features.includes('catalog')) return html;
+  if (options.features.includes('inquiries')) html = html.replace('<html ', '<html data-pc-inquiries="1" ');
   const lang = /<html\b[^>]*\bdata-lang="(en|ja|zh)"/.exec(html)?.[1] || 'zh';
   const prefix = lang === 'zh' ? '' : '/' + lang;
   const title = { zh: '产品中心', en: 'Products', ja: '製品一覧' }[lang];

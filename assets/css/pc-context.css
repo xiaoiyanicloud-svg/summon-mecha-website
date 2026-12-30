@@ -27,3 +27,6 @@
 }
 .directory__grid--services a[data-pc-flow]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 720px) { .directory__grid--services a[data-pc-flow] { height: auto; min-width: 0; } }
+
+#contactForm .pc-contact-opt {display:flex;gap:.6rem;align-items:flex-start;line-height:1.55;overflow-wrap:anywhere}
+#contactForm .pc-contact-opt input {width:1rem;height:1rem;flex:none;margin-top:.2rem}

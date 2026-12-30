@@ -159,12 +159,14 @@ async function route(req, res) {
     let body;
     if (writing) {
       if (req.headers.origin !== manifest.origin.origin || !req.headers['x-csrf-token']) return reject(res, 403, 'CSRF_FAILED');
-      if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return reject(res, 415, 'INVALID_REQUEST');
+      const upload = req.method === 'POST' && raw === '/pc-api/v1/' + code + '/attachments'
+        && /^multipart\/form-data;\s*boundary=[a-zA-Z0-9._-]{1,70}$/i.test(req.headers['content-type'] || '');
+      if (!upload && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return reject(res, 415, 'INVALID_REQUEST');
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 256 * 1024) return reject(res, 413, 'INVALID_REQUEST');
+        if (size > (upload ? 1100 : 256) * 1024) return reject(res, 413, 'INVALID_REQUEST');
         chunks.push(chunk);
       }
       body = Buffer.concat(chunks);

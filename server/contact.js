@@ -62,6 +62,9 @@ function notify(lead) {
 
 async function handleContact(body, req) {
   if (typeof body !== 'object' || body === null) return { status: 400, body: { error: 'bad request' } };
+  if (['area_ref', 'submission_id', 'pc_origin', 'consent_rev'].some(k => Object.hasOwn(body, k))) {
+    return { status: 409, body: { error: 'regional endpoint required' } };
+  }
 
   const name = clean(body.name, 80);
   const email = clean(body.email, 254);
