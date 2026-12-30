@@ -81,3 +81,8 @@ if (fail.length) {
   console.log('✅ 静态 allowlist：' + allowed.length + ' 个 HTML / ' + PUBLIC_ROOT.length + ' 个根元文件；' +
     '根目录非公开文件 0 放行，路径穿越 0 放行');
 }
+
+for (const route of ['/products/', '/services/rent/', '/account/', '/products-sitemap.xml',
+  '/pc-public.json', '/pc-public-status.json', '/pc-gateway.json', '/pc-media/a', '/server/pc-public.js']) {
+  if (isPublicStatic(route)) throw new Error('动态或私有路径进入静态名单 ' + route);
+}

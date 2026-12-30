@@ -31,6 +31,7 @@
 | `url-gate.mjs` | URL / sitemap / 页面闭环 |
 | `offsite-backup.mjs` | 异地备份与 `--self-test` |
 | `config-gate.mjs` | 环境变量、`.env.example`、compose 三处对齐 |
+| `pc-release-matrix.mjs` | 获准后在独立测试副本以 NODE_ENV=test 和 PC_MATRIX_APPROVED=isolated 提供 Node、断后端、静态包三个本地 Origin。仅限 127.0.0.1 非特权端口，前两实例开启六入口。检查 27 页、静态回退和动态入口，不覆盖浏览器验收 |
 | `static-allowlist.mjs` | 公开静态文件 allowlist |
 | `public-style-gate.mjs` | 公共 CSP `style-src 'self'`、27 页无内联样式、404 走公共 CSS、后台 unsafe-inline 残余显式化 |
 | `hardening.mjs` | 安全头、路径、限频、畸形输入回归（80 项） |

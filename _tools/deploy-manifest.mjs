@@ -59,7 +59,16 @@ for (const dir of ['en', 'ja']) {
   }
 }
 for (const f of ['robots.txt', 'sitemap.xml', 'llms.txt']) required.push(f);
-required.push('assets', 'server');
+required.push('assets', 'server', 'llms-full.txt');
+for (const folder of ['assets/js', 'assets/css', 'server']) {
+  for (const f of fs.readdirSync(path.join(ROOT, folder))) {
+    if (/^pc-[a-z0-9-]+\.(?:js|css)$/.test(f)) required.push(folder + '/' + f);
+  }
+}
+for (const name of ['server/pc-gateway.js', 'server/pc-pages.js', 'server/pc-public.js',
+  'assets/js/pc-context.js', 'assets/js/pc-catalog.js', 'assets/js/pc-flow.js', 'assets/css/pc-pages.css']) {
+  if (!required.includes(name)) throw new Error('缺少 PC 运行资源 ' + name);
+}
 
 const missing = required.filter(function (f) { return !covered(f, sources); });
 if (missing.length) {

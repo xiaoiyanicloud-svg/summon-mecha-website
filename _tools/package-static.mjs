@@ -197,6 +197,18 @@ try {
   if (missing.length) throw new Error('发布包缺少 ' + missing.length + ' 项：' + missing.slice(0, 8).join(', '));
 
   const files = walk(out, out, []);
+  // 静态包绝不能带入区域网关登记、技术发布清单或运行时激活的链接。
+  const publicPages = new Set(expected.concat('404.html'));
+  for (const file of files) {
+    if (/(?:^|\/)(?:pc-(?:gateway|public|public-status)\.json|pc-media(?:\/|$)|products-sitemap\.xml)/i.test(file)
+        || (/\.html?$/i.test(file) && !publicPages.has(file))) throw new Error('静态包不允许此文件 ' + file);
+    if (publicPages.has(file)) {
+      const contents = fs.readFileSync(path.join(out, file), 'utf8');
+      if (/data-pc-active=|data-i18n="nav\.products"|(?:href|action)="\/(?:en\/|ja\/)?(?:services|products|pc-api|inquiries|account|checkout)\//i.test(contents)) {
+        throw new Error('静态页面包含活动经营入口 ' + file);
+      }
+    }
+  }
   const bad = files.filter(forbiddenOut);
   if (bad.length) throw new Error('发布包混入禁止文件：' + bad.slice(0, 8).join(', '));
 
