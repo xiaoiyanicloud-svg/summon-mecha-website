@@ -143,6 +143,7 @@
       const href = key === 'orders' ? '/account/orders/' : '/account/assets/?kind=' + key;
       nav.append(link(href, name + ' · ' + me.asset_counts[key]));
     }
+    if (has('projects')) nav.append(link('/account/requests/', t('需求与项目', 'Requests and projects', '依頼とプロジェクト')));
     if (has('inquiries')) nav.append(link('/account/inquiries/', t('我的询盘', 'Inquiries', 'お問い合わせ')));
     if (ctx.account.methods.includes('link')) nav.append(link('/account/link/', t('验证新邮箱', 'Verify new email', '新しいメールを認証')));
     const pane = el('section', { class: 'pc-stack' });

@@ -126,9 +126,17 @@
         Object.assign(data, { flow: v.flow, scene_ref: mapping.scene_ref, scene_revision_ref: mapping.scene_revision_ref,
           target_kind: 'scene_request', original_text: v.original_text });
       }
-      const ack = await PcUI.send(url + (claiming ? '/claim' : '/convert'), data, key);
+      let ack;
+      if (!claiming && PcUI.has('projects')) {
+        const { confirmation: confirmed, consent_rev: consent_version, target_kind, ...fields } = data;
+        ack = await PcUI.send('requests', { ...fields, confirmed, consent_version, inquiry_ref: item.ref }, key);
+      } else {
+        ack = await PcUI.send(url + (claiming ? '/claim' : '/convert'), data, key);
+      }
       const confirmation = notice(claiming ? t('已绑定', 'Linked', '連携しました') : t('正式需求已受理', 'Request received', '依頼を受け付けました'),
         ack.target_ref || ack.ref, link('/account/inquiries/' + item.ref + '/', t('查看受理详情', 'View receipt', '詳細を表示')));
+      if (ack.request_ref && PcUI.has('projects')) confirmation.append(link('/account/requests/' + ack.request_ref + '/',
+        t('查看正式需求', 'View request', '正式依頼を確認')));
       form.replaceWith(confirmation);
     }));
   }

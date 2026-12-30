@@ -60,6 +60,17 @@ function page(route, lang, settings, t) {
     const order = /^\/account\/orders\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
     if (order) return { key: 'order', ref: order[1], title: t('订单详情', 'Order details', '注文詳細'), scripts: ['pc-payment', 'pc-account'] };
   }
+  if (has('projects') && has('account')) {
+    if (route === '/account/requests/') {
+      return { key: 'requests', title: t('需求与项目', 'Requests and projects', '依頼とプロジェクト'), scripts: ['pc-projects'] };
+    }
+    const item = /^\/account\/(requests|quotes)\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
+    if (item) {
+      const quote = item[1] === 'quotes';
+      return { key: quote ? 'quote' : 'request', ref: item[2], scripts: ['pc-projects'],
+        title: quote ? t('正式报价', 'Formal quote', '正式見積') : t('需求详情', 'Request details', '依頼詳細') };
+    }
+  }
   if (has('inquiries')) {
     if (route === '/inquiries/new/') return { key: 'inquiry-new', title: t('提交咨询', 'New inquiry', 'お問い合わせ'), scripts: ['pc-inquiries'] };
     if (route === '/account/inquiries/' && has('account')) {
