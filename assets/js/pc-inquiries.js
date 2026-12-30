@@ -5,13 +5,69 @@
   const { root, body, btn, link, notice, contact, field, submit, command, collection, bind, requireCustomer, evidence } = PcUI;
   const kinds = { client: t('普通咨询', 'General inquiry', '一般相談'), partner: t('合作意向', 'Partnership', '提携の相談'),
     project: t('项目咨询', 'Project inquiry', 'プロジェクト相談') };
+  function partnerForm(out, ctx, item) {
+    const settings = item.cooperation;
+    if (!settings?.types?.length) return out.append(notice(t('请联系当地团队核对申请条件。', 'Contact the local team about eligibility.', '現地窓口に条件をご確認ください。'), contact()));
+    const labels = {
+      manufacturer: t('机器人厂商', 'Manufacturer', 'ロボットメーカー'),
+      raas: t('RaaS 合作', 'RaaS partner', 'RaaS パートナー'),
+      influencer: t('内容创作者', 'Creator', 'クリエイター'),
+      supplier_invite: t('供应商申请', 'Supplier invitation', 'サプライヤー申請'),
+      partner_referral: t('合作推荐', 'Referral', 'パートナー紹介'),
+      provider: t('服务商', 'Provider', 'サービス事業者'),
+      integrator: t('系统集成', 'Integration', 'システム統合'),
+      distributor: t('经销合作', 'Distribution', '販売代理店')
+    };
+    const form = el('form', { class: 'pc-form pc-panel', autocomplete: 'off' });
+    const types = field(t('申请类型', 'Application type', '申請の種類'), 'type', 'select', {
+      options: Object.fromEntries(settings.types.map(k => [k, labels[k]])), required: true });
+    const more = el('section', { class: 'pc-stack' });
+    const required = (title, name, maxlength) => field(title, name, 'text', { required: true, maxlength });
+    const domestic = ctx.region === 'CN';
+    const change = () => {
+      more.replaceChildren();
+      if (!domestic) return;
+      const kind = types.querySelector('select').value;
+      if (['manufacturer', 'raas'].includes(kind)) more.append(required(t('主营或适配机型', 'Robot models', '主な機種'), 'robot_models', 200));
+      if (kind === 'raas') more.append(field(t('主体类型', 'Entity', '事業形態'), 'entity_type', 'select', {
+        options: { individual: t('个人', 'Individual', '個人'), company: t('企业', 'Company', '法人') }, required: true }));
+      if (kind === 'influencer') more.append(required(t('平台', 'Platform', 'プラットフォーム'), 'platform', 60),
+        required(t('粉丝规模', 'Audience size', 'フォロワー数'), 'followers_tier', 60));
+      if (kind === 'supplier_invite') more.append(required(t('供应内容', 'Supplies', '供給品目'), 'supply_items', 200),
+        required(t('供货能力', 'Capacity', '供給能力'), 'capacity_scale', 120),
+        required(t('质保承诺', 'Warranty', '保証内容'), 'warranty_commitment', 120));
+      if (['raas', 'supplier_invite', 'partner_referral'].includes(kind)) {
+        more.append(field(t('邀请码（如有）', 'Invitation code, if any', '招待コード（任意）'), 'invite_code', 'text', { maxlength: 40 }));
+      }
+    };
+    types.addEventListener('change', change);
+    change();
+    form.append(el('strong', {}, Pc.label(ctx.area)), types,
+      required(t('主体名称', 'Organization', '組織名'), 'company', 120), required(t('联系人', 'Contact person', '担当者名'), 'name', 60),
+      field(t('受理邮箱', 'Original email', '受付時のメールアドレス'), 'email', 'email', { required: true, maxlength: 254 }),
+      field(domestic ? t('国内手机号', 'Mainland China mobile', '中国本土の携帯電話番号') : t('当地电话', 'Local phone', '現地の電話番号'),
+        'phone', 'tel', { required: true, maxlength: domestic ? 11 : 40, pattern: domestic ? '1[0-9]{10}' : null }),
+      required(t('合作方向', 'Scope', '提携分野'), 'direction', 120), more,
+      field(t('合作说明', 'Description', '提携内容'), 'summary', 'textarea', { maxlength: 1000 }),
+      field(t('我确认资料并同意提交合作审核，受理不代表获批。', 'I consent to review. Submission does not imply approval.',
+        '審査に同意します。申請後に審査が必要です。') + ' · ' + settings.consent_rev, 'confirmation', 'checkbox', { required: true }),
+      submit(t('提交合作申请', 'Apply for partnership', '提携を申請')));
+    out.append(command(form, async (values, key) => {
+      const { name, phone, company, email, confirmation, ...facts } = values;
+      const ack = await PcUI.send('inquiries/' + item.ref + '/convert', { target_kind: 'cooperation', version: item.version,
+        contact: { name, phone, company, email }, area_ref: ctx.area.area_ref, facts, confirmation: !!confirmation, consent_rev: settings.consent_rev }, key);
+      form.replaceWith(notice(t('申请已送审', 'Submitted for review', '審査中'), ack.target_ref,
+        link('/account/inquiries/' + item.ref + '/', t('查询进度', 'Track status', '進捗を確認'))));
+    }));
+  }
+  PcUI.partnerForm = partnerForm;
   function nextStep(out, ctx, item) {
     const url = 'inquiries/' + item.ref;
     if (item.links?.length) {
       for (const record of item.links) {
         const dest = record.target_kind === 'scene_request' && PcUI.has('projects')
           ? link('/account/requests/' + record.target_ref + '/', record.target_ref) : record.target_ref;
-        out.append(notice(t('已关联', 'Linked', '連携済み'), dest, record.linked_at));
+        out.append(notice(t('已关联', 'Linked', '連携済み'), dest, record.status, record.linked_at));
       }
       return;
     }
@@ -121,7 +177,15 @@
         form.append(entry);
       }
     }
-    form.append(kind, field(t('姓名', 'Name', 'お名前'), 'name', 'text', { required: true, maxlength: 100 }),
+    const interest = field(t('意向角色', 'Partnership role', '希望する役割'), 'partner_role', 'text', { maxlength: 80 });
+    const changeKind = () => {
+      interest.hidden = kind.querySelector('select').value !== 'partner';
+      interest.querySelector('input').disabled = interest.hidden;
+      interest.querySelector('input').required = !interest.hidden;
+    };
+    kind.addEventListener('change', changeKind);
+    changeKind();
+    form.append(kind, interest, field(t('姓名', 'Name', 'お名前'), 'name', 'text', { required: true, maxlength: 100 }),
       field(t('邮箱', 'Email', 'メールアドレス'), 'email', 'email', { required: true, maxlength: 254 }),
       field(t('电话', 'Phone', '電話番号'), 'phone', 'tel', { maxlength: 40 }),
       field(t('公司', 'Company', '会社名'), 'company', 'text', { maxlength: 160 }), need,
@@ -136,6 +200,7 @@
       const data = { kind: v.kind, source: 'pc.inquiry', area_ref: ctx.area.area_ref, locale: locale(),
         consent_rev: ctx.inquiries.consent_rev, website: v.website, message: v.message.trim(),
         contact: { name: v.name, email: v.email, phone: v.phone, company: v.company } };
+      if (v.kind === 'partner') data.partner_role = v.partner_role;
       if (v.kind === 'project') {
         if (!prepared || !data.message) return t('请补充需求说明', 'Please describe your request', '相談内容を入力してください');
         if (prepared.input) {
