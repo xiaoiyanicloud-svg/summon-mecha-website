@@ -104,6 +104,8 @@
       ? t('请先确认实际服务地。', 'Please confirm the service area.', 'サービス地域を確認してください。')
       : t('我已整理你的需求。交付条件和费用需按当地供给另行核实。', 'Your requirements are summarized. Local availability and charges need verification.',
         'ご希望を整理しました。提供条件や費用は現地での確認が必要です。'));
+    if (data.mode === 'degraded') say(t('本轮已切回本地问答。', 'Using local rules for this turn.', 'この質問は地域内のルールで対応しています。'));
+    if (data.order) say(t('本人订单状态', 'Your order status', 'ご注文の状態') + ' · ' + data.order.status);
     for (const source of data.knowledge || []) {
       const item = el('article', { class: 'pc-bubble' });
       item.append(el('strong', {}, source.domain === 'technical'
@@ -199,6 +201,11 @@
     }
     const turn = { turn_ref: crypto.randomUUID(), locale: locale(), flow: flow.value, area_ref: Pc.context.area.area_ref, ...fields };
     if (current) Object.assign(turn, { session_ref: current.session_ref, version: current.version });
+    const check = form.querySelector('[data-model-consent]');
+    if (check && check.checked && turn.utterance) {
+      turn.model_consent = { given: true, revision: Pc.context.advisor.model_consent_rev };
+      check.checked = false;
+    }
     run(turn);
   }
   function start({ utterance = '', selected, resume = false } = {}) {
@@ -231,6 +238,11 @@
       'aria-label': t('描述需求', 'Describe your needs', 'ご相談内容'), placeholder: t('描述需求或补充细节', 'Describe your needs or add details', 'ご要望や追加情報') });
     input.value = utterance;
     form = el('form', { class: 'pc-compose' }, input, el('button', { type: 'submit' }, t('发送', 'Send', '送信')));
+    const revision = ctx.advisor.model_consent_rev;
+    if (revision) form.append(el('label', { class: 'pc-consent-model' },
+      el('input', { type: 'checkbox', 'data-model-consent': true }),
+      t('同意仅本轮使用当地模型提取设备和数量信息', 'Allow local model extraction of equipment and counts for this turn',
+        'この質問のみ現地のモデルで機種と数量を抽出することに同意します') + ' · ' + revision));
     input.onkeydown = e => {
       if (!e.isComposing && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.requestSubmit(); }
     };
