@@ -64,8 +64,10 @@ function page(route, lang, settings, t) {
     if (route === '/account/requests/') {
       return { key: 'requests', title: t('需求与项目', 'Requests and projects', '依頼とプロジェクト'), scripts: ['pc-projects'] };
     }
-    const item = /^\/account\/(requests|quotes)\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
+    const item = /^\/account\/(requests|quotes|projects)\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
     if (item) {
+      if (item[1] === 'projects') return { key: 'project', ref: item[2], scripts: ['pc-projects'],
+        title: t('项目与履约', 'Project and delivery', '案件と納品') };
       const quote = item[1] === 'quotes';
       return { key: quote ? 'quote' : 'request', ref: item[2], scripts: ['pc-projects'],
         title: quote ? t('正式报价', 'Formal quote', '正式見積') : t('需求详情', 'Request details', '依頼詳細') };

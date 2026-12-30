@@ -106,6 +106,7 @@
     if (!claiming) {
       form.append(field(t('正式需求所属业务', 'Service', 'サービス'), 'flow', 'select', { required: true,
         options: Object.fromEntries(item.requests.map(r => [r.flow, PcUI.names[r.flow]])) }),
+      field(t('现场或交付地址', 'Site or delivery address', '現場または納入先'), 'site', 'text', { maxlength: 500 }),
       field(t('核对后提交的原始需求', 'Confirmed original request', '確認した依頼内容'), 'original_text', 'textarea',
         { required: true, maxlength: 20000 }));
     }
@@ -123,6 +124,7 @@
       if (claiming) data.ownership_proof = item.ownership_proof;
       else {
         const mapping = item.requests.find(r => r.flow === v.flow);
+        if (v.site?.trim()) data.facts.site = v.site.trim();
         Object.assign(data, { flow: v.flow, scene_ref: mapping.scene_ref, scene_revision_ref: mapping.scene_revision_ref,
           target_kind: 'scene_request', original_text: v.original_text });
       }

@@ -154,6 +154,8 @@
       pane.append(el('h2', {}, order.display_no), el('p', {}, order.status, ' · ', order.placed_at));
       pane.append(el('p', {}, buckets[order.bucket] || order.bucket, ' · ', paid[order.payment_state] || order.payment_state,
         order.fulfillment_state && ' · ' + order.fulfillment_state));
+      if (order.project_ref && has('projects')) pane.append(link('/account/projects/' + order.project_ref + '/',
+        t('查看关联项目', 'Related project', '関連案件を確認')));
       if (order.contract) {
         pane.append(PcUI.contractTerms(order.contract));
         const parts = { tax_extra_minor: t('另计税费', 'Additional tax', '別途税金'), delivery_minor: t('运费', 'Delivery', '送料'),
