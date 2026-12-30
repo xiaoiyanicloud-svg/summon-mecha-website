@@ -13,6 +13,50 @@
     funds_required_minor: t('合计所需资金', 'Funds required', '必要資金合計')
   };
   const amount = (totals, value) => money({ ...totals, amount_minor: value });
+  function place(ctx, result, editor, target, interrupt) {
+    const name = field(t('收货联系人', 'Recipient', '受取人'), 'name', 'text', { required: true, maxlength: 64 });
+    const phone = field(t('联系电话', 'Phone', '電話番号'), 'phone', 'tel', { required: true, minlength: 6, maxlength: 32 });
+    const submitOrder = submit(t('确认下单', 'Place order', '注文を確定'));
+    const confirm = el('form', { class: 'pc-form', autocomplete: 'off' },
+      el('p', {}, t('可用付款方式', 'Available payment methods', '利用できる支払い方法'), ' · ',
+        result.allowed_methods.map(k => k === 'corporate' ? t('对公转账', 'Bank transfer', '法人振込') : k).join(' / ')),
+      name, phone, field(t('登记发票需求', 'Request an invoice', '請求書を希望'), 'invoice', 'checkbox'),
+      field(t('已核对交付条件、数量、应付及另付押金', 'I confirm delivery terms, quantities, amount and separate deposit.',
+        '提供条件、数量、金額、別途保証金を確認しました'), 'confirmed', 'checkbox', { required: true }), submitOrder);
+    let frozen;
+    command(confirm, async (v, key) => {
+      if (ctx !== Pc.context || !confirm.isConnected) return;
+      if (!frozen) {
+        if (!v.confirmed || Date.now() >= Date.parse(result.expires_at)) return PcUI.errorText({ code: 'RECONFIRM_REQUIRED' });
+        frozen = { key, data: { preview_ref: result.preview_ref, terms_hash: result.terms_hash, confirmation: true,
+          contact: { name: v.name.trim(), phone: v.phone.trim() }, address_ref: result.address_ref,
+          invoice_preference: !!v.invoice } };
+        interrupt();
+        for (const control of editor.elements) control.disabled = true;
+      }
+      try {
+        const order = await PcUI.send('orders', frozen.data, frozen.key);
+        if (Pc.context !== ctx || !Pc.validRef(order.ref)) return;
+        PcUI.storeSelection(null);
+        location.replace(Pc.prefix() + '/account/orders/' + order.ref + '/');
+      } catch (e) {
+        if (ctx !== Pc.context) return;
+        if ([400, 403, 409, 422].includes(e.status) && !['PREVIEW_CONSUMED', 'IDEMPOTENCY_CONFLICT'].includes(e.code)) {
+          for (const control of editor.elements) control.disabled = false;
+          target.replaceChildren(notice(PcUI.errorText(e),
+            btn(t('重新核对', 'Review again', '再確認'), () => editor.requestSubmit())));
+          return;
+        }
+        // 断网或网关未确认时固定原始提交，超时后仍可按同键查询已入单结果。
+        name.querySelector('input').readOnly = true;
+        phone.querySelector('input').readOnly = true;
+        confirm.querySelectorAll('input[type=checkbox]').forEach(item => { item.onclick = event => event.preventDefault(); });
+        submitOrder.textContent = t('按原提交重试', 'Retry original request', '同じ内容で再試行');
+        return notice(PcUI.errorText(e), link('/account/orders/', t('先查询我的订单', 'Check my orders first', '先に注文を確認')));
+      }
+    });
+    target.append(confirm);
+  }
   function render(ctx) {
     const cart = PcUI.selection(ctx);
     if (!cart) return body.replaceChildren(notice(link('/products/', t('先选择当地可售产品', 'Choose a local product', '地域の製品を選択'))));
@@ -122,6 +166,7 @@
       if (result.requires_login) confirm.append(PcUI.login('/checkout/'));
       else if (!result.address_ref) confirm.append(notice(t('下单前请选择地址并重新核价。', 'Select an address and refresh totals to order.', '注文前に住所を選び再計算してください。')));
       else if (!result.allowed_methods.length) confirm.append(notice(PcUI.errorText({ code: 'PAYMENT_UNAVAILABLE' }), contact()));
+      else if (result.can_submit) place(ctx, result, form, confirm, () => clearTimeout(timer));
       else confirm.append(contact());
       timer = setTimeout(() => {
         if (current === revision) confirm.replaceChildren(notice(PcUI.errorText({ code: 'RECONFIRM_REQUIRED' })));
