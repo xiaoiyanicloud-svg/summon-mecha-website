@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
+const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const config = require('./config');
 const limits = require('./limits');
@@ -68,7 +69,7 @@ function reject(res, status, code) {
   });
 }
 
-function forward(target, req, code, body) {
+function forward(target, req, code, body, download) {
   // 从空集合构造头。第三方代理头、手机、游客和旧后台凭据不得传给新进程。
   const headers = { Host: target.host, Accept: 'application/json' };
   if (req.headers['accept-language']) headers['Accept-Language'] = req.headers['accept-language'];
@@ -85,8 +86,27 @@ function forward(target, req, code, body) {
   const transport = target.url.protocol === 'https:' ? https : http;
   return new Promise(function (resolve, fail) {
     const call = transport.request(target.url, {
-      path: req.url, headers, method: req.method, signal: AbortSignal.timeout(8000), agent: false
+      path: req.url, headers, method: req.method, signal: AbortSignal.timeout(download ? 120000 : 8000), agent: false
     }, function (incoming) {
+      if (download && incoming.statusCode === 200) {
+        const h = incoming.headers;
+        const size = Number(h['content-length']);
+        const hash = h['x-content-sha256'];
+        if (h['content-type'] !== 'application/octet-stream' || h['x-pc-market'] !== code ||
+            !/^[a-f0-9]{64}$/.test(hash || '') || !Number.isSafeInteger(size) || size <= 0 ||
+            h['content-encoding'] || h['transfer-encoding'] || h['content-range']) {
+          incoming.destroy();
+          return fail(new Error('invalid skill package'));
+        }
+        download.writeHead(200, {
+          'Content-Type': 'application/octet-stream', 'Content-Length': String(size),
+          'Content-Disposition': 'attachment; filename="skill-' + hash + '.bin"',
+          'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff', 'X-Content-SHA256': hash
+        });
+        pipeline(incoming, download).then(() => resolve({ streamed: true }), fail);
+        return;
+      }
       const chunks = [];
       let size = 0;
       incoming.on('error', fail);
@@ -171,7 +191,11 @@ async function route(req, res) {
       }
       body = Buffer.concat(chunks);
     }
-    const result = await forward(target, req, code, body);
+    const download = !writing && /^\/pc-api\/v1\/[a-z][a-z0-9-]{1,31}\/entitlements\/[a-f0-9-]{36}\/downloads\/[a-f0-9-]{36}$/.test(raw);
+    if (download && (manifest.pages?.entitlements !== true || req.headers.range ||
+        (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin'))) return reject(res, 403, 'ACTION_DENIED');
+    const result = await forward(target, req, code, body, download ? res : null);
+    if (result.streamed) return;
     if (result.cookies.length) res.setHeader('Set-Cookie', result.cookies);
     if (/^\d{1,5}$/.test(result.retry)) res.setHeader('Retry-After', result.retry);
     return send(res, result.status, result.json);

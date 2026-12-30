@@ -124,8 +124,91 @@
       el('strong', {}, order.display_no), el('span', {}, buckets[order.bucket] || order.bucket, ' · ', order.status), el('span', {}, money(order.totals?.grand_total))),
     el('p', {}, order.placed_at, ' · ', PcUI.names[order.flow] || order.flow, ' × ', String(order.quantity), ' ', paid[order.payment_state] || order.payment_state), link('/account/orders/' + order.ref + '/', t('查看订单', 'View order', '注文を見る'), 'pc-link'));
   }
+  function licensePanel(item) {
+    const ctx = Pc.context;
+    const pane = el('details', { class: 'pc-stack' },
+      el('summary', {}, t('授权与人工安装', 'License and manual installation', '利用権と手動インストール')));
+    const content = el('section', { class: 'pc-stack' });
+    pane.append(content);
+    let loaded = false, sequence = 0;
+    const endpoint = 'entitlements/' + item.ref;
+    async function show(device) {
+      const n = ++sequence;
+      content.replaceChildren(PcUI.pending());
+      try {
+        const q = await request(endpoint, { device_ref: device });
+        if (ctx !== Pc.context || n !== sequence) return;
+        content.replaceChildren(el('p', {}, q.region, ' · ', q.market, ' · ', q.status, q.expires_at && ' · ' + q.expires_at));
+        if (!q.device_ref) {
+          content.append(el('p', {}, t('请选择一台已核实归属的设备。', 'Choose a device with confirmed ownership.', '所有権確認済みの機器を選択してください。')),
+            collection('me/assets', { kind: 'devices' }, entry => entry.ownership === 'confirmed' ?
+              btn([entry.title, entry.model, entry.firmware, entry.ref.slice(0, 8)].filter(Boolean).join(' · '), () => show(entry.ref)) :
+              el('span', {}, t('设备待确权', 'Ownership pending', '所有権確認待ち'))));
+          return;
+        }
+        const previous = q.last_delivery;
+        if (previous) {
+          content.append(el('p', {}, t('最近交付记录', 'Latest delivery', '最新の提供記録'), ' · ', previous.status,
+            previous.served_at && ' · ' + previous.served_at));
+          if (previous.customer_report) content.append(el('p', {}, t('客户自报', 'Customer report', 'お客様の申告'), ' · ', previous.customer_report));
+          else if (previous.status === 'served') {
+            const proof = PcUI.evidence(ctx, 'installation', q.ref);
+            if (proof) content.append(proof);
+            const form = el('form', { class: 'pc-form' }, field(t('人工安装结果', 'Manual installation result', '手動インストール結果'),
+              'result', 'select', { required: true, options: { '': '—', installed: t('已安装', 'Installed', '完了'),
+                failed: t('安装失败', 'Failed', '失敗'), not_installed: t('尚未安装', 'Not installed', '未実施') } }),
+            proof && field(t('附上最新材料', 'Attach latest file', '最新資料を添付'), 'include', 'checkbox'),
+            submit(t('提交自报结果', 'Submit report', '申告を送信')));
+            content.append(command(form, async (v, key) => {
+              const evidence_refs = v.include ? [Pc.recall('proof.' + q.ref + '.installation')] : [];
+              if (!evidence_refs.every(Pc.validRef)) return t('请先上传材料。', 'Upload a file first.', '資料をアップロードしてください。');
+              await send(endpoint + '/installation-report', { version: q.version, delivery_ref: previous.delivery_ref,
+                device_ref: q.device_ref, result: v.result, evidence_refs }, key);
+              if (ctx === Pc.context) show(q.device_ref);
+            }));
+          }
+        }
+        if (q.reason || !q.allowed_actions.includes('acknowledge')) {
+          content.append(notice(t('当前无法交付，请核实付款、退款、设备归属及版本许可。',
+            'Delivery is unavailable. Check payment, refunds, ownership and version rights.',
+            '提供できません。入金、返金、所有権、バージョンの許可をご確認ください。'), PcUI.contact()));
+          return;
+        }
+        const risk = q.disclosure;
+        const copy = el('p', {}, q.manual);
+        copy.style.whiteSpace = 'pre-line';
+        const form = el('form', { class: 'pc-form' },
+          el('p', {}, q.model, ' · ', q.firmware, ' · v', q.skill_version, ' · ', q.license_until),
+          copy, el('h3', {}, risk.label), el('p', {}, risk.summary));
+        for (const [i, point] of risk.items.entries()) form.append(field(point.text, 'check_' + i, 'checkbox', { required: true }));
+        form.append(field(t('已阅读上述风险与人工安装要求', 'I have reviewed the risks and manual installation requirements',
+          'リスクと手動インストールの要件を確認しました'), 'confirm', 'checkbox', { required: true }),
+        submit(t('确认并申请下载', 'Confirm and request download', '確認してダウンロードを申請')));
+        content.append(command(form, async (v, key) => {
+          const identity = { version: q.version, device_ref: q.device_ref };
+          const checked = risk.items.filter((_, i) => v['check_' + i]).map(point => point.key);
+          const a = await send(endpoint + '/risk-acknowledgments', { ...identity, confirmed: !!v.confirm,
+            digest: q.digest, checked }, key);
+          if (ctx !== Pc.context) return;
+          const d = await send(endpoint + '/delivery', { ...identity, asset_ref: q.asset_ref, risk_ack_ref: a.risk_ack_ref,
+            delivery_channel: 'app' }, key);
+          if (ctx !== Pc.context || !Pc.validRef(d.download_ref)) return;
+          const download = el('a', { class: 'pc-btn pc-primary', rel: 'noreferrer',
+            href: '/pc-api/v1/' + ctx.market + '/' + endpoint + '/downloads/' + d.download_ref },
+          t('下载一次性安装包', 'Download package once', 'パッケージを一度ダウンロード'));
+          form.replaceWith(notice(download, el('small', {}, t('有效至', 'Valid until', '有効期限'), ' ', d.expires_at),
+            btn(t('刷新或重新申请', 'Refresh or request again', '再読み込み・再申請'), () => show(q.device_ref))));
+        }));
+      } catch (e) {
+        if (ctx === Pc.context && n === sequence) content.replaceChildren(PcUI.problem(e, () => show(device)));
+      }
+    }
+    pane.ontoggle = () => { if (pane.open && !loaded) { loaded = true; show(); } };
+    return pane;
+  }
   function assetCard(item, reload) {
     const card = el('article', { class: 'pc-panel' }, el('strong', {}, item.title || types[item.kind]), el('p', {}, item.status));
+    if (item.kind === 'entitlements' && has('entitlements')) card.append(licensePanel(item));
     if (item.kind === 'after_sales') card.append(trackCase(item.ref, t('查看售后详情', 'View case', '申請詳細')));
     if (item.kind === 'devices' && item.ownership === 'confirmed') {
       card.append(el('p', {}, t('已核实归属', 'Ownership confirmed', '所有権確認済み'), ' · ', item.region, ' · ', item.model,

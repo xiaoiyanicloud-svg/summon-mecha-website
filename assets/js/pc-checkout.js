@@ -83,7 +83,7 @@
     form.append(el('h2', {}, names[cart.flow]));
     cart.items.forEach((item, i) => {
       const line = el('article', { class: 'pc-stack' }, el('strong', {}, item.title), el('p', {}, item.label),
-        field(t('数量', 'Quantity', '数量'), 'qty' + i, 'number', { min: 1, max: 999, value: item.quantity, required: true }));
+        field(t('数量', 'Quantity', '数量'), 'qty' + i, 'number', { min: 1, max: cart.flow === 'skills' ? 1 : 999, value: item.quantity, required: true }));
       if (item.compatibility) line.append(el('p', {}, [item.compatibility.model, item.compatibility.hardware,
         item.compatibility.interfaces].join(' · ')));
       if (item.plans.length) line.append(field(t('租赁方案', 'Rental plan', 'レンタルプラン'), 'plan' + i, 'select',
@@ -119,7 +119,7 @@
       }
       form.append(holder, more, link('/account/assets/?kind=addresses', t('管理地址', 'Manage addresses', '住所を管理')));
       load();
-      if (cart.items.length === 1 && cart.flow !== 'parts') form.append(
+      if (cart.items.length === 1 && cart.flow !== 'parts' && cart.flow !== 'skills') form.append(
         field(t('议价批准编号（可选）', 'Approved price reference (optional)', '承認済み価格番号（任意）'), 'approval_ref', 'text', { maxlength: 80 }));
     }
     const update = submit(t('重新核价', 'Get current totals', '再計算'));
@@ -135,6 +135,7 @@
         item.quantity = line.quantity;
         return line;
       }) };
+      if (cart.flow === 'skills') data.device_ref = cart.items[0].device_ref;
       if (cart.flow === 'rent') {
         data.start_on = cart.start_on = v.start_on;
         data.duration_days = cart.duration_days = Number(v.duration_days);

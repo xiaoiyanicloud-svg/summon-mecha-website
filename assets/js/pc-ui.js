@@ -280,9 +280,10 @@
       if (Pc.context !== ctx) return;
       const row = { offer_ref: input.offer_ref, variant_ref: input.variant_ref, quantity: input.plan.quantity,
         title: selected.title, label: variant.label, public_id: input.public_id, plans: variant.plans || [] };
+      if (flow === 'skills') row.device_ref = input.plan.device_ref;
       if (flow === 'parts') row.compatibility = variant.fit;
       const before = selection(ctx);
-      const items = before?.flow === flow && flow !== 'rent'
+      const items = before?.flow === flow && flow !== 'rent' && flow !== 'skills'
         ? before.items.filter(x => x.public_id !== row.public_id) : [];
       const data = { flow, scope: cartScope(ctx), items: [...items, row], until: Date.now() + 1200000 };
       if (flow === 'rent') Object.assign(data, { start_on: input.plan.start_on, duration_days: input.plan.duration_days });
