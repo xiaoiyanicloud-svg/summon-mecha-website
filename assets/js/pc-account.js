@@ -103,6 +103,20 @@
             t('已取消', 'Cancelled', 'キャンセル'), ' ', String(line.canceled), ' · ',
             t('已退数量', 'Refunded units', '返金数量'), ' ', String(line.refunded))));
       }
+      if (order.rental_units?.length) {
+        const states = { booked: t('已排期', 'Reserved', '予約済み'), shipped: t('已出库', 'Dispatched', '出荷済み'),
+          inspection: t('待验机', 'Inspection pending', '検査待ち'), maintenance: t('维修中', 'In repair', '修理中'),
+          released: t('已返库', 'Returned to stock', '返庫済み'), canceled: buckets.cancelled };
+        for (const [i, unit] of order.rental_units.entries()) {
+          const value = key => money({ ...order.totals, amount_minor: unit[key] });
+          pane.append(el('article', { class: 'pc-panel' },
+            el('strong', {}, t('设备', 'Unit', '機体'), ' ', String(i + 1), ' · ', states[unit.status] || unit.status),
+            unit.overdue && el('p', {}, t('已超过预计归还时间，请联系顾问核实。', 'Return is overdue. Contact us.', '返却期限を過ぎています。担当者にご連絡ください。')),
+            unit.inspection && el('p', {}, t('验机结果', 'Inspection', '検査結果'), ' · ', unit.inspection,
+              ' · ', t('损坏费用', 'Damage charges', '破損費用'), ' ', value('damage_minor'),
+              ' · ', t('逾期费用', 'Late fee', '延滞料'), ' ', value('overdue_minor'))));
+        }
+      }
       if (order.invoice_preference === 'registered') pane.append(notice(t('已登记发票需求，开具情况待核实。',
         'Invoice request recorded. Issuance is pending verification.', '請求書の希望を登録しました。発行状況は確認中です。')));
       for (const d of order.deposits) pane.append(el('p', {}, t('另付押金', 'Separate deposit', '別途保証金'), ' ', money(d.amount),
