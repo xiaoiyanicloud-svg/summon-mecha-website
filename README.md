@@ -71,6 +71,7 @@ node _tools/package-static.mjs   # → dist/：27 页 + assets + robots/sitemap/
 │   ├── static.js               # allowlist 静态服务、HTML 变体缓存、gzip/ETag、Range
 │   ├── public.js               # 公开静态文件的 allowlist 判定
 │   ├── admin.js                # 后台入口：登录 / 会话门 / 按域分发
+│   ├── legacy-source.js        # 合成来源离线折叠与归属投影，不启动存储
 │   ├── legacy-operations.js    # 后台方法、路径和移交类别，见 docs/global-pc/legacy-operations.md
 │   ├── admin-shared.js         # 后台公共层：响应 / body / 登录桶 / 审计
 │   ├── admin-ui-assets.js      # 后台 UI 资源表与读取（CSS / 脚本）
