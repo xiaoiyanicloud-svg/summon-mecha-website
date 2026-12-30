@@ -27,7 +27,7 @@
     command(confirm, async (v, key) => {
       if (ctx !== Pc.context || !confirm.isConnected) return;
       if (!frozen) {
-        if (!v.confirmed || Date.now() >= Date.parse(result.expires_at)) return PcUI.errorText({ code: 'RECONFIRM_REQUIRED' });
+        if (!v.confirmed || (result.contract && !v.contractAccepted) || Date.now() >= Date.parse(result.expires_at)) return PcUI.errorText({ code: 'RECONFIRM_REQUIRED' });
         frozen = { key, data: { preview_ref: result.preview_ref, terms_hash: result.terms_hash, confirmation: true,
           contact: { name: v.name.trim(), phone: v.phone.trim() }, address_ref: result.address_ref,
           invoice_preference: !!v.invoice } };
@@ -55,6 +55,11 @@
         return notice(PcUI.errorText(e), link('/account/orders/', t('先查询我的订单', 'Check my orders first', '先に注文を確認')));
       }
     });
+    if (result.contract) {
+      const agree = field(t('已阅读并接受以上合同条款', 'I have read and accept the contract above.', '契約条件を読み、同意しました'),
+        'contractAccepted', 'checkbox', { required: true });
+      confirm.insertBefore(agree, submitOrder);
+    }
     target.append(confirm);
   }
   function render(ctx) {
@@ -155,14 +160,15 @@
         listing.append(el('dt', {}, label), el('dd', {}, before && before !== now ?
           amount(last.totals, before) + ' → ' + amount(result.totals, now) : amount(result.totals, now)));
       }
-      if (last && JSON.stringify([last.items, last.price_versions, last.allowed_methods, last.address_ref]) !==
-          JSON.stringify([result.items, result.price_versions, result.allowed_methods, result.address_ref])) {
+      if (last && JSON.stringify([last.items, last.price_versions, last.allowed_methods, last.address_ref, last.contract]) !==
+          JSON.stringify([result.items, result.price_versions, result.allowed_methods, result.address_ref, result.contract])) {
         totals.append(notice(t('选项、价目或支付条件已变，请重新核对。', 'Selection, rates or payment terms changed. Review again.',
           '選択、料金または支払条件が変わりました。再確認してください。')));
       }
       last = result;
       totals.append(listing, el('p', {}, t('有效至', 'Valid until', '有効期限'), ' ', new Date(result.expires_at).toLocaleString(Pc.locale())),
         el('small', {}, t('试算不占库存，押金另行办理。', 'No stock is reserved. Deposits are handled separately.', '試算では在庫を確保しません。保証金は別途手続きします。')));
+      if (result.contract) totals.append(PcUI.contractTerms(result.contract));
       if (result.requires_login) confirm.append(PcUI.login('/checkout/'));
       else if (!result.address_ref) confirm.append(notice(t('下单前请选择地址并重新核价。', 'Select an address and refresh totals to order.', '注文前に住所を選び再計算してください。')));
       else if (!result.allowed_methods.length) confirm.append(notice(PcUI.errorText({ code: 'PAYMENT_UNAVAILABLE' }), contact()));

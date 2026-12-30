@@ -153,6 +153,14 @@
       pane.append(el('h2', {}, order.display_no), el('p', {}, order.status, ' · ', order.placed_at));
       pane.append(el('p', {}, buckets[order.bucket] || order.bucket, ' · ', paid[order.payment_state] || order.payment_state,
         order.fulfillment_state && ' · ' + order.fulfillment_state));
+      if (order.contract) {
+        pane.append(PcUI.contractTerms(order.contract));
+        const parts = { tax_extra_minor: t('另计税费', 'Additional tax', '別途税金'), delivery_minor: t('运费', 'Delivery', '送料'),
+          service_minor: t('服务费', 'Service', 'サービス料'), deposit_separate_minor: t('另付押金', 'Separate deposit', '別途保証金'),
+          funds_required_minor: t('所需资金合计', 'Funds required', '必要資金合計') };
+        for (const [field, label] of Object.entries(parts)) pane.append(el('p', {}, label, ' · ',
+          money({ ...order.totals, amount_minor: order.totals[field] })));
+      }
       if (order.delivery) pane.append(el('p', {}, [order.delivery.country, order.delivery.city, order.delivery.phone].filter(Boolean).join(' · ')));
       for (const line of order.lines) {
         pane.append(el('div', { class: 'pc-panel' }, line.title, ' × ', String(line.quantity), ' · ', money(line.total),

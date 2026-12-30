@@ -291,4 +291,16 @@
     }, 'pc-btn pc-primary');
   };
 
+  PcUI.contractTerms = function (doc) {
+    const heading = t('交易合同', 'Contract', '取引契約') + ' · ' + (doc.ref || doc.template_ref) + ' · v' + doc.revision;
+    const terms = el('p', {}, doc.terms[Pc.locale()]);
+    terms.style.whiteSpace = 'pre-line';
+    const card = el('section', { class: 'pc-panel' }, el('h3', {}, heading),
+      el('p', {}, t('销售方', 'Seller', '販売者'), ' · ', doc.seller),
+      el('p', {}, t('收款方', 'Payee', '受取人'), ' · ', doc.beneficiary), terms);
+    if (doc.accepted_at) card.append(el('p', {}, t('确认时间', 'Accepted', '同意日時'), ' · ',
+      new Date(doc.accepted_at).toLocaleString(Pc.locale())));
+    if (doc.price_versions) card.append(el('p', {}, t('价目版本', 'Price revisions', '価格版'), ' · ', doc.price_versions.join(' / ')));
+    return card;
+  };
 })();
