@@ -19,6 +19,8 @@ const groups = [
   ['admin-browser.mjs', '--entries-only'],
 ];
 
+if (process.env.PC_ADVISOR_AUDIT === 'isolated') groups.find(group => group[0] === 'advisor-replay.mjs').push('--compare-pc');
+
 for (const [tool, ...args] of groups) {
   if (tool === 'admin-browser.mjs' && process.env.CI === 'true') args.push('--require-browser');
   console.log('\n小召专项 ' + [tool, ...args].join(' '));

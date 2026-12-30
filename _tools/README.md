@@ -122,3 +122,7 @@
 | `global-pc-entry.mjs` | 从核心 QA 的 gateway.mjs 调用。在独立官网副本验证新前缀、双区转发、会话、跨区拒绝、故障与关闭，旧端只允许本地模拟上游 |
 | `global-pc-load.mjs` | `node _tools/global-pc-load.mjs 官网根 核心后端/qa/global-pc 独立证据目录`，仅在全新副本采集旧页面和本地小召分布，重启同批测试服务并复查咨询和会话 |
 | `global-pc-guard.cjs` | 专用子进程在加载旧服务前校验目录、账号、端口、上游与变量白名单。限定回环监听和模拟上游，保留旧实例锁，正常退出后验证释放 |
+
+### 双区小召对照
+
+原有专项和 72 条三语旧版回放保持不变。确认验收后可设置 `PC_ADVISOR_AUDIT=isolated`，用标准输入向 `advisor-suite.mjs` 追加隔离记录，或单独执行 `node _tools/advisor-replay.mjs --compare-pc`。新工具 `pc-advisor-contract.mjs` 不访问网站或经营库。输入是上限 8 MiB 的 JSON，source 为 isolated-synthetic-v1。turns 为 test-cn 和 test-a 各 72 条空目录录制结果，含 market、lang、id、原样本 utterance、AI01 response 和同键 repeat。handoffs 按市场保存提交前后计数、收件与断网重试回执、限流、拒绝模型、撤回和越区结果，字段见工具。禁止真实会话及联系方式。对照器列出差异字段，须另核实服务地、事实与待补项。仅成功生成草稿不计受理，IN01 受理不计成交。

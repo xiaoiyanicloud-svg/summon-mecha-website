@@ -1,4 +1,5 @@
 /* C07：同一份业务样本经过真实 runTurn。复用原有断言，不使用外部服务。 */
+import { compareTurns, readComparison } from './pc-advisor-contract.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,6 +16,7 @@ const free = new Set(['E2', 'A1', 'S2', 'L2']);
 const replayed = [];
 const fixedData = { catalog: [], knowledge: { version: 'empty-fixture' }, forceLocal: true };
 try {
+  const comparison = process.argv.includes('--compare-pc') ? await readComparison(CASES.length) : null;
   for (const lang of ['zh', 'en', 'ja']) {
     const results = new Map();
     for (const scenario of CASES) {
@@ -33,6 +35,7 @@ try {
         const adapted = { st: response, q: response, plan: response };
         const ok = scenario.check(adapted) && response.flow === scenario.flow &&
           response.revision === revision && response.mode === 'local' && response.nextQuestions.length <= 2;
+        if (comparison) compareTurns(comparison, scenario, lang, response);
         replayed.push(ok);
         results.set(scenario.id, response);
         console.log([scenario.id, lang, entry, ok ? 'PASS' : 'FAIL',

@@ -188,7 +188,30 @@
       if (keys.length) facts.append(el('h4', {}, title), el('p', {}, keys.map(word).join(' · ')));
     }
     facts.append(el('h4', {}, t('咨询草稿', 'Draft inquiry', '相談の下書き')),
-      el('p', {}, data.draft.original), el('p', {}, t('未提交，需本人核对。', 'Not submitted. Please review.', '未送信です。ご確認ください。')));
+      el('p', {}, data.draft.original), !data.handoff?.submitted && el('p', {}, t('未提交，需本人核对。', 'Not submitted. Please review.', '未送信です。ご確認ください。')));
+    const h = data.handoff;
+    const ctx = Pc.context;
+    if (h?.submitted) {
+      facts.append(el('p', {}, t('本版咨询已提交，请查收回执。', 'This version has been submitted. Check your receipt.', 'この版は送信済みです。受付票をご確認ください。')));
+    } else if (h && ctx.inquiries?.kinds?.includes('project') &&
+        (page ? PcUI.has('inquiries') : document.documentElement.hasAttribute('data-pc-inquiries'))) {
+      facts.append(button(t('核对并编辑咨询', 'Review and edit inquiry', '内容を確認・編集'), () => {
+        if (ctx !== Pc.context || current !== data || busy) return;
+        const copy = {}, captions = {};
+        for (const [key, v] of Object.entries(data.confirmed)) {
+          if (key === 'city' || v == null) continue;
+          copy[key] = Array.isArray(v) ? v.join(' · ') : typeof v === 'object' ? v.original : String(v);
+          captions[key] = word(key);
+        }
+        const stored = stage('inquiry_intent', { flow: h.flow, submission_id: ctx.market + '.' + crypto.randomUUID(),
+          facts: copy, labels: captions, title: word(data.flow), message: data.draft.original,
+          missing: data.missing.map(word), selected_ids: h.selected_ids, advisor: {
+            session_ref: h.session_ref, version: h.version, review_digest: h.review_digest } });
+        if (!stored) return alert(t('无法暂存，请联系顾问。', 'Cannot save. Contact a specialist.', '保存できません。担当者にご相談ください。'));
+        track('edit_draft');
+        location.assign(prefix() + '/inquiries/new/');
+      }, 'pc-primary'));
+    }
     facts.append(el('a', { href: prefix() + '/#pc-contact', onclick: () => { track('handoff'); close(); } },
       t('联系顾问', 'Contact a specialist', '担当者に相談')));
     feed.scrollTop = feed.scrollHeight;

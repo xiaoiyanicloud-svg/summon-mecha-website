@@ -156,7 +156,7 @@
     }
     const latest = recall('last_receipt');
     const initial = new URLSearchParams(location.search).get('kind');
-    const options = Object.fromEntries(allowed.filter(k => k !== 'project' || prepared).map(k => [k, kinds[k]]));
+    const options = Object.fromEntries(allowed.filter(k => prepared ? k === 'project' : k !== 'project').map(k => [k, kinds[k]]));
     if (!Object.keys(options).length) {
       body.replaceChildren(notice(link('/products/', t('请先选择产品', 'Select a product first', '先に製品を選択してください'))));
       return;
@@ -172,6 +172,13 @@
     if (validRef(latest)) note.append(link('/account/inquiries/' + latest + '/', t('最近一次回执', 'Latest receipt', '前回の受付票')));
     if (prepared) {
       note.append(el('strong', {}, prepared.title), el('p', {}, PcUI.names[prepared.flow]));
+      if (prepared.missing?.length) note.append(el('h3', {}, t('待补充', 'Missing information', '追加情報')),
+        el('p', {}, prepared.missing.join(' · ')));
+      if (prepared.advisor) note.append(el('p', {}, t('会话版本', 'Session revision', '会話の版') + ' · ' + prepared.advisor.version),
+        el('p', {}, prepared.message), btn(t('放弃此草稿', 'Discard draft', '下書きを破棄'), () => {
+          stage('inquiry_intent', null);
+          create(ctx);
+        }));
       for (const [name, value] of Object.entries(prepared.facts)) {
         const entry = field(prepared.labels[name] || name, 'fact_' + name, 'text', { value, maxlength: 2000 });
         form.append(entry);
@@ -216,9 +223,36 @@
         const facts = Object.fromEntries(Object.keys(prepared.facts).map(name => [name, v['fact_' + name]]));
         data.project = { v: 1, revision: 1, original: data.message, facts,
           selected_ids: prepared.input ? [prepared.input.public_id] : [], customer_confirmed: true };
+        if (prepared.advisor) {
+          data.source = 'pc.advisor';
+          data.advisor = prepared.advisor;
+          data.project.revision = prepared.advisor.version;
+          data.project.selected_ids = prepared.selected_ids;
+        }
         data.submission_id = prepared.submission_id;
       }
-      const ack = await Pc.accept(data);
+      let ack;
+      try {
+        ack = await Pc.accept(data);
+      } catch (e) {
+        if (!prepared?.advisor || e.code !== 'PROJECT_REVIEW_REQUIRED') throw e;
+        form.elements.consent.checked = false;
+        const summary = notice(PcUI.errorText(e), contact());
+        const next = await request('advisor/sessions/' + prepared.advisor.session_ref, { area_ref: ctx.area.area_ref });
+        summary.append(el('p', {}, 'v' + prepared.advisor.version + ' → v' + next.version),
+          el('p', {}, t('待补充', 'Missing information', '追加情報') + ' · ' + next.missing.join(' · ')));
+        for (const [name, value] of Object.entries(next.confirmed)) {
+          if (name === 'city') continue;
+          const fresh = Array.isArray(value) ? value.join(' · ') : typeof value === 'object' ? value?.original : String(value);
+          if (fresh !== prepared.facts[name]) summary.append(el('p', {}, prepared.labels[name] || name,
+            ' · ', prepared.facts[name] || '—', ' → ', fresh || '—'));
+        }
+        if (window.PcAdvisor) {
+          stage('advisor.session', next.session_ref);
+          summary.append(btn(t('返回小召重新确认', 'Review with Xiaozhao', '小召で再確認'), () => PcAdvisor.start({ resume: true })));
+        }
+        return summary;
+      }
       stage('last_receipt', ack.ref, 86400000);
       stage('inquiry_intent', null);
       const display = el('section', { class: 'pc-stack' });

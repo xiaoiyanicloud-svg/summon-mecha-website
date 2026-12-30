@@ -85,6 +85,8 @@
   const values = form => Object.fromEntries(new FormData(form));
   function errorText(e) {
     const messages = {
+      PROJECT_REVIEW_REQUIRED: t('需求、服务条件或参考资料有更新，请重新核对并同意。', 'Requirements, terms or sources changed. Review and confirm again.', 'ご要望、提供条件または資料が変わりました。もう一度ご確認ください。'),
+      SUBMISSION_CONFLICT: t('该版本已有回执，请先查询。', 'Check the existing receipt for this revision.', 'この版の受付票をご確認ください。'),
       STATE_CONFLICT: t('记录已变更或验证已失效，请刷新后核对。', 'The record changed or verification expired. Refresh to check.', '情報が変更されたか確認期限が切れました。再読み込みしてください。'),
       IDEMPOTENCY_CONFLICT: t('这项操作的内容有变化，请先核对原结果。', 'This request has changed. Check the original result first.', '内容が変更されました。先に元の結果をご確認ください。'),
       AUTH_FAILED: t('登录未成功，请核对账号或联系人工核验。', 'Sign-in failed. Check your details or contact support.', 'ログインできません。入力内容をご確認いただくか、お問い合わせください。'),

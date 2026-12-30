@@ -262,7 +262,8 @@
       stage(slot, null);
       return result;
     } catch (e) {
-      if (ctx === current && [400, 403, 422].includes(e.status)) stage(slot, null);
+      if (ctx === current && ([400, 403, 422].includes(e.status) ||
+          ['PROJECT_REVIEW_REQUIRED', 'SUBMISSION_DELETED'].includes(e.code))) stage(slot, null);
       throw e;
     }
   }
