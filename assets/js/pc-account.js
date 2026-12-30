@@ -26,10 +26,47 @@
       done();
     });
   }
+  const buckets = {
+    total: t('全部', 'All', 'すべて'), pending: t('待付款', 'Awaiting payment', '支払待ち'),
+    confirm: t('待确认', 'Awaiting confirmation', '確認待ち'), active: t('履约中', 'In progress', '履行中'),
+    completed: t('已完成', 'Completed', '完了'), cancelled: t('已取消', 'Cancelled', 'キャンセル済み'),
+    scene: t('场景项目', 'Projects', 'プロジェクト')
+  };
+  const paid = {
+    confirmed: t('已核实到账', 'Payment confirmed', '入金確認済み'),
+    reviewing: t('到账审核中', 'Reviewing payment', '入金確認中'),
+    unconfirmed: t('未确认到账', 'Payment unconfirmed', '入金未確認')
+  };
+  function orderList() {
+    const filters = el('form', { class: 'pc-tools' },
+      field(t('业务', 'Service', 'サービス'), 'flow', 'select', { options: { '': buckets.total, ...PcUI.names } }),
+      field(t('起始日期', 'From', '開始日'), 'from', 'date'), field(t('截止日期', 'Through', '終了日'), 'to', 'date'),
+      submit(t('查询', 'Search', '検索')));
+    const tabs = el('div', { class: 'pc-tools' });
+    const results = el('div');
+    let selected = 'total', revision = 0;
+    function refresh() {
+      const id = ++revision;
+      const params = Object.fromEntries([...new FormData(filters)].filter(([, value]) => value));
+      params.bucket = selected;
+      results.replaceChildren(collection('orders', params, orderCard, null, page => {
+        if (id !== revision) return;
+        tabs.replaceChildren(...Object.entries(page.counts).map(([k, count]) => {
+          const choice = btn((buckets[k] || k) + ' · ' + count, () => { selected = k; refresh(); });
+          choice.setAttribute('aria-pressed', String(selected === k));
+          choice.disabled = k === selected;
+          return choice;
+        }));
+      }));
+    }
+    filters.onsubmit = event => { event.preventDefault(); selected = 'total'; refresh(); };
+    refresh();
+    return el('div', { class: 'pc-stack' }, filters, tabs, results);
+  }
   function orderCard(order) {
     return el('article', { class: 'pc-panel' }, el('div', { class: 'pc-lead' },
-      el('strong', {}, order.display_no), el('span', {}, order.status), el('span', {}, money(order.totals?.grand_total))),
-    el('p', {}, order.placed_at), link('/account/orders/' + order.ref + '/', t('查看订单', 'View order', '注文を見る'), 'pc-link'));
+      el('strong', {}, order.display_no), el('span', {}, buckets[order.bucket] || order.bucket, ' · ', order.status), el('span', {}, money(order.totals?.grand_total))),
+    el('p', {}, order.placed_at, ' · ', PcUI.names[order.flow] || order.flow, ' × ', String(order.quantity), ' ', paid[order.payment_state] || order.payment_state), link('/account/orders/' + order.ref + '/', t('查看订单', 'View order', '注文を見る'), 'pc-link'));
   }
   function assetCard(item, reload) {
     const card = el('article', { class: 'pc-panel' }, el('strong', {}, item.title || types[item.kind]), el('p', {}, item.status));
@@ -57,7 +94,19 @@
     if (root.dataset.page === 'order') {
       const order = await request('orders/' + root.dataset.ref);
       pane.append(el('h2', {}, order.display_no), el('p', {}, order.status, ' · ', order.placed_at));
-      for (const line of order.lines) pane.append(el('div', { class: 'pc-panel' }, line.title, ' × ', String(line.quantity), ' · ', money(line.total)));
+      pane.append(el('p', {}, buckets[order.bucket] || order.bucket, ' · ', paid[order.payment_state] || order.payment_state,
+        order.fulfillment_state && ' · ' + order.fulfillment_state));
+      if (order.delivery) pane.append(el('p', {}, [order.delivery.country, order.delivery.city, order.delivery.phone].filter(Boolean).join(' · ')));
+      for (const line of order.lines) {
+        pane.append(el('div', { class: 'pc-panel' }, line.title, ' × ', String(line.quantity), ' · ', money(line.total),
+          el('p', {}, t('已发货', 'Shipped', '発送済み'), ' ', String(line.shipped), ' · ',
+            t('已取消', 'Cancelled', 'キャンセル'), ' ', String(line.canceled), ' · ',
+            t('已退数量', 'Refunded units', '返金数量'), ' ', String(line.refunded))));
+      }
+      if (order.invoice_preference === 'registered') pane.append(notice(t('已登记发票需求，开具情况待核实。',
+        'Invoice request recorded. Issuance is pending verification.', '請求書の希望を登録しました。発行状況は確認中です。')));
+      for (const d of order.deposits) pane.append(el('p', {}, t('另付押金', 'Separate deposit', '別途保証金'), ' ', money(d.amount),
+        ' · ', d.returned ? t('退还已核实', 'Return confirmed', '返金確認済み') : paid[d.confirmed ? 'confirmed' : 'unconfirmed']));
       pane.append(el('strong', {}, money(order.totals.grand_total)), link('/account/orders/', types.orders));
     } else if (root.dataset.page === 'assets' && Object.hasOwn(types, kind) && kind !== 'orders') {
       pane.append(el('h2', {}, types[kind]));
@@ -78,7 +127,7 @@
           editor(ctx, null, () => { pane.querySelector(':scope > form')?.reset(); refresh(); }));
       } else pane.append(collection('me/assets', { kind }, assetCard));
     } else {
-      pane.append(el('h2', {}, types.orders), collection('orders', {}, orderCard));
+      pane.append(el('h2', {}, types.orders), orderList());
     }
   });
 })();
