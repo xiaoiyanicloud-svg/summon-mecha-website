@@ -110,3 +110,13 @@
 .pc-check input { flex: none; width: 18px; height: 18px; margin-top: 2px; }
 .pc-identity form { display: inline-flex; align-items: center; flex-wrap: wrap; }
 .pc-form .pc-btn { justify-self: start; }
+
+.pc-account-nav, .pc-stack, .pc-panel { display: grid; align-content: start; gap: 14px; }
+.pc-panel { padding: clamp(14px,2vw,24px); border: 1px solid var(--hair); border-radius: 15px; }
+.pc-panel .pc-lead { margin: 0; }
+.pc-records > button { margin-top: 18px; }
+.pc-account-nav a { padding: 9px 0; border-bottom: 1px solid var(--hair); }
+@media (max-width: 1024px) {
+  .pc-account-nav { display: flex; flex-wrap: wrap; align-items: center; }
+  .pc-account-nav small { width: 100%; }
+}

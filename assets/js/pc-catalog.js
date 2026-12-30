@@ -262,6 +262,17 @@
       el('p', {}, Pc.label(ctx.area)), el('label', {}, t('业务类型', 'Service', 'サービス'), flow), variants,
       el('label', {}, t('数量', 'Quantity', '数量'), quantity), btn(t('核实供应', 'Check availability', '提供状況を確認'), check),
       destination, contact());
+    if (ctx.session_state === 'authenticated' && PcUI.has('account')) {
+      const profile = await request('me').catch(() => null);
+      if (at !== Pc.epoch) return;
+      if (profile?.actions?.includes('favorite')) {
+        const favorite = el('form', {}, PcUI.submit(t('加入收藏', 'Save product', 'お気に入りに追加')));
+        summary.append(PcUI.command(favorite, async (_, key) => {
+          await PcUI.send('me/favorites', { public_id: ref }, key);
+          return link('/account/assets/?kind=favorites', t('已收藏，查看收藏', 'Saved. View favorites', '保存済み・一覧を見る'));
+        }));
+      }
+    }
     const related = el('section');
     const specs = el('dl', { class: 'pc-spec' }, (data.specs || []).flatMap(row => [el('dt', {}, row.label), el('dd', {}, row.value)]));
     const more = el('section', { class: 'pc-more' },

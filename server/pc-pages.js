@@ -50,6 +50,16 @@ function page(route, lang, settings, t) {
     }[route];
     if (auth) return { key: 'identity', ref: auth[0], title: auth[1], scripts: ['pc-identity'] };
   }
+  if (has('account')) {
+    const profile = {
+      '/account/': ['account', t('客户中心', 'My account', 'マイページ')],
+      '/account/assets/': ['assets', t('我的资产', 'My assets', '所有情報')],
+      '/account/orders/': ['orders', t('我的订单', 'Orders', '注文履歴')]
+    }[route];
+    if (profile) return { key: profile[0], title: profile[1], scripts: ['pc-account'] };
+    const order = /^\/account\/orders\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
+    if (order) return { key: 'order', ref: order[1], title: t('订单详情', 'Order details', '注文詳細'), scripts: ['pc-account'] };
+  }
   if (!has('catalog')) return null;
   const descriptions = {
     rent: t('按现场日期核实机型、人员、运输与布撤场条件。查询不会锁定档期。',

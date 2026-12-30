@@ -169,4 +169,30 @@
     bar.append(group);
   });
   Object.assign(window.PcUI, { has, submit, field, values, errorText, command, send, login, requireCustomer, navigation });
+  function collection(path, filters, row, empty) {
+    const target = el('section', { class: 'pc-records' });
+    const list = el('div', { class: 'pc-stack' });
+    const info = el('div', { role: 'status' });
+    const more = btn(t('加载更多', 'Load more', 'さらに表示'), () => load(cursor));
+    let cursor, seq = 0;
+    target.append(list, info, more);
+    async function load(next) {
+      const id = ++seq;
+      const at = Pc.epoch;
+      more.hidden = true;
+      if (!next) list.replaceChildren();
+      info.replaceChildren(pending());
+      try {
+        const result = await Pc.request(path, { ...filters, cursor: next });
+        if (id !== seq || at !== Pc.epoch) return;
+        for (const item of result.items) list.append(row(item, () => load()));
+        cursor = result.next_cursor;
+        more.hidden = !cursor;
+        info.replaceChildren(...(list.childElementCount ? [] : [notice(empty || t('暂无记录', 'No records yet', '記録はありません'))]));
+      } catch (e) { if (at === Pc.epoch && id === seq) info.replaceChildren(problem(e, () => load(e.code === 'CURSOR_STALE' ? undefined : next))); }
+    }
+    load();
+    return target;
+  }
+  PcUI.collection = collection;
 })();
