@@ -92,6 +92,50 @@
     if (q.skippable) block.append(button(t('跳过', 'Skip', 'スキップ'), () => send({ answer: { field: q.id, value: '__skip__' } })));
     return block;
   }
+  function showSupply(data) {
+    const card = data.verification?.cards?.[0];
+    const ask = t('目前只能介绍机型，交付条件还需核实。', 'Delivery conditions still need to be checked.', '提供条件は別途確認が必要です。');
+    if (!card) {
+      if (data.reason_codes.includes('ASK_LOCATION') || data.order) return;
+      const reasons = {
+        DATES_REQUIRED: t('请补充开始日期（YYYY-MM-DD）与天数。', 'Please enter a start date (YYYY-MM-DD) and day count.', '開始日（YYYY-MM-DD）と日数を入力してください。'),
+        QUANTITY_REQUIRED: t('请确认所需数量。', 'Confirm the quantity.', '必要台数をご確認ください。'),
+        SELECT_PRODUCT: t('请选择具体产品。', 'Select a specific product.', '製品を選択してください。'),
+        SELECT_OFFER: t('请先在业务页选择规格。', 'Choose a variant on the service page.', 'サービスページで仕様を選択してください。'),
+        MODEL_MISMATCH: t('所选产品与机型不一致。', 'The selected product does not match the model.', '選択した製品と機種が一致しません。')
+      };
+      feed.append(el('p', { class: 'pc-bubble' }, reasons[data.reason_codes[0]] || ask));
+      return;
+    }
+    const expires = Math.min(...[card.expires_at, card.price?.valid_until].filter(Boolean).map(Date.parse));
+    const area = Pc.context.area;
+    if (card.area_ref !== area.area_ref || card.mode !== area.mode || card.flow !== data.flow
+        || !validRef(card.public_id) || !Number.isFinite(expires) || expires <= Date.now()) return;
+    const section = el('article', { class: 'pc-bubble pc-supply' },
+      el('strong', {}, card.title + ' · ' + word(card.flow)),
+      el('p', {}, Pc.label(area), ' · ', word('quantity'), ' ', String(card.quantity)),
+      el('p', {}, card.decision === 'QUOTE' ? t('需正式报价', 'Formal quotation required', '正式見積りが必要')
+        : t('可继续核对订单', 'Continue to order review', 'ご注文内容の確認へ')));
+    if (card.start_on) section.append(el('p', {}, card.start_on + ' – ' + card.last_on + ' · ' + card.timezone));
+    if (card.price?.money) section.append(el('p', {}, Pc.price(card.price)));
+    if (card.totals) for (const [key, name] of [
+      ['order_due_minor', t('订单金额', 'Order total', '注文総額')],
+      ['deposit_separate_minor', t('另付押金', 'Separate deposit', '別途保証金')]
+    ]) section.append(el('p', {}, name + ' · ' + Pc.money({ ...card.totals, amount_minor: card.totals[key] })));
+    const at = date => new Date(date).toLocaleTimeString(locale(), { timeZone: area.timezone });
+    section.append(el('small', {}, t('当地供应已核对，尚未锁定', 'Local supply checked, no reservation', '現地の供給確認済み・未確保')
+      + ' · ' + at(card.checked_at) + ' – ' + at(expires) + ' ' + area.timezone));
+    const href = prefix() + '/products/' + card.public_id + '/?view=market&flow=' + card.flow;
+    if (page?.dataset.features.split(',').includes('catalog') || !page) section.append(el('a', { href,
+      onclick: () => track('view_card', card.public_id) }, t('核对产品', 'Review product', '製品を確認')));
+    const refresh = () => run({ read: data.session_ref });
+    section.append(button(t('重新核实', 'Recheck', '再確認'), refresh));
+    feed.append(section);
+    setTimeout(() => {
+      if (section.isConnected) section.replaceChildren(t('核验结果已过期', 'Verification expired', '確認期限が切れました'),
+        button(t('重新核实', 'Recheck', '再確認'), refresh));
+    }, Math.max(0, expires - Date.now()));
+  }
   function display(data) {
     current = data;
     stage(saveName, data.session_ref, Pc.context.advisor.expires_minutes * 60000);
@@ -120,6 +164,7 @@
       item.append(el('small', {}, 'v' + source.knowledge_version + ' · ' + new Date(source.valid_until).toLocaleString(locale())));
       feed.append(item);
     }
+    showSupply(data);
     questions.replaceChildren(...data.next_questions.map(question));
     facts.replaceChildren(el('h3', {}, t('已确认的需求', 'Confirmed needs', '確認済み')));
     const list = el('dl');
@@ -200,6 +245,11 @@
       return;
     }
     const turn = { turn_ref: crypto.randomUUID(), locale: locale(), flow: flow.value, area_ref: Pc.context.area.area_ref, ...fields };
+    if (!current && page && ['product', 'service'].includes(entry)) {
+      const product = entry === 'product' ? page.dataset.ref : page.querySelector('select[name=product]')?.value;
+      const offer = entry === 'service' && flow.value === page.dataset.ref ? page.querySelector('select[name=variant]')?.value : null;
+      if (validRef(product)) turn.selection = { public_id: product, ...(validRef(offer) ? { offer_ref: offer } : {}) };
+    }
     if (current) Object.assign(turn, { session_ref: current.session_ref, version: current.version });
     const check = form.querySelector('[data-model-consent]');
     if (check && check.checked && turn.utterance) {
@@ -229,7 +279,9 @@
       new Option(t('请选择服务', 'Choose a service', 'サービスを選択'), ''), ...available.map(k => new Option(word(k), k)));
     flow.required = true;
     if (available.includes(selected)) flow.value = selected;
-    else if (!selected && available.includes('other')) flow.value = 'other';
+    else if (entry === 'product' && available.includes(new URLSearchParams(location.search).get('flow'))) {
+      flow.value = new URLSearchParams(location.search).get('flow');
+    } else if (!selected && available.includes('other')) flow.value = 'other';
     feed = el('div', { class: 'pc-chat', role: 'log' });
     questions = el('section', { class: 'pc-followup' });
     facts = el('aside', {}, t('确认需求后可以查看摘要。', 'Review your summary here.', '確認済みの内容はこちらに表示されます。'));
@@ -273,7 +325,7 @@
     const container = page?.querySelector('.pc-top .pc-tools') || document.querySelector('#summonForm')?.parentElement;
     if (!container || !ctx?.advisor?.flows?.length) return;
     const launch = button(t('询问小召', 'Ask Xiaozhao', '小召に相談'), () => start({
-      selected: entry === 'service' ? page.dataset.ref : undefined, resume: validRef(recall(saveName))
+      selected: entry === 'service' ? page.dataset.ref : undefined, resume: !['product', 'service'].includes(entry) && validRef(recall(saveName))
     }), 'pc-area-button');
     launch.dataset.advisorLaunch = '1';
     if (page) container.append(launch);

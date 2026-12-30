@@ -30,22 +30,7 @@
         '実際のサービス地域を選ぶと、現地の製品や提供方法を確認できます。')),
     btn(t('选择服务地', 'Choose service area', '地域を選択'), choose, 'pc-btn pc-primary'), contact());
   }
-  function money(value) {
-    if (!value || !/^[A-Z]{3}$/.test(value.currency) || !/^\d{1,30}$/.test(value.amount_minor)
-      || !Number.isInteger(value.exponent) || value.exponent < 0 || value.exponent > 8) return '';
-    const digits = String(value.amount_minor).padStart(value.exponent + 1, '0');
-    const split = digits.length - value.exponent;
-    return value.currency + ' ' + BigInt(digits.slice(0, split)).toLocaleString(locale())
-      + (value.exponent ? '.' + digits.slice(split) : '');
-  }
-  function price(value) {
-    const ask = t('询价', 'Price on request', '要見積り');
-    if (!value || !money(value.money) || !['transaction', 'reference'].includes(value.kind)
-        || (value.valid_until && !(Date.parse(value.valid_until) > Date.now()))) return ask;
-    const units = { unit: t('件', 'unit', '点'), unit_day: t('台·天', 'unit per day', '台・日'), project: t('项目', 'project', '案件') };
-    if (!units[value.unit]) return ask;
-    return (value.kind === 'reference' ? t('参考 ', 'Indicative ', '参考 ') : '') + money(value.money) + ' / ' + units[value.unit];
-  }
+  const { money, price } = Pc;
   function media(item) {
     const empty = () => el('span', { class: 'pc-no-image' }, t('暂无图片', 'No image available', '画像準備中'));
     if (!item || !/^\/media\/pc\/[0-9a-f]{64}$/.test(item.src)) return empty();
