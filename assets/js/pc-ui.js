@@ -191,7 +191,7 @@
   }
   PcUI.collection = collection;
   navigation.add('/account/inquiries/');
-  function evidence(ctx, purpose, owner) {
+  function evidence(ctx, purpose, owner, scope = '') {
     const policy = ctx.attachments;
     if (!policy?.purposes?.includes(purpose)) return null;
     const form = el('form', { class: 'pc-form pc-panel' });
@@ -220,7 +220,7 @@
       refresh(false);
       return output;
     };
-    const previous = recall('proof.' + owner + '.' + purpose);
+    const previous = recall('proof.' + owner + '.' + purpose + scope);
     const feedback = el('div', { role: 'status' });
     form.append(feedback);
     if (validRef(previous)) feedback.append(show(previous));
@@ -232,7 +232,7 @@
       body.set('purpose', purpose);
       const result = await request('attachments', {}, { method: 'POST', key, body });
       form.reset();
-      stage('proof.' + owner + '.' + purpose, result.attachment_ref);
+      stage('proof.' + owner + '.' + purpose + scope, result.attachment_ref);
       return show(result.attachment_ref);
     }, feedback);
   }

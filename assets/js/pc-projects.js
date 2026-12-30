@@ -4,6 +4,11 @@
   const { root, body, bind, requireCustomer, field, submit, link, notice, collection, evidence, command, send } = PcUI;
   const title = t('需求与项目', 'Requests and projects', '依頼とプロジェクト');
   const stages = {
+    change: t('申请变更或改期', 'Change or reschedule', '変更・日程変更'), cancel: t('申请取消', 'Request cancellation', '取消申請'),
+    after_sale: t('项目售后', 'Project support', '案件サポート'), service: t('服务', 'Service', 'サポート'),
+    pending_customer_acceptance: t('待客户确认', 'Awaiting your decision', '承認待ち'), rectification: t('整改中', 'Correction required', '是正中'),
+    requested: t('已申请', 'Requested', '申請済み'), open: t('已受理', 'Received', '受付済み'), resolved: t('已处理', 'Resolved', '対応済み'),
+    declined: t('已拒绝', 'Declined', '却下'), applied: t('已生效', 'Applied', '反映済み'), evaluated: t('待审核', 'Under review', '審査中'),
     preparing: t('准备中', 'Preparing', '準備中'), delivering: t('交付中', 'Delivering', '納品中'),
     servicing: t('服务中', 'In service', '作業中'), awaiting_acceptance: t('待验收', 'Awaiting acceptance', '検収待ち'),
     pending: t('待处理', 'Pending', '処理待ち'), done: t('已完成', 'Done', '完了'), held: t('已预留', 'Held', '仮押さえ済み'),
@@ -138,6 +143,86 @@
     return group;
   }
 
+  function actions(ctx, row, main) {
+    const endpoint = 'projects/' + row.ref;
+    const allowed = row.allowed_actions || [];
+    const amount = n => (String(n).startsWith('-') ? '−' : '') +
+      money({ currency: row.currency, exponent: row.exponent, amount_minor: String(n).replace(/^-/, '') });
+    const sendAction = async (action, data, key) => {
+      const ack = await send(endpoint + '/' + action, { version: row.version, ...data }, key);
+      if (ctx !== Pc.context) return;
+      const received = el('section', { class: 'pc-panel', role: 'status' },
+        el('h2', {}, label(ack.status)), el('p', {}, ack.action_ref),
+        !ack.effective && el('p', {}, t('申请已记录，当前安排以项目详情为准。', 'Recorded. Check the project for the current schedule.',
+          '依頼を記録しました。最新の予定は案件詳細をご確認ください。')),
+        link('/account/projects/' + row.ref + '/', t('查看最新进度', 'Refresh project', '進捗を確認')));
+      body.replaceChildren(received);
+      received.scrollIntoView({ block: 'start' });
+    };
+    if (row.cancellation) main.append(notice(
+      t('取消费用', 'Cancellation fee', 'キャンセル料') + ' · ' + amount(row.cancellation.penalty_minor),
+      el('p', {}, t('应退金额，实际到账以复核为准', 'Refund due, subject to receipt verification', '返金予定額・入金確認前'),
+        ' · ', amount(row.cancellation.refund_due_minor))));
+    for (const change of row.changes.filter(c => c.can_decide)) {
+      const decision = el('form', { class: 'pc-form pc-panel' },
+        el('h3', {}, t('确认变更方案', 'Review the proposed change', '変更案を確認')),
+        el('p', {}, change.summary), el('p', {}, t('价格变动', 'Price change', '金額変更'), ' · ', amount(change.price_delta_minor)),
+        change.schedule && el('p', {}, change.schedule.starts_at, ' — ', change.schedule.ends_at, ' · ', change.schedule.timezone),
+        field(t('决定', 'Decision', '選択'), 'decision', 'select', { required: true, options: {
+          '': t('请选择', 'Choose', '選択してください'), accept: t('接受并生效', 'Accept change', '承諾して反映'), decline: t('拒绝变更', 'Decline', '却下') } }),
+        submit(t('确认决定', 'Confirm', '決定を確定')));
+      main.append(command(decision, (v, key) => sendAction('decision', { decision: v.decision, change_ref: change.ref }, key)));
+    }
+    if (row.status === 'rectification' && !allowed.includes('acceptance')) main.append(notice(
+      t('整改记录齐备后可复验未通过项。', 'Failed items can be checked again after corrective work is recorded.', '是正記録後に不合格項目を再確認できます。')));
+    if (allowed.includes('acceptance')) {
+      const section = el('section', { class: 'pc-panel' }, el('h3', {}, row.status === 'rectification'
+        ? t('复验', 'Recheck', '再検収') : t('逐项验收', 'Acceptance checks', '項目別検収')));
+      const form = el('form', { class: 'pc-form' });
+      const items = row.acceptance_template.filter(p => Object.hasOwn(row.pending_items, p.key));
+      items.forEach((item, idx) => {
+        const next = row.pending_items[item.key];
+        const labelText = item.label + ' · #' + next.attempt;
+        const scope = '.' + row.version + '.' + idx;
+        const upload = evidence(ctx, 'acceptance', row.ref, scope);
+        if (upload) section.append(el('details', {}, el('summary', {}, labelText + ' · ' + t('证据', 'Evidence', '証跡')), upload));
+        form.append(el('fieldset', {}, el('legend', {}, labelText),
+          field(t('结果', 'Result', '判定'), 'item' + idx, 'select', { required: next.required || next.attempt > 1, options: {
+            '': t('请选择', 'Choose', '選択してください'), pass: label('pass'), fail: label('fail') } }),
+          field(t('说明', 'Note', '備考'), 'note' + idx, 'textarea', { maxlength: 5000 }),
+          upload && field(t('附上本项的文件', 'Attach this item’s file', 'この項目の資料を添付'), 'proof' + idx, 'checkbox',
+            { required: !!next.evidence_required })));
+      });
+      form.append(submit(t('提交本次结果', 'Submit results', '結果を提出')));
+      section.append(command(form, (v, key) => {
+        const rows = items.map((item, idx) => ({ key: item.key, result: v['item' + idx], note: v['note' + idx],
+          evidence_refs: v['proof' + idx] ? [Pc.recall('proof.' + row.ref + '.acceptance.' + row.version + '.' + idx)] : [] }))
+          .filter(o => o.result);
+        if (!rows.length || rows.some(o => !o.evidence_refs.every(validRef))) return t('请核对结果和证据。', 'Check the results and evidence.', '結果と証跡をご確認ください。');
+        return sendAction('acceptance', { items: rows }, key);
+      }));
+      main.append(section);
+    }
+    const available = ['change', 'cancel', 'after_sale'].filter(k => allowed.includes(k));
+    if (!available.length) return;
+    const panel = el('details', { class: 'pc-panel' }, el('summary', {}, t('项目申请与售后', 'Changes and support', '案件変更・サポート')),
+      el('p', {}, t('提交申请不会自动改期、取消或退款。', 'Submitting a request does not reschedule, cancel or refund automatically.',
+        '申請のみで日程変更・取消・返金は実行されません。')));
+    const upload = evidence(ctx, 'project_action', row.ref, '.' + row.version);
+    if (upload) panel.append(upload);
+    const form = el('form', { class: 'pc-form' },
+      field(t('申请类型', 'Request type', '申請種別'), 'action', 'select', { required: true,
+        options: { '': t('请选择', 'Choose', '選択してください'), ...Object.fromEntries(available.map(k => [k, label(k)])) } }),
+      field(t('原因和期望安排', 'Reason and preferred outcome', '理由・ご希望'), 'reason', 'textarea', { required: true, maxlength: 3000 }),
+      upload && field(t('附上文件', 'Attach file', '資料を添付'), 'attach', 'checkbox'), submit(t('提交申请', 'Send request', '申請')));
+    panel.append(command(form, (v, key) => {
+      const refs = v.attach ? [Pc.recall('proof.' + row.ref + '.project_action.' + row.version)] : [];
+      if (!refs.every(validRef)) return t('请先上传。', 'Upload the file first.', '先にアップロードしてください。');
+      return sendAction('actions', { action: v.action, reason: v.reason, evidence_refs: refs }, key);
+    }));
+    main.append(panel);
+  }
+
   function project(ctx, row) {
     const nav = el('nav', { class: 'pc-account-nav' }, back(), link(path(row.request_ref), t('原始需求', 'Request', '依頼')),
       link(quotePath(row.quote_ref), t('正式报价', 'Quote', '見積')));
@@ -146,7 +231,7 @@
     for (const [index, ref] of row.order_refs.entries()) nav.append(link('/account/orders/' + ref + '/',
       t('订单', 'Order', '注文') + ' ' + (index + 1)));
     const main = el('section', { class: 'pc-stack' }, el('h2', {}, row.display_no),
-      el('p', {}, label(row.status), ' · ', label(row.commercial_state), ' · ', label(row.payment_state)));
+      el('p', {}, row.status === 'accepted' ? t('项目验收通过', 'Acceptance completed', '検収完了') : label(row.status), ' · ', label(row.commercial_state), ' · ', label(row.payment_state)));
     if (row.schedule) main.append(el('p', {}, row.schedule.starts_at, ' — ', row.schedule.ends_at, ' · ', row.schedule.timezone));
     const done = row.tasks.filter(task => task.status === 'done').length;
     main.append(el('h3', {}, t('项目进度', 'Project progress', '進捗'), ' · ', String(done), ' / ', String(row.tasks.length)));
@@ -160,6 +245,7 @@
       for (const a of row.acceptances.filter(a => a.key === point.key)) section.append(el('p', {}, '#' + a.attempt, ' · ', label(a.result)));
       main.append(section);
     }
+    actions(ctx, row, main);
     for (const item of [...row.changes, ...row.tickets]) main.append(el('p', {}, label(item.kind), ' · ', label(item.status),
       ' · ', time(item.created_at)));
     return el('div', { class: 'pc-browse' }, nav, main);
