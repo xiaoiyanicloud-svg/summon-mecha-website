@@ -139,6 +139,17 @@
         const q = await request(endpoint, { device_ref: device });
         if (ctx !== Pc.context || n !== sequence) return;
         content.replaceChildren(el('p', {}, q.region, ' · ', q.market, ' · ', q.status, q.expires_at && ' · ' + q.expires_at));
+        const history = el('details', {}, el('summary', {}, t('购买与交付记录', 'Purchase and delivery history', '購入・提供履歴')));
+        if (q.order_ref) history.append(link('/account/orders/' + q.order_ref + '/', t('订单和售后', 'Order and support', '注文・サポート')));
+        if (q.project_ref && has('projects')) history.append(link('/account/projects/' + q.project_ref + '/',
+          t('项目申请与申诉', 'Project requests and appeals', '案件申請・異議申立')));
+        history.append(el('p', {}, [q.order_status, q.granted_at, q.after_sale_status, q.suspension].filter(Boolean).join(' · ')));
+        for (const row of q.history || []) history.append(el('p', {}, row.issued_at, ' · ', row.status,
+          row.customer_report && ' · ' + t('客户自报', 'Customer report', 'お客様の申告') + ' ' + row.customer_report));
+        history.append(el('small', {}, t('临时出境保留原归属。永久转区暂未开放，已下载的文件不会自动卸载。',
+          'Travel does not transfer ownership. Permanent transfers are unavailable. Downloads cannot be uninstalled automatically.',
+          '一時出国で所有権は変わりません。恒久移管は未対応です。取得済みのファイルは自動削除されません。')));
+        content.append(history);
         if (!q.device_ref) {
           content.append(el('p', {}, t('请选择一台已核实归属的设备。', 'Choose a device with confirmed ownership.', '所有権確認済みの機器を選択してください。')),
             collection('me/assets', { kind: 'devices' }, entry => entry.ownership === 'confirmed' ?
