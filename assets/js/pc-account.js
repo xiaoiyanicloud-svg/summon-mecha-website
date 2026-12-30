@@ -63,6 +63,62 @@
     refresh();
     return el('div', { class: 'pc-stack' }, filters, tabs, results);
   }
+  const claims = {
+    return_refund: t('退货退款', 'Return and refund', '返品・返金'), refund: t('退款', 'Refund', '返金'),
+    repair: t('维修', 'Repair', '修理'), exchange: t('换货', 'Exchange', '交換'), complaint: t('反馈', 'Complaint', 'ご意見')
+  };
+  const refundLabels = {
+    refunded: t('已核实退款', 'Refund verified', '返金確認済み'), pending: t('退款待核', 'Refund pending', '返金確認中'),
+    failed: t('退款失败', 'Refund failed', '返金失敗'), none: t('暂无退款记录', 'No refund recorded', '返金記録なし')
+  };
+  function trackCase(ref, title) {
+    const out = el('div', { role: 'status' });
+    const refresh = btn(title, async () => {
+      refresh.disabled = true;
+      try {
+        const row = await request('after-sales/' + ref);
+        out.replaceChildren(el('p', {}, row.ticket_ref), el('p', {}, claims[row.type] || row.type, ' × ', String(row.quantity),
+          ' · ', row.status, ' · ', refundLabels[row.refund_state] || row.refund_state, ' ', money(row.refunded)),
+        link('/account/orders/' + row.order_ref + '/', t('关联订单', 'Related order', '関連注文')));
+      } catch (e) { out.replaceChildren(PcUI.errorText(e)); }
+      finally { refresh.disabled = false; }
+    });
+    return el('div', { class: 'pc-panel' }, refresh, out);
+  }
+  function caseForms(ctx, order) {
+    const group = el('section', { class: 'pc-stack' });
+    const rows = order.lines.filter(item => item.claimable > 0 && item.claim_types?.length);
+    if (rows.length) {
+      const details = el('details', {}, el('summary', {}, t('申请售后', 'Request support', 'アフターサービスの申請')));
+      const upload = PcUI.evidence(ctx, 'after_sale', order.ref);
+      if (upload) details.append(upload);
+      for (const row of rows) {
+        const form = el('form', { class: 'pc-form pc-panel' }, el('strong', {}, row.title),
+          field(types.after_sales, 'type', 'select', { options: Object.fromEntries(row.claim_types.map(k => [k, claims[k] || k])) }),
+          field(t('申请数量', 'Quantity', '申請数量') + ' ≤ ' + row.claimable, 'quantity', 'number',
+            { required: true, min: 1, max: row.claimable, step: 1, value: 1 }),
+          field(t('具体原因', 'Details', '詳しい理由'), 'reason', 'textarea', { required: true, minlength: 4, maxlength: 1900 }),
+          field(t('附上最近上传的已扫描材料', 'Include the last scanned document', '直近の検査済み資料を添付'), 'proof',
+            'checkbox', { disabled: !upload }), submit(t('提交售后申请', 'Submit request', '申請を送信')));
+        details.append(command(form, async (v, key) => {
+          const data = { version: order.version, line_ref: row.line_ref, quantity: Number(v.quantity), type: v.type, reason: v.reason.trim() };
+          if (v.proof) {
+            const proof = Pc.recall('proof.' + order.ref + '.after_sale');
+            if (!Pc.validRef(proof)) return t('请先上传材料。', 'Upload a document first.', '先に資料をアップロードしてください。');
+            data.evidence_refs = [proof];
+          }
+          const ack = await send('orders/' + order.ref + '/after-sales', data, key);
+          form.replaceWith(notice(el('p', {}, t('申请已受理，退款以实际核验为准。', 'Request received. Refunds require verification.',
+            '申請を受け付けました。返金には別途確認が必要です。')), el('small', {}, ack.ticket_ref),
+          trackCase(ack.ticket_ref, t('查询处理进度', 'Check progress', '進捗を確認'))));
+        }));
+      }
+      group.append(details);
+    }
+    for (const row of order.after_sales || []) group.append(trackCase(row.ticket_ref,
+      [claims[row.type] || row.type, row.status, refundLabels[row.refund_state] || row.refund_state].join(' · ')));
+    return group;
+  }
   function orderCard(order) {
     return el('article', { class: 'pc-panel' }, el('div', { class: 'pc-lead' },
       el('strong', {}, order.display_no), el('span', {}, buckets[order.bucket] || order.bucket, ' · ', order.status), el('span', {}, money(order.totals?.grand_total))),
@@ -70,6 +126,7 @@
   }
   function assetCard(item, reload) {
     const card = el('article', { class: 'pc-panel' }, el('strong', {}, item.title || types[item.kind]), el('p', {}, item.status));
+    if (item.kind === 'after_sales') card.append(trackCase(item.ref, t('查看售后详情', 'View case', '申請詳細')));
     if (item.kind === 'devices') card.append(el('small', {}, t('登记记录不代表设备所有权。', 'Registration alone does not establish ownership.', '登録記録は所有権の証明にはなりません。')));
     if (item.actions.includes('remove')) {
       const form = el('form', {}, submit(t('移出收藏', 'Remove from saved', 'お気に入りから削除')));
@@ -122,10 +179,14 @@
       for (const d of order.deposits) pane.append(el('p', {}, t('另付押金', 'Separate deposit', '別途保証金'), ' ', money(d.amount),
         ' · ', d.returned ? t('退还已核实', 'Return confirmed', '返金確認済み') : paid[d.confirmed ? 'confirmed' : 'unconfirmed']));
       pane.append(el('strong', {}, money(order.totals.grand_total)), link('/account/orders/', types.orders));
-      if (has('checkout')) pane.append(PcUI.orderPayments(ctx, order));
+      pane.append(caseForms(ctx, order));
+      if (has('checkout') || order.payment_attempt) pane.append(PcUI.orderPayments(ctx, order));
       if (order.cancel_request === 'pending_review') pane.append(notice(t('取消正在复核，库存尚未释放。', 'Cancellation is under review. Stock remains reserved.', '取消申請を確認中です。在庫は確保されています。')));
       if (order.allowed_actions.includes('cancel')) {
         const cancel = el('form', { class: 'pc-form' },
+          el('p', {}, t('整单取消将申请释放库存和排期。已转账、押金或其他在途资金须先核实，申请不会自动退款。',
+            'Cancellation requests release of stock and bookings. Transfers and deposits require review. No automatic refund.',
+            '取消で在庫・日程の解放を申請します。振込・保証金は照合が必要で、自動返金は行われません。')),
           field(t('取消原因', 'Reason for cancellation', '取消理由'), 'reason', 'textarea', { required: true, maxlength: 500 }),
           field(t('确认申请取消整单', 'Request cancellation of the entire order', '注文全体の取消を申請'), 'agree', 'checkbox', { required: true }),
           submit(t('申请取消', 'Request cancellation', '取消を申請')));
