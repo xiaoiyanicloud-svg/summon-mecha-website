@@ -82,6 +82,7 @@ function forward(target, req, code, body, download) {
     if (selected.length > 1) throw new Error('ambiguous cookie');
     if (selected.length) headers.Cookie = selected[0];
   }
+  if (body) Object.assign(headers, require('./legacy-writer').headers(target, code, req, body));
   if (body) headers['Content-Length'] = String(body.length);
   const transport = target.url.protocol === 'https:' ? https : http;
   return new Promise(function (resolve, fail) {
@@ -151,7 +152,8 @@ async function route(req, res) {
     const match = /^\/pc-api\/v1\/([a-z][a-z0-9-]{1,31})(?:\/[A-Za-z0-9_-]+)+$/.exec(raw);
     if (!list && !match || req.url.length > 8192) return reject(res, 404, 'NOT_FOUND');
     if (limits.pair('pc', clientIp(req), 300, 60000, 1800)) return reject(res, 429, 'RATE_LIMITED');
-    if (req.headers.authorization || req.headers['x-region'] || req.headers['x-guest-key'] ||
+    if (req.headers['x-pc-writer-epoch'] || req.headers['x-pc-writer-grant']
+        || req.headers.authorization || req.headers['x-region'] || req.headers['x-guest-key'] ||
         req.headers['x-internal-key'] || req.headers['x-http-method-override']) return reject(res, 403, 'ACTION_DENIED');
     const writing = req.method !== 'GET';
     if (writing && (list || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method))) return reject(res, 400, 'INVALID_REQUEST');

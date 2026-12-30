@@ -1704,6 +1704,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         var err = new Error('HTTP ' + r.status);
         err.status = r.status;
         if (r.status === 400 && d && d.error === 'message too long') err.code = 'message_too_long';
+        if (r.status === 409 && ['WRITER_PAUSED', 'SUBMISSION_DELETED', 'SUBMISSION_CONFLICT'].includes(d?.code)) err.code = d.code;
         if (r.status === 409 && d?.code === 'PROJECT_REVIEW_REQUIRED') {
           err.code = d.code;
           err.review = d.review;
@@ -1826,6 +1827,19 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
         return;
       }
       /* 失败绝不能伪装成功：弹窗保持打开，草稿留在本地，给出重试与邮件兜底。 */
+      if (err && ['WRITER_PAUSED', 'SUBMISSION_DELETED'].includes(err.code)) {
+        var copy = err.code === 'SUBMISSION_DELETED' ? {
+          zh: '原提交已删除，无法再次受理。', en: 'The original submission was deleted and cannot be reopened.',
+          ja: '元の送信内容が削除されたため再受付できません。'
+        } : {
+          zh: '此入口已暂停接收，草稿已保留。请先核对原回执。', en: 'Intake is paused. Your draft is saved. Check your original receipt first.',
+          ja: '受付を一時停止中です。下書きは保存済みです。元の受付票をご確認ください。'
+        };
+        if (!formErr) { toast(copy[payload.lang] || copy.en); return; }
+        formErr.textContent = copy[payload.lang] || copy.en;
+        formErr.hidden = false;
+        return;
+      }
       if (err && ['SUBMISSION_CONFLICT', 'IDEMPOTENCY_CONFLICT'].includes(err.code)) {
         setFormError('modal.projectChanged');
         return;

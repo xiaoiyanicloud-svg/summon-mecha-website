@@ -31,6 +31,7 @@
 | `url-gate.mjs` | URL / sitemap / 页面闭环 |
 | `offsite-backup.mjs` | 异地备份与 `--self-test` |
 | `config-gate.mjs` | 环境变量、`.env.example`、compose 三处对齐 |
+| `legacy-handover.mjs` | 合成专用。停服排空后以绝对文件路径和独立批准的 SHA-256 登记一项写入移交，限定 test 临时目录与受控实例，见 docs/global-pc/legacy-writer.md |
 | `legacy-projection.mjs` | 在独立目录以 `node _tools/legacy-projection.mjs <合成快照目录>` 读取带 synthetic 标记的 snapshot.json，按档案顺序折叠。输出清单与源端受限原因分开，禁止连接线上实例或拷入真实数据 |
 | `pc-release-matrix.mjs` | 获准后在独立测试副本以 NODE_ENV=test 和 PC_MATRIX_APPROVED=isolated 提供 Node、断后端、静态包三个本地 Origin。仅限 127.0.0.1 非特权端口，前两实例开启六入口。检查 27 页、静态回退和动态入口，不覆盖浏览器验收 |
 | `static-allowlist.mjs` | 公开静态文件 allowlist |

@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const config = require('./config');
+const writer = require('./legacy-writer');
 const durableModule = require('./store/durable');
 const archiveModule = require('./store/archive');
 const snapshotModule = require('./store/snapshot');
@@ -53,6 +54,7 @@ function hasOffsiteDir() {
 }
 
 function pruneArchives(dir, keepN) {
+  if (writer.restricted()) return;
   let offsiteReady = hasOffsiteDir();
   if (!offsiteReady) {
     if (!pruneWarned) {
@@ -187,6 +189,7 @@ function moveArchiveDir(backup) {
 
 function finishPendingRestore() {
   if (!fs.existsSync(RESTORE_JOURNAL)) return false;
+  writer.exclusive();
   let j;
   try { j = JSON.parse(fs.readFileSync(RESTORE_JOURNAL, 'utf8')); }
   catch (e) {
@@ -214,6 +217,7 @@ function finishPendingRestore() {
 }
 
 function replaceAllLeadLines(lines) {
+  writer.exclusive();
   if (!Array.isArray(lines)) throw new Error('lines 必须是数组');
   /* 快照是异步复制的：复制到一半被导入 rename 掉，会得到"半旧半新"的备份。
      导入是低频人工操作，直接让调用方稍后重试，比生成一份不可信的备份便宜。 */
@@ -277,7 +281,8 @@ function syncCacheAfterWrite(apply) {
   leadsCache.sig = leadFileSig();
 }
 
-function appendLead(lead) {
+function appendLead(lead, lease) {
+  writer.guardNew(lead, lease);
   ensureDir();
   rotateIfNeeded();
   const signature = leadFileSig();
@@ -291,7 +296,8 @@ function appendLead(lead) {
 /* 合并补丁：同邮箱 24h 内重复提交时调用。
    只追加一行 {_op:'merge'}，不重写整库 —— 15 万条时整库重写要 3.9 秒，
    而这是公开端点，任何人都能触发。折叠在 parseLeads/foldText 里完成。 */
-function appendMerge(id, patch) {
+function appendMerge(id, patch, lease) {
+  writer.guardChange(id, leadsList, lease, patch);
   if (!id || !patch || typeof patch !== 'object') return false;
   ensureDir();
   appendDurable(LEADS_FILE, JSON.stringify({ _op: 'merge', id: id, patch: patch, at: new Date().toISOString() }) + '\n');
@@ -412,7 +418,7 @@ function init() {
     console.error('[store] 导入 journal 恢复失败，拒绝带混合配置启动：' + e.message);
     throw e;
   }
-  try { bootRepair = repairTornTail(); } catch (e) { console.error('[store] 启动修复失败：' + e.message); }
+  try { if (!writer.restricted()) bootRepair = repairTornTail(); } catch (e) { console.error('[store] 启动修复失败：' + e.message); }
   quarantineLines = readQuarantineStats().lines;
   invalidateLeads();
   return bootRepair;
@@ -432,6 +438,7 @@ const { findRecentByEmail, findLeadBySubmissionId } = projectLookup;
 
 /* 线索改写：整读 → 修改 → 原子替换（tmp + rename） */
 function rewriteLeads(list) {
+  writer.exclusive();
   ensureDir();
   const rows = list.concat(projectLookup.compactTombstones());
   writeFileDurable(LEADS_FILE, rows.map(l => JSON.stringify(l)).join('\n') + (rows.length ? '\n' : ''));
@@ -455,6 +462,7 @@ function updateLead(id, patch) {
    15 万条时删一条要重写 21MB —— 后台低频，但没有理由为一次删除付整库的代价。
    轮换放在追加之后：墓碑必须和目标记录同文件，轮换后一起进归档才折得上。 */
 function deleteLead(id) {
+  writer.guardChange(id, leadsList);
   if (!id) return false;
   const hit = leadsList().some(function (l) { return l.id === id; });
   if (!hit) return false;
@@ -518,8 +526,8 @@ const importTx = importTxModule.createImportTx({
   finishPendingRestore: finishPendingRestore,
 });
 
-function commitImport(payload) { return importTx.commit(payload); }
-function recoverImport() { return importTx.recover(); }
+function commitImport(payload) { writer.exclusive(); return importTx.commit(payload); }
+function recoverImport() { if (fs.existsSync(path.join(DATA_DIR, 'import-journal.json'))) writer.exclusive(); return importTx.recover(); }
 
 module.exports = {
   appendLead, appendMerge, readLeads, readAllLeads, leadCount, totalLeadCount, archivedLeadCount,

@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
 const config = require('./config');
+const writer = require('./legacy-writer');
 const { readJsonBody, send } = require('./http');
 const notifySvc = require('./notify');
 const projectSvc = require('./advisor/project');
@@ -51,8 +52,8 @@ function hashIp(ip) {
   return crypto.createHash('sha256').update(IP_SALT + ip).digest('hex').slice(0, 16);
 }
 
-function appendLead(lead) {
-  store.appendLead(lead);
+function appendLead(lead, lease) {
+  store.appendLead(lead, lease);
 }
 
 /* 通知改为走 server/notify.js（含指数退避重试与失败落盘） */
@@ -92,16 +93,18 @@ async function handleContact(body, req) {
       name, email, company, message, lang, project: projCheck.project,
     });
     const existing = store.findLeadBySubmissionId(projCheck.submissionId);
+    const lease = writer.inquiry('project');
     if (existing) {
       if (existing.state === 'deleted') {
         return { status: 409, body: { error: 'submission was deleted', code: 'SUBMISSION_DELETED' } };
       }
       if (existing.lead.projectFingerprint === fp) {
-        if (!existing.lead.spam) advisorMetrics.linkProject(req, req.headers['x-sm-advisor-session'], existing.lead.id);
+        if (!existing.lead.spam && writer.writable(lease, existing.lead)) advisorMetrics.linkProject(req, req.headers['x-sm-advisor-session'], existing.lead.id);
         return { status: 202, body: { ok: true, id: existing.lead.id, projectVersion: 1, replayed: true } };
       }
       return { status: 409, body: { error: 'submissionId reused with different payload', code: 'SUBMISSION_CONFLICT' } };
     }
+    if (!lease.open) return writer.refused();
     const products = require('./products');
     const knowledge = require('./advisor/knowledge');
     let catalog = [], catalogVersion = '0';
@@ -131,7 +134,7 @@ async function handleContact(body, req) {
       ipHash: hashIp(req.socket.remoteAddress || 'unknown'),
       ua: clean(req.headers['user-agent'], 200),
     };
-    try { appendLead(projLead); } catch (e) { console.error('[store]', e); return { status: 500, body: { error: 'storage failed' } }; }
+    try { appendLead(projLead, lease); } catch (e) { console.error('[store]', e); return { status: 500, body: { error: 'storage failed' } }; }
     if (!spam) {
       advisorMetrics.linkProject(req, req.headers['x-sm-advisor-session'], projLead.id);
       notify(projLead);
@@ -146,6 +149,11 @@ async function handleContact(body, req) {
   const dup = store.findRecentByEmail(emailLc, 86400000, {
     source, kind, lang, message, spam,
   });
+  const lease = writer.inquiry(kind);
+  if (!writer.writable(lease, dup)) {
+    if (dup?.id) return { status: 202, body: { ok: true, id: dup.id, merged: true, replayed: true } };
+    return writer.refused();
+  }
   if (dup) {
     const patch = {
       dupCount: (dup.dupCount || 0) + 1,
@@ -154,7 +162,7 @@ async function handleContact(body, req) {
     try {
       /* 返回 false = 这条老记录没有 id（历史数据）→ 不能假装合并成功，
          否则这次提交就静默消失了；落到下面走正常建档。 */
-      if (store.appendMerge(dup.id, patch)) return { status: 202, body: { ok: true, id: dup.id, merged: true } };
+      if (store.appendMerge(dup.id, patch, lease)) return { status: 202, body: { ok: true, id: dup.id, merged: true } };
     } catch (e) {
       console.error('[store] merge', e);
       return { status: 500, body: { error: 'storage failed' } };
@@ -173,7 +181,7 @@ async function handleContact(body, req) {
     ua: clean(req.headers['user-agent'], 200),
   };
 
-  try { appendLead(lead); } catch (e) { console.error('[store]', e); return { status: 500, body: { error: 'storage failed' } }; }
+  try { appendLead(lead, lease); } catch (e) { console.error('[store]', e); return { status: 500, body: { error: 'storage failed' } }; }
 
   if (!spam) notify(lead);
   else console.log('[contact] spam dropped silently:', lead.id);

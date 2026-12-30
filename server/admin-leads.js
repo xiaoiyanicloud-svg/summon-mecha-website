@@ -171,6 +171,8 @@ async function handle(req, res, pathname, ip) {
         ? send(res, 409, { error: '该线索已归档，只读；如需修改请先从导出/归档恢复', archived: true })
         : send(res, 404, { error: 'not found' });
     }
+    try { require('./legacy-writer').guardChange(body.id, store.readLeads, null, patch); }
+    catch { return send(res, 409, { error: 'source read-only', code: 'WRITER_PAUSED' }); }
     applyFollowup(hit, patch, new Date().toISOString());
     const merged = Object.assign({}, hit, patch);
     if (Object.keys(patch).length && !store.appendMerge(body.id, patch)) return send(res, 500, { error: 'write failed' });
@@ -182,6 +184,8 @@ async function handle(req, res, pathname, ip) {
   if (pathname === '/api/admin/leads/delete' && req.method === 'POST') {
     const body = await readBody(req, res); if (body === null) return true;
     if (!body.id) return send(res, 400, { error: 'id required' });
+    try { require('./legacy-writer').guardChange(body.id, store.readLeads); }
+    catch { return send(res, 409, { error: 'source read-only', code: 'WRITER_PAUSED' }); }
     if (store.deleteLead(body.id)) {
       logAct(ip, 'lead.delete', body.id);
       return send(res, 200, { ok: true });
