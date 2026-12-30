@@ -177,3 +177,10 @@ Content-Type: application/json
 | 本地 PC 商品 | 通过批准的 PC 查询入口使用本区商品、渠道、翻译、上架和供给结果。旧 sourceSkuId 只作核对 | 失效许可、撤回、无本区授权或资料不可确认时停止相关新售和交付。禁止回退到其他经营区的目录或价格 |
 
 不得将旧 MAIN_CATALOG_URL 指向内部技术流，不把技术下载、审批或服务身份放入浏览器。回退旧站时只核对旧站合法内容及覆盖。旧目录的备份不能恢复已撤回的资料、下载或设备许可。双区接收和重新核对按核心仓库 docs/global-pc/regional-catalog.md 执行。
+
+## 7. 供给判定与共用样本（P04-C.2）
+
+- [合成输入](./global-pc/availability-v1.json) 与核心仓 docs/global-pc/fixtures/availability-v1.json 按相同版本保管。它只描述隔离演练条件，未指定首批市场、真实渠道或商品。不同市场用各自商品和独占库存，同一共享机型。编号由演练端映射到实际生成的外部引用，不写入公开请求的上下文以外。禁止在站点断网或无货时加载样本。
+- 使用 GET /pc-api/v1/markets 和目标市场的 context、service-areas 建立会话。向 /pc-api/v1/{market}/availability 提交样本 input 的 JSON，携带当前市场的 CSRF。只允许 data.allowed_actions。decision 为 CHECKOUT 仅允许重新预览，不能直接支付。访客权益、正式订单与支付各自复核。
+- 详情、小召、场景、正式报价、预览和提交读取相同有效时点的本区事实，记录 observed_at、evidence_rev、price、decision 与 reason_codes。切换语言只变化文案。切换地区、SKU、数量、日期或市场后放弃原快照与在途响应。过期、撤回、渠道异常时重新请求，禁止显示上一经营结论。资格响应不进入公共缓存。
+- 逐个应用 changes 的前置变更，每项从干净基线重新开始。观察同一业务的各调用方和无关市场。撤回后的恢复必须经过新版本及本地重新审批。工程样本和内网结果不能代替真实公开买家目录、独立同点恢复与多端联调。
