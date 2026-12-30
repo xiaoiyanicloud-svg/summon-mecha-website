@@ -25,6 +25,7 @@ const UI_ASSETS = {
   '/admin/app-products.js': { file: 'app-products.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app-logs.js': { file: 'app-logs.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app-settings.js': { file: 'app-settings.js', type: 'text/javascript; charset=utf-8', auth: true },
+  '/admin/app-retirement.js': { file: 'app-retirement.js', type: 'text/javascript; charset=utf-8', auth: true },
   '/admin/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8', auth: true },
 };
 const uiAssetCache = new Map();

@@ -1,5 +1,5 @@
 /* ── AI 与 Agent：三大二级工作区（模型与路由 / Agent 工作台 / 兜底规则） ── */
-import { api, esc, toast } from './app-core.js';
+import { api, esc, toast, permitted } from './app-core.js';
 
 var PRESETS = [
   { id: 'custom', label: '自定义 / 保持当前', baseUrl: '', model: '' },
@@ -19,21 +19,25 @@ export function renderRules() {
   var el = document.getElementById('tab-rules');
   el.innerHTML = '<p class="hint">加载中…</p>';
   Promise.all([
-    api('/api/admin/rules'),
+    permitted('/api/admin/rules') ? api('/api/admin/rules') : null,
     api('/api/admin/rules/history').catch(function () { return { history: [] }; }),
     api('/api/admin/ai').catch(function () { return null; }),
   ]).then(function (triple) {
-    var r = triple[0];
+    var r = triple[0] || {};
     var hist = (triple[1] && triple[1].history) || [];
     var aiCfg = triple[2];
     var rules = (r.rules && r.rules.length) ? r.rules : JSON.parse(JSON.stringify(r.defaults || []));
     var evidenceRequested = el.dataset.openEvidence === 'true';
-    if (evidenceRequested) {
+    if (evidenceRequested && permitted('/api/admin/advisor/knowledge')) {
       delete el.dataset.openEvidence;
       aiSub = 'agent';
     }
+    var available = [['model', 'ai'], ['agent', 'advisor/knowledge'], ['rules', 'rules']]
+      .filter(pair => permitted('/api/admin/' + pair[1])).map(pair => pair[0]);
+    if (!available.length) { el.textContent = '此功能已归档。'; return; }
+    if (!available.includes(aiSub)) aiSub = available[0];
     drawRules(el, r, rules, hist, aiCfg);
-    if (evidenceRequested) {
+    if (evidenceRequested && permitted('/api/admin/advisor/knowledge')) {
       loadEvidenceEditor();
       document.getElementById('advEvidenceLoad').focus();
     }

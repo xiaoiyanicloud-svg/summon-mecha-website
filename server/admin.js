@@ -15,6 +15,7 @@ const ui = require('./admin-ui');
 const { clientIp } = require('./net');
 const { send, html, loginGate, sameOrigin, sessionCookie, logAct, readBody } = require('./admin-shared');
 const { serveUiAsset } = require('./admin-ui-assets');
+const legacy = require('./legacy-retirement');
 const leads = require('./admin-leads');
 const analytics = require('./admin-analytics');
 const data = require('./admin-data');
@@ -79,10 +80,11 @@ module.exports = async function handleAdmin(req, res, pathname) {
 
   if (pathname === '/admin' || pathname === '/admin/') {
     const nonce = crypto.randomBytes(16).toString('hex');
-    return html(res, ui.adminPage(nonce), nonce);
+    return html(res, ui.adminPage(nonce, legacy.view()), nonce);
   }
 
   /* 路由域按顺序分发；每个 handle 返回 true 表示已处理（含错误响应）。 */
+  if (await legacy.intercept(req, res, pathname, ip, token)) return;
   if (await leads.handle(req, res, pathname, ip)) return;
   if (await analytics.handle(req, res, pathname, ip)) return;
   if (await data.handle(req, res, pathname, ip)) return;

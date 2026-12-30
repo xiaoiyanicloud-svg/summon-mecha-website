@@ -106,6 +106,10 @@ async function handle(req, res, pathname, ip) {
       return send(res, 400, { error: 'invalid action' });
     }
     const hotMap = new Map(store.readLeads().map(function (l) { return [l.id, l]; }));
+    const allowed = require('./legacy-writer').permissions();
+    if (ids.some(id => hotMap.has(id) && !allowed(hotMap.get(id)))) {
+      return send(res, 409, { error: '批次含已移交的线索，未修改任何记录' });
+    }
     let updated = 0, skipped = 0;
     const nowIso = new Date().toISOString();
     for (let i = 0; i < ids.length; i++) {

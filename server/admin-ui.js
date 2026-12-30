@@ -49,7 +49,7 @@ function loginPage(nonce) {
 }
 
 /* ── 控制台 ── */
-function adminPage(nonce) {
+function adminPage(nonce, controls = '') {
   return page(
     '<aside class="side">'
     + '<div class="side__brand"><b>SUMMON MECHA</b><span>CONTROL PLANE</span></div>'
@@ -79,6 +79,7 @@ function adminPage(nonce) {
     + '<h1 id="pagetitle">数据看板</h1>'
     + '<p id="pagesub" class="page-sub">核心业务指标、全球访问流量与服务健康度</p>'
     + '</div></header>'
+    + (controls ? '<section id="legacy-controls" class="panel" data-policy="' + controls + '" aria-label="经营功能移交"></section>' : '')
     + '<section id="tab-dash" class="tab-pane tab-pane--active"></section>'
     + '<section id="tab-leads" class="tab-pane"></section>'
     + '<section id="tab-solutions" class="tab-pane"></section>'

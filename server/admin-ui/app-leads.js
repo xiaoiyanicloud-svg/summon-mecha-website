@@ -1,5 +1,5 @@
 /* ── 线索管理：单行筛选 + 按需批量栏 + 双栏详情抽屉 ── */
-import { api, esc, toast } from './app-core.js';
+import { api, esc, toast, permitted } from './app-core.js';
 
 var leadFilter = 'all', leadQ = '', leadRange = 'all', leadPage = 1, leadPages = 1, leadCache = [];
 var projectQuery = {}, leadLoadVersion = 0;
@@ -179,9 +179,10 @@ function loadLeads() {
     Object.entries(r.partnerRoles).forEach(function ([key, label]) { roles.add(new Option(label, key)); });
     roles.value = leadRole;
     leadPage = r.page || 1; leadPages = r.pages || 1;
+    if (!permitted('/api/admin/leads/update', 'POST')) r.leads.forEach(l => { l.readOnly = true; });
     leadCache = r.leads;
     var archiveNote = r.archivedIncluded === false && r.archived > 0
-      ? '<p class="archive-note">另有 ' + r.archived + ' 条历史线索超过列表合并阈值，请用「导出 CSV」查看。</p>' : '';
+      ? '<p class="archive-note">另有 ' + r.archived + ' 条历史线索超过列表合并阈值，请按档案权限查阅。</p>' : '';
     if (!r.leads.length) { el.innerHTML = '<div class="panel"><p class="empty-state">没有符合条件的线索。</p></div>' + archiveNote; return; }
     el.innerHTML = '<p class="hint" role="status">共 ' + r.total + ' 条线索</p>' + '<div class="table-wrap"><table class="table">'
       + '<thead><tr><th><input type="checkbox" id="chkAll" aria-label="全选"/></th>'
@@ -190,13 +191,13 @@ function loadLeads() {
         var spamBadge = l.spam ? ' <span class="badge badge--danger">垃圾</span>' : '';
         var projBadge = (l.project || l.recordType === 'project') ? ' <span class="chip chip--info">项目</span>' : '';
         var archBadge = l.archived ? ' <span class="badge badge--warn">归档</span>' : '';
-        var chkCell = l.archived ? '<td></td>' : '<td><input type="checkbox" data-lead-chk="' + esc(l.id) + '" aria-label="选择线索"/></td>';
-        var statusCell = l.archived
+        var chkCell = l.archived || l.readOnly ? '<td></td>' : '<td><input type="checkbox" data-lead-chk="' + esc(l.id) + '" aria-label="选择线索"/></td>';
+        var statusCell = l.archived || l.readOnly
           ? '<span class="cell-muted">' + esc(STATUS[l.status] || l.status || '—') + '</span>'
           : '<select class="select-status" data-lead-status="' + esc(l.id) + '">'
             + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '"' + (l.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('')
             + '</select>';
-        var actionCell = l.archived
+        var actionCell = l.archived || l.readOnly
           ? '<button class="btn btn--ghost btn--sm" data-lead-expand="' + esc(l.id) + '">详情</button> <span class="badge badge--muted">只读</span>'
           : '<button class="btn btn--ghost btn--sm" data-lead-expand="' + esc(l.id) + '">详情</button> <button class="btn btn--danger btn--sm" data-lead-del="' + esc(l.id) + '">删除</button>';
         return '<tr id="row-' + esc(l.id) + '">'
@@ -302,7 +303,7 @@ function leadExpand(id) {
     + '<button class="btn btn--sm note-save" data-lead-note="' + esc(id) + '">保存备注</button></div>'
     + '</div></div></td>';
   var row1 = document.getElementById('row-' + id); if (row1) row1.after(tr);
-  if (lead.archived) tr.querySelectorAll('input, textarea, select, button').forEach(function (el) { el.disabled = true; });
+  if (lead.archived || lead.readOnly) tr.querySelectorAll('input, textarea, select, button').forEach(function (el) { el.disabled = true; });
 }
 
 function leadNote(id) {
@@ -329,7 +330,7 @@ function leadNote(id) {
     toast(r && r.archived ? '已保存（线索已归档）' : '备注与跟进信息已保存');
   }).catch(function (e) { toast(e.message); }).finally(function () {
     var lead = leadCache.find(function (item) { return item.id === id; });
-    if (btn && lead && !lead.archived) btn.disabled = false;
+    if (btn && lead && !lead.archived && !lead.readOnly) btn.disabled = false;
   });
 }
 

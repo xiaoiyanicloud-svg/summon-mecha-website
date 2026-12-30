@@ -1,5 +1,5 @@
 /* ── 数据看板：4 核心 KPI + 3 二级分段视图 ── */
-import { api, esc, toast } from './app-core.js';
+import { api, esc, toast, permitted } from './app-core.js';
 
 var dashSub = 'overview';
 var conversionFlow = {
@@ -138,14 +138,15 @@ export function renderDash() {
   var el = document.getElementById('tab-dash');
   el.innerHTML = '<p class="hint">加载中…</p>';
   Promise.all([
-    api('/api/admin/summary'),
+    permitted('/api/admin/summary') ? api('/api/admin/summary') : null,
     api('/api/health').catch(function () { return null; }),
-    api('/api/admin/analytics').catch(function () { return null; }),
+    permitted('/api/admin/analytics') ? api('/api/admin/analytics').catch(function () { return null; }) : null,
     api('/api/admin/traffic?days=7').catch(function () { return null; }),
   ]).then(function (quad) {
     var s = quad[0], h = quad[1], a = quad[2], tr = quad[3];
-    var mx = Math.max.apply(null, s.daily.map(function (x) { return x.n; })) || 1;
-    var leadBars = s.daily.map(function (x) {
+    var daily = s?.daily || [];
+    var mx = Math.max.apply(null, daily.map(function (x) { return x.n; })) || 1;
+    var leadBars = daily.map(function (x) {
       var hgt = 8 + Math.round(x.n / mx * 58);
       return '<div class="bar-col"><svg class="bar-svg" viewBox="0 0 24 72" preserveAspectRatio="none" aria-hidden="true">'
         + '<rect x="2" y="' + (72 - hgt) + '" width="20" height="' + hgt + '" rx="3" fill="#2563eb" opacity="' + (x.n ? 0.9 : 0.16) + '"></rect></svg>'
@@ -171,18 +172,19 @@ export function renderDash() {
         + '</div>' + geoNote;
     }
 
-    var convPane = conversionPanel() + '<div class="grid-2">'
+    var conversion = permitted('/api/admin/advisor/conversion');
+    var convPane = (conversion ? conversionPanel() : '') + (a ? '<div class="grid-2">'
       + miniTable('语种转化（有效线索）', a && a.byLang)
       + miniTable('合作方向转化（有效线索）', a && a.byPartnerRole)
       + '</div>'
-      + '<div class="panel mt-12"><div class="panel__title">旧推荐未命中 ' + esc((a && a.ai && a.ai.missCount) || 0) + ' 次</div></div>'
+      + '<div class="panel mt-12"><div class="panel__title">旧推荐未命中 ' + esc((a && a.ai && a.ai.missCount) || 0) + ' 次</div></div>' : '<p class="hint">经营分析暂不可用，请按权限查看区域报表。</p>')
       + '<div class="panel"><div class="toolbar"><span class="panel__title">前端报错明细（POST /api/log）</span>'
       + '<span class="toolbar__group"><button class="btn btn--ghost btn--sm" id="errToggle">查看明细</button>'
       + '<button class="btn btn--danger btn--sm" id="errClear">清空日志</button></span></div>'
       + '<div id="errBox"></div></div>';
 
-    var healthOk = !s.errors24h && !(h && (h.tornLines || 0));
-    var healthSub = h
+    var healthOk = !!s && !s.errors24h && !(h && (h.tornLines || 0));
+    var healthSub = !s ? '经营看板已移交' : h
       ? ('运行 ' + Math.round(s.uptime / 60) + 'm · ' + (h.memory || '—') + ' · fsync ' + (h.fsync || '—') + ' · 报错 ' + (s.errors24h || 0))
       : ('运行 ' + Math.round(s.uptime / 60) + ' 分钟 · 24h 报错 ' + (s.errors24h || 0));
     var uvVal = tr ? tr.today.uv : '—';
@@ -190,10 +192,10 @@ export function renderDash() {
 
     el.innerHTML = ''
       + '<div class="kpi-grid">'
-      + kpi('今日新增线索', s.today, '累计 ' + s.total + ' · 客户 ' + s.client + ' / 合作 ' + s.partner, 'stat-value--blue')
-      + kpi('待处理跟进', s.pending, '逾期未跟进 ' + (s.overdue || 0) + ' 条', s.overdue ? 'stat-value--danger' : 'stat-value--warn')
+      + (s ? kpi('今日新增线索', s.today, '累计 ' + s.total + ' · 客户 ' + s.client + ' / 合作 ' + s.partner, 'stat-value--blue')
+      + kpi('待处理跟进', s.pending, '逾期未跟进 ' + (s.overdue || 0) + ' 条', s.overdue ? 'stat-value--danger' : 'stat-value--warn') : '')
       + kpi('今日独立访客 UV', uvVal, uvSub, '')
-      + kpi('服务运行状态', healthOk ? '正常' : '需关注', healthSub, healthOk ? 'stat-value--success' : 'stat-value--danger')
+      + (s ? kpi('服务运行状态', healthOk ? '正常' : '需关注', healthSub, healthOk ? 'stat-value--success' : 'stat-value--danger') : '')
       + '</div>'
       + '<div class="subnav" id="dashSubnav">'
       + '<button type="button" class="subnav__btn' + (dashSub === 'overview' ? ' is-active' : '') + '" data-dsub="overview">趋势总览</button>'
@@ -202,22 +204,22 @@ export function renderDash() {
       + '</div>'
       + '<div class="subpane' + (dashSub === 'overview' ? ' is-active' : '') + '" data-dpane="overview">'
       + '<div class="grid-2">'
-      + '<div class="trend"><div class="trend__title">近 7 天新增线索</div><div class="bars">' + leadBars + '</div></div>'
+      + (s ? '<div class="trend"><div class="trend__title">近 7 天新增线索</div><div class="bars">' + leadBars + '</div></div>' : '<p class="hint">经营看板已移交。官网流量和错误日志仍可查看。</p>')
       + trafficTrend
       + '</div>'
-      + '<div class="summary-strip">'
+      + (s ? '<div class="summary-strip">'
       + '<span>热文件 <b>' + esc(s.hot != null ? s.hot : s.total) + '</b> 条</span>'
       + '<span>归档 <b>' + esc(s.archived || 0) + '</b> 条</span>'
       + '<span>垃圾拦截 <b>' + esc(s.spam) + '</b> 条</span>'
       + '<span>自定义规则 <b>' + (s.hasCustomRules ? '已启用' : '内置默认') + '</b></span>'
       + (h ? '<span>残缺行 <b>' + esc(h.tornLines || 0) + '</b> · 隔离 <b>' + esc(h.quarantined || 0) + '</b></span>' : '')
-      + '</div></div>'
+      + '</div></div>' : '</div>')
       + '<div class="subpane' + (dashSub === 'traffic' ? ' is-active' : '') + '" data-dpane="traffic">' + geoPane + '</div>'
       + '<div class="subpane' + (dashSub === 'analytics' ? ' is-active' : '') + '" data-dpane="analytics">' + convPane + '</div>';
 
     var subnav = document.getElementById('dashSubnav');
-    var loadConversion = bindConversion(el);
-    if (dashSub === 'analytics') loadConversion();
+    var loadConversion = conversion ? bindConversion(el) : null;
+    if (loadConversion && dashSub === 'analytics') loadConversion();
     if (subnav) {
       subnav.onclick = function (ev) {
         var b = ev.target.closest ? ev.target.closest('[data-dsub]') : null;
@@ -225,7 +227,7 @@ export function renderDash() {
         dashSub = b.dataset.dsub;
         subnav.querySelectorAll('[data-dsub]').forEach(function (x) { x.classList.toggle('is-active', x.dataset.dsub === dashSub); });
         el.querySelectorAll('[data-dpane]').forEach(function (p) { p.classList.toggle('is-active', p.dataset.dpane === dashSub); });
-        if (dashSub === 'analytics') loadConversion();
+        if (loadConversion && dashSub === 'analytics') loadConversion();
       };
     }
 

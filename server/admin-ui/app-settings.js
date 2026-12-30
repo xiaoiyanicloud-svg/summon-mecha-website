@@ -1,5 +1,5 @@
 /* ── 系统设置：4 个二级分段视图（品牌与站点 / 信任与法务 / 安全与通知 / 数据治理） ── */
-import { api, esc, toast } from './app-core.js';
+import { api, esc, toast, permitted } from './app-core.js';
 
 var setSub = 'brand';
 var trustTab = 'credential';
@@ -196,6 +196,7 @@ export function renderSettings() {
     }).catch(function () { var am = document.getElementById('authMeta'); if (am) am.textContent = '当前口令来源：读取失败'; });
 
     function loadNotify() {
+      if (!permitted('/api/admin/notify/status')) return;
       api('/api/admin/notify/status').then(function (n) {
         var nm = document.getElementById('notifyMeta'), nb = document.getElementById('notifyBox');
         if (nm) nm.textContent = (n.configured ? '已配置 NOTIFY_WEBHOOK_URL' : '未配置 NOTIFY_WEBHOOK_URL') + ' · 失败记录 ' + n.failures + ' 条';

@@ -125,9 +125,10 @@ async function handle(req, res, pathname, ip) {
     const pages = Math.max(1, Math.ceil(total / perPage));
     const page = Math.min(pages, Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1));
     const now = new Date();
+    const allowed = require('./legacy-writer').permissions();
     return send(res, 200, {
       leads: leads.slice((page - 1) * perPage, page * perPage).map(l => ({
-        ...l, partnerRole: partnerLabel(l), followUpState: followUpState(l, now),
+        ...l, ...(!allowed(l) ? { readOnly: true } : {}), partnerRole: partnerLabel(l), followUpState: followUpState(l, now),
       })),
       partnerRoles: PARTNER_ROLES,
       total: total, page: page, pages: pages,

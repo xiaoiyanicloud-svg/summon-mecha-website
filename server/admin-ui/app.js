@@ -77,4 +77,9 @@ tabs.forEach(function(b){b.onclick=function(){
 };});
 document.getElementById('out').onclick=function(){api('/api/admin/logout',{method:'POST'}).then(function(){location.href='/admin/login';});};
 
+const controls = document.getElementById('legacy-controls');
+if (controls) {
+  import(assetUrl('app-retirement.js')).then(mod => mod.start(controls))
+    .catch(() => { controls.textContent = '移交信息加载失败，受限操作仍由服务器保护。'; });
+}
 renderTab('dash');

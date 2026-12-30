@@ -24,6 +24,7 @@ function owner(state, id) {
 
 function guardNew(lead, lease) {
   const state = control.current();
+  requireSafe(!state.items.has('leads'));
   if (!state.writers.size && !lease) return;
   const kind = lead.recordType === 'project' || lead.project ? 'project' : lead.kind;
   const entry = route(state, kind);
@@ -32,6 +33,7 @@ function guardNew(lead, lease) {
 }
 
 function mayChange(state, id, lease, row) {
+  if (state.items.has('leads')) return false;
   if (lease && (state.digest !== lease.revision || !lease.open)) return false;
   if (!state.writers.size) return true;
   const entry = owner(state, id);
@@ -60,7 +62,8 @@ function restricted() {
 }
 
 function exclusive() {
-  requireSafe(!restricted());
+  const state = control.current();
+  requireSafe(!state.writers.size && !state.items.size);
 }
 
 // 只由网关附加，不接受客户端提供的版本或密钥。暂停时也允许原端核对既有幂等回执。
@@ -82,4 +85,9 @@ function headers(target, code, req, body) {
   return { ...version, 'X-PC-Writer-Grant': grant.key };
 }
 
-module.exports = { inquiry, writable, refused, guardNew, guardChange, exclusive, restricted, headers };
+function permissions() {
+  const state = control.current();
+  return row => mayChange(state, row.id, null, row);
+}
+
+module.exports = { permissions, inquiry, writable, refused, guardNew, guardChange, exclusive, restricted, headers };

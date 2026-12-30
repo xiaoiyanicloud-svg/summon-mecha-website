@@ -95,8 +95,12 @@ function apply(state, raw, fresh) {
     && typeof item.expires_at === 'string' && Number.isFinite(Date.parse(item.expires_at))
     && (!fresh || Date.parse(item.expires_at) > Date.now()));
   const next = digest(raw);
-  requireSafe(item.operation === 'writer');
-  writer(state, item, next);
+  if (item.operation === 'retire') {
+    require('./legacy-retirement').register(state, item, fresh);
+  } else {
+    requireSafe(item.operation === 'writer' && (!state.items.has('leads') || ['held', 'regional'].includes(item.partition?.writer)));
+    writer(state, item, next);
+  }
   state.approvals.add(item.approval_ref);
   state.version++;
   state.digest = next;
