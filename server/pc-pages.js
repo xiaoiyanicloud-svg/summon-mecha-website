@@ -8,6 +8,14 @@ const { send } = require('./http');
 
 const langs = ['zh', 'en', 'ja'];
 const prefix = lang => lang === 'zh' ? '' : '/' + lang;
+const serviceTitles = {
+  rent: ['机器人租赁', 'Robot rental', 'レンタル'],
+  buy: ['机器人购买', 'Buy robots', 'ロボット購入'],
+  skills: ['技能升级', 'Skill upgrades', '機能追加'],
+  develop: ['定制开发', 'Custom development', '個別開発'],
+  parts: ['配件与套件', 'Parts & kits', '部品・キット'],
+  support: ['部署与运维', 'Setup & support', '導入・保守']
+};
 const product = /^\/products\/(?:([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/)?$/;
 const esc = value => String(value).replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -32,6 +40,10 @@ function layout(lang, route, settings) {
 }
 
 function page(route, lang, settings, t) {
+  const service = /^\/services\/([a-z]+)\/$/.exec(route)?.[1];
+  if (service && settings.enabled.includes(service)) return {
+    key: 'service', ref: service, title: t(...serviceTitles[service]), scripts: ['pc-catalog', 'pc-flow']
+  };
   const match = product.exec(route);
   if (match) return {
     key: match[1] ? 'detail' : 'catalog', ref: match[1] || '',
@@ -67,7 +79,7 @@ function render(lang, route, settings, view, t) {
 }
 
 function handle(req, res, pathname) {
-  const match = /^\/(?:(en|ja)\/)?(products\/.*)$/.exec(pathname);
+  const match = /^\/(?:(en|ja)\/)?((?:products|services)\/.*)$/.exec(pathname);
   if (!match || req.url.split('?')[0] !== pathname) return false;
   const lang = match[1] || 'zh';
   const route = '/' + match[2];
