@@ -1,0 +1,29 @@
+.pc-area-button, .pc-area button {
+  font: inherit; font-size: 14px; color: var(--blue-ink); padding: 9px 14px;
+  background: var(--bg-soft); border: 1px solid rgba(15,23,42,.12); border-radius: 12px;
+  cursor: pointer; line-height: 1.4; overflow-wrap: anywhere;
+}
+.directory__head .pc-area-button { max-width: 48%; padding: 7px 11px; font-size: 12.5px; border-radius: 18px; }
+.directory__head label[hidden] { display: none; }
+.pc-area-button:hover, .pc-area button:hover { background: #e8f1ff; }
+.pc-area :focus-visible, .pc-area-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.pc-area { margin: auto; padding: clamp(18px,3vw,36px); width: min(560px,94vw); border: 0; border-radius: 22px;
+  max-height: 86vh; max-height: 86dvh; overflow-y: auto; color: var(--fg); overscroll-behavior: contain; }
+.pc-area::backdrop { background: rgba(11,13,17,.38); }
+.pc-area h2 { font-size: clamp(20px,3vw,27px); letter-spacing: -.02em; }
+.pc-area form, .pc-area footer { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin: 18px 0; }
+.pc-area footer { justify-content: space-between; margin-bottom: 0; }
+.pc-area label { display: grid; gap: 6px; min-width: 0; flex: 1 1 180px; font-size: 14px; }
+.pc-area label:first-child { flex-basis: 100%; }
+.pc-area select, .pc-area input { min-width: 0; width: 100%; font: inherit; font-size: 16px; color: inherit; border-radius: 10px;
+  padding: 10px; border: 1px solid #c2ccda; background: white; }
+.pc-area-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.pc-area-list button { text-align: start; min-height: 44px; }
+.pc-area form button { background: var(--blue-ink); color: white; min-height: 44px; }
+.pc-area [hidden] { display: none; }
+.directory__grid--services a[data-pc-flow] {
+  text-decoration: none; line-height: 1.25; overflow-wrap: anywhere; min-height: 46px;
+  transition: background .2s var(--e-out), border-color .2s var(--e-out), color .2s var(--e-out);
+}
+.directory__grid--services a[data-pc-flow]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 720px) { .directory__grid--services a[data-pc-flow] { height: auto; min-width: 0; } }

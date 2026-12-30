@@ -2263,7 +2263,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     if (selection) {
       $('strong', context).textContent = selection.name || t('directory.' + selection.flow);
     }
-    $$('.directory [data-flow]').forEach(function (button) {
+    $('.directory button[data-flow]').forEach(function (button) {
       button.setAttribute('aria-pressed', String(!!selection && selection.flow === button.dataset.flow));
     });
   }
@@ -2358,6 +2358,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   document.addEventListener('click', function (event) {
     var button = event.target.closest('[data-flow]');
     if (!button || !button.closest('.directory, #solutions, #robots')) return;
+    if (button.matches('.directory__grid--services a[data-pc-flow]')) return;
     var card = button.closest('[data-card]');
     selectService({
       flow: button.dataset.flow,
