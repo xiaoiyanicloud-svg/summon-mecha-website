@@ -47,7 +47,7 @@ function forbiddenOut(rel) {
   const segs = rel.split('/');
   const base = segs[segs.length - 1];
   if (rel === MARKER) return false;
-  if (base.startsWith('.')) return true;
+  if (base.startsWith('.') || /^(?:admin|pc-gateway|legacy-.*|snapshot|recovery-receipt)\.json$/i.test(base)) return true;
   if (/\.(md|jsonl|cmd|ya?ml)$/i.test(base)) return true;
   if (base === 'package.json' || base === 'Dockerfile' || base === 'docker-compose.yml') return true;
   return segs.some(function (s) { return FORBIDDEN_DIRS.has(s); });
@@ -179,6 +179,11 @@ try {
     if (pages.length < 5) throw new Error(dir + '/ 公开 HTML 少于 5 页');
     for (const f of pages) expected.push(dir + '/' + f);
   }
+  for (const locale of ['en', 'ja']) {
+    for (const name of rootHtml) {
+      if (!expected.includes(locale + '/' + name)) throw new Error('缺少同路径翻译页 ' + locale + '/' + name);
+    }
+  }
   if (expected.length < 27) throw new Error('公开 HTML 少于 27 页（根 9 + en 9 + ja 9）');
   copyDir(path.join(ROOT, 'assets'), path.join(out, 'assets'));
 
@@ -191,7 +196,24 @@ try {
   fs.copyFileSync(path.join(ROOT, 'assets', 'img', 'logo-mark.png'), path.join(out, 'favicon.ico'));
   fs.writeFileSync(path.join(out, '404.html'), build404Html(), 'utf8');
 
-  const missing = expected.concat(ROOT_FILES, REQUIRED_ASSETS).filter(function (f) {
+  const pcAssets = [
+  'assets/css/pc-advisor.css',
+  'assets/css/pc-context.css',
+  'assets/css/pc-pages.css',
+  'assets/js/pc-account.js',
+  'assets/js/pc-advisor.js',
+  'assets/js/pc-catalog.js',
+  'assets/js/pc-checkout.js',
+  'assets/js/pc-context.js',
+  'assets/js/pc-flow.js',
+  'assets/js/pc-identity.js',
+  'assets/js/pc-inquiries.js',
+  'assets/js/pc-payment.js',
+  'assets/js/pc-projects.js',
+  'assets/js/pc-tickets.js',
+  'assets/js/pc-ui.js',
+  ];
+  const missing = expected.concat(ROOT_FILES, REQUIRED_ASSETS, pcAssets).filter(function (f) {
     return !fs.existsSync(path.join(out, f));
   });
   if (missing.length) throw new Error('发布包缺少 ' + missing.length + ' 项：' + missing.slice(0, 8).join(', '));

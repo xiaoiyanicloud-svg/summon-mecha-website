@@ -58,7 +58,7 @@ function writable(lease, row) {
 }
 
 function restricted() {
-  return control.current().writers.size > 0;
+  return control.current().version > 0;
 }
 
 function exclusive() {

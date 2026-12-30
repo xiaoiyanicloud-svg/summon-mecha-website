@@ -9,6 +9,9 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+const continuity = require('./legacy-continuity');
+continuity.preflight();
+let controlled = false;
 const handleContact = require('./contact');
 const handleRecommend = require('./recommend');
 const handleAdmin = require('./admin');
@@ -45,6 +48,10 @@ const gate = (res, scope, req, perIpMax, windowMs, globalMax) => {
    整个请求处理包在 try/catch 里：handler 里任何同步抛错（第三方库、边角输入）
    都只影响这一个请求，返回 500，绝不升级成进程退出。 */
 const server = http.createServer(function (req, res) {
+  if (controlled) {
+    try { continuity.assertCurrent(); }
+    catch { return send(res, 503, { error: 'website lock unavailable' }, { 'Cache-Control': 'no-store' }); }
+  }
   try {
     route(req, res);
   } catch (e) {
@@ -267,16 +274,6 @@ server.on('error', function (e) {
   process.exit(1);
 });
 
-/* 生产模式没有可用后台口令（env 或 admin.json）时拒绝启动。
-   开发模式没有口令时生成一次性随机口令并打印一次，不再使用固定默认口令。 */
-let authSetup = { source: 'unknown' };
-try {
-  authSetup = auth.assertConfigured();
-} catch (e) {
-  console.error('✗ ' + e.message);
-  process.exit(1);
-}
-
 /* 单实例锁必须在 store.init() 之前拿到：启动修复会移动/截断线索文件，
    两个进程同时做就会互相踩。锁只约束同一台机器的同一个 DATA_DIR。 */
 let lockHandle = null;
@@ -287,6 +284,17 @@ try {
   process.exit(1);
 }
 process.once('exit', function () { instance.release(lockHandle); });
+
+/* 生产模式没有可用后台口令（env 或 admin.json）时拒绝启动。
+   开发模式没有口令时生成一次性随机口令并打印一次，不再使用固定默认口令。 */
+let authSetup = { source: 'unknown' };
+try {
+  controlled = continuity.attach(lockHandle);
+  authSetup = auth.assertConfigured(controlled);
+} catch (e) {
+  console.error('✗ ' + e.message);
+  process.exit(1);
+}
 
 let shuttingDown = false;
 function shutdown(signal) {

@@ -60,6 +60,11 @@ function acquire(dataDir) {
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
       const old = readLock(file);
+      if (fs.existsSync(path.join(dataDir, '.legacy-controlled')) || fs.existsSync(path.join(dataDir, '.legacy-controls'))) {
+        const err = new Error('受控数据目录已有锁，请先确认进程状态和移交版本');
+        err.code = 'INSTANCE_LOCKED';
+        throw err;
+      }
       if (old && isAlive(Number(old.pid))) {
         const err = new Error(
           '已有实例在使用 DATA_DIR：PID ' + old.pid +
@@ -78,6 +83,15 @@ function acquire(dataDir) {
   throw err;
 }
 
+function owns(handle) {
+  if (!handle?.path || !handle.token) return false;
+  try {
+    const st = fs.lstatSync(handle.path);
+    const info = readLock(handle.path);
+    return st.isFile() && st.nlink === 1 && info?.token === handle.token && info.pid === process.pid && info.host === os.hostname();
+  } catch { return false; }
+}
+
 function release(handle) {
   if (!handle || !handle.path) return;
   try {
@@ -87,4 +101,4 @@ function release(handle) {
   } catch (e) { /* 已被删除 / 损坏：退出清理不应盖住原错误 */ }
 }
 
-module.exports = { acquire, release, isAlive };
+module.exports = { acquire, release, isAlive, owns };

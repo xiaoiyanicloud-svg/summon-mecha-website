@@ -72,6 +72,7 @@ node _tools/package-static.mjs   # → dist/：27 页 + assets + robots/sitemap/
 │   ├── public.js               # 公开静态文件的 allowlist 判定
 │   ├── admin.js                # 后台入口：登录 / 会话门 / 按域分发
 │   ├── legacy-retirement.js    # 旧操作分类授权、只读与受限档案查询
+│   ├── legacy-continuity.js    # 本地锁、快照清单和隔离恢复
 │   ├── legacy-control.js       # 合成环境专用、顺序追加的移交登记
 │   ├── legacy-writer.js        # 旧受理端和本区网关的写入版本核对
 │   ├── legacy-source.js        # 合成来源离线折叠与归属投影，不启动存储
@@ -1258,3 +1259,5 @@ pages.account 独立控制账户页。登录方式以当前区域返回的 accou
 ### 区域小召
 
 开启 pages.advisor 后，动态 PC 页加载 pc-advisor.js 和 pc-advisor.css，首页另需 pages.catalog。仅将区域协议发至 /pc-api/v1/{market}/advisor。区域端异常不回投旧 /api/advisor/turn 或 /api/recommend。切区中断请求、关闭对话并清除重试上下文。对话只在同一浏览主体和服务地下恢复。本市场区域核心未开时不给经营回答。区域统计单独按许可开关和浏览器隐私信号决定，不使用统计回执表示客户已提交。
+
+移交后仍由官网本地管理认证、运行锁和展示资源。受控合成备份、独立恢复边界及发布清单见 [官网独立运行](docs/global-pc/legacy-continuity.md)。

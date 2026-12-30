@@ -15,6 +15,11 @@ const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3
 const edges = { website: ['paused'], paused: ['regional', 'website'], regional: ['held'], held: ['regional', 'website'] };
 const fileName = n => String(n).padStart(8, '0') + '.json';
 let seen = null;
+let active = null;
+function bind(lock) {
+  requireSafe(!active && require('./instance').owns(lock));
+  active = { lock, digest: current().digest };
+}
 
 function requireSafe(ok) {
   if (!ok) {
@@ -36,6 +41,7 @@ function bytes(file, max = 1048576) {
 }
 
 function isolation() {
+  requireSafe(!exists(path.join(base, '.legacy-recovery')));
   const rel = path.relative(fs.realpathSync(os.tmpdir()), base);
   requireSafe(config.NODE_ENV === 'test' && rel && !path.isAbsolute(rel) && !rel.startsWith('..')
     && fs.realpathSync(base) === base && !config.OFFSITE_DIR);
@@ -108,6 +114,7 @@ function apply(state, raw, fresh) {
 
 function current() {
   const state = { writers: new Map(), owners: new Map(), approvals: new Set(), items: new Map(), version: 0, digest: digest('') };
+  if (active) requireSafe(require('./instance').owns(active.lock));
   const marked = exists(head);
   if (!marked && !exists(root)) { requireSafe(!seen); return state; }
   state.instance = isolation();
@@ -121,6 +128,7 @@ function current() {
     if (seen && state.version === seen.version) requireSafe(seen.digest === state.digest);
   }
   requireSafe(!seen || state.version >= seen.version);
+  if (active) requireSafe(active.digest === state.digest);
   seen = { version: state.version, digest: state.digest };
   return state;
 }
@@ -154,4 +162,4 @@ function register(file, expected, lock) {
   return { revision: state.version, digest: state.digest };
 }
 
-module.exports = { current, register, isolation, hex, uuid, digest, requireSafe, exists, bytes };
+module.exports = { bind, current, register, isolation, hex, uuid, digest, requireSafe, exists, bytes };

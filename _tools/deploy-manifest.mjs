@@ -70,6 +70,54 @@ for (const name of ['server/pc-gateway.js', 'server/pc-pages.js', 'server/pc-pub
   if (!required.includes(name)) throw new Error('缺少 PC 运行资源 ' + name);
 }
 
+// 原官网的资源与新增服务必须同时在发布清单中，不能只检查存在的 pc-* 文件。
+const runtimeFiles = [
+  'assets/css/pc-advisor.css',
+  'assets/css/pc-context.css',
+  'assets/css/pc-pages.css',
+  'assets/js/pc-account.js',
+  'assets/js/pc-advisor.js',
+  'assets/js/pc-catalog.js',
+  'assets/js/pc-checkout.js',
+  'assets/js/pc-context.js',
+  'assets/js/pc-flow.js',
+  'assets/js/pc-identity.js',
+  'assets/js/pc-inquiries.js',
+  'assets/js/pc-payment.js',
+  'assets/js/pc-projects.js',
+  'assets/js/pc-tickets.js',
+  'assets/js/pc-ui.js',
+  'server/pc-assets.js',
+  'server/pc-gateway.js',
+  'server/pc-home.js',
+  'server/pc-pages.js',
+  'server/pc-public.js',
+  'server/index.js',
+  'server/auth.js',
+  'server/instance.js',
+  'server/admin.js',
+  'server/store.js',
+  'server/store/snapshot.js',
+  'server/legacy-control.js',
+  'server/legacy-writer.js',
+  'server/legacy-source.js',
+  'server/legacy-operations.js',
+  'server/legacy-retirement.js',
+  'server/legacy-continuity.js',
+  'server/admin-ui/app-retirement.js',
+  'server/admin-ui/app-core.js',
+  'server/admin-ui/app.js',
+  'server/admin-ui/app.css',
+  'server/static.js',
+  'server/public.js',
+  'assets/js/i18n.js',
+  'assets/js/main.js',
+];
+for (const rel of runtimeFiles) {
+  const st = fs.lstatSync(path.join(ROOT, rel));
+  if (!st.isFile() || !st.size) throw new Error('运行资源无效 ' + rel);
+  if (!required.includes(rel)) required.push(rel);
+}
 const missing = required.filter(function (f) { return !covered(f, sources); });
 if (missing.length) {
   console.error('✗ Dockerfile COPY 未覆盖 ' + missing.length + ' 项：');

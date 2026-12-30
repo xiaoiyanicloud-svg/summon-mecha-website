@@ -19,13 +19,23 @@ const config = require('./config');
    后台改的密码会写进镜像里的临时目录，一重新部署就回到默认口令 —— 而且没有任何报错。 */
 const DATA_DIR = config.DATA_DIR;
 const PW_FILE = path.join(DATA_DIR, 'admin.json');
+let controlledAuth = false;
+let originalFileRequired = false;
 let pwCache = null;
 let pwLoaded = false;      // 已尝试读过（没文件也算读过）——避免每个请求都 ENOENT 一次
 let pwCheckedAt = 0;       // 最多 5 秒回一次盘：外面用 reset 工具换了口令，不必重启也能生效
 let pwBroken = false;      // 文件存在但读不懂（被写坏/手工改错）——登录成功后用它自愈
 function customPw() {
   const now = Date.now();
-  if (pwLoaded && now - pwCheckedAt < 5000) return pwCache;
+  if (!controlledAuth && pwLoaded && now - pwCheckedAt < 5000) return pwCache;
+  if (controlledAuth) {
+    pwCache = null;
+    if (require('./legacy-control').exists(PW_FILE)) {
+      const st = fs.lstatSync(PW_FILE);
+      if (!st.isFile() || st.nlink !== 1 || fs.realpathSync(PW_FILE) !== PW_FILE) return null;
+      originalFileRequired = true;
+    }
+  }
   pwCheckedAt = now;
   pwLoaded = true;
   let raw;
@@ -84,6 +94,7 @@ async function writeScrypt(password) {
     N: SCRYPT_OPTS.N, r: SCRYPT_OPTS.r, p: SCRYPT_OPTS.p,
     updatedAt: new Date().toISOString(),
   });
+  if (controlledAuth) originalFileRequired = true;
   pwCache = null;
   pwLoaded = false;        // 下次重新读，别让内存里留着旧口令
   pwBroken = false;
@@ -155,10 +166,19 @@ function hashEqual(hexA, hexB) {
 
 /* 生产环境没有可用口令时拒绝启动；开发环境没有口令时生成一次性随机口令，
    不再保留固定默认口令。 */
-function assertConfigured() {
+function assertConfigured(controlled = false) {
+  controlledAuth = controlled;
+  if (controlled && require('./legacy-control').exists(PW_FILE)) {
+    originalFileRequired = true;
+    const st = fs.lstatSync(PW_FILE);
+    if (!st.isFile() || st.nlink !== 1 || fs.realpathSync(PW_FILE) !== PW_FILE || !customPw()) {
+      throw new Error('移交后原管理员凭据不可读，拒绝回退或自动重建');
+    }
+  }
   const c = customPw();
   if (c) return { source: 'file' };
   if (config.ADMIN_PASSWORD) return { source: 'env' };
+  if (controlled) throw new Error('移交后需要独立配置官网管理员凭据');
   if (config.PRODUCTION) {
     const e = new Error('生产模式未配置后台口令：请设置 ADMIN_PASSWORD，或在 DATA_DIR/admin.json 写入口令后再启动');
     e.code = 'ADMIN_PASSWORD_REQUIRED';
@@ -191,6 +211,7 @@ async function checkPassword(input) {
     }
     return ok;
   }
+  if (controlledAuth && (originalFileRequired || pwBroken || require('./legacy-control').exists(PW_FILE))) return false;
   /* 没有任何已配置口令时直接拒绝，不再回落到固定默认口令。 */
   const expected = config.ADMIN_PASSWORD;
   if (!expected) return false;

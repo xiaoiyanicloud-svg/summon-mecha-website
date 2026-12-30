@@ -503,9 +503,9 @@ function appendFileCapped(file, line, maxBytes) {
   } catch (e) { /* 轮换失败不影响写入 */ }
   fs.appendFileSync(file, line);
 }
-
 /* ── T3: 备份目录保留期（keepN 份，超出删最旧） ── */
 function pruneBackups(dir, keepN) {
+  if (writer.restricted()) return;
   try {
     const files = fs.readdirSync(dir)
       .filter(function (f) { return /^leads-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f); })

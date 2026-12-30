@@ -13,6 +13,7 @@ const { pipeline } = require('stream/promises');
 
 function createSnapshot(options) {
   const dataDir = options.dataDir;
+  const continuity = require('../legacy-continuity');
   const FSYNC = !!options.fsyncEnabled;
   const listArchives = options.listArchives;
   const leadCount = options.leadCount;
@@ -130,6 +131,7 @@ function createSnapshot(options) {
     snapshotRunning = true;
     let partial = '';
     try {
+      const before = continuity.begin(dataDir);
       const dir = path.join(dataDir, 'backup');
       await fsp.mkdir(dir, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
@@ -159,7 +161,7 @@ function createSnapshot(options) {
           await fsyncPath(to);
           copied++;
           copiedNames.push(f);
-        } catch (e) { console.error('[backup] 复制失败 ' + f + '：' + e.message); }
+        } catch (e) { if (before) throw e; console.error('[backup] 复制失败 ' + f + '：' + e.message); }
       }
 
       /* 复制窗口内的半行：截掉，别让恢复端读到断尾 */
@@ -181,7 +183,7 @@ function createSnapshot(options) {
           copied++;
           copiedNames.push('archive-manifest.json');
         }
-      } catch (e) { console.error('[backup] 写归档清单失败：' + e.message); }
+      } catch (e) { if (before) throw e; console.error('[backup] 写归档清单失败：' + e.message); }
 
       /* 一个文件都没拷到（首次启动、数据目录还空）就不要留空快照。 */
       if (copied === 0) {
@@ -195,6 +197,7 @@ function createSnapshot(options) {
       await writeFileDurableAsync(path.join(partial, 'snapshot.json'), JSON.stringify({
         schema: 1,
         complete: true,
+        ...await continuity.seal(before, partial, copiedNames),
         at: new Date().toISOString(),
         files: copiedNames.concat(['snapshot.json']),
         leadsBytes: leadsBytes,
@@ -221,16 +224,19 @@ function createSnapshot(options) {
       partial = '';
       await fsyncDirAsync(dir);
 
-      try {
-        const snaps = (await fsp.readdir(dir)).filter(function (f) {
-          return /^snap-/.test(f) && !f.endsWith('.partial');
-        }).sort();
-        let over = snaps.length - SNAPSHOT_KEEP;
-        for (const name of snaps) {
-          if (over-- <= 0) break;
-          await fsp.rm(path.join(dir, name), { recursive: true, force: true });
-        }
-      } catch (e) { /* 清理失败不影响本次快照 */ }
+      // 已移交的快照必须另行批准保留和清退，不按老份数自动删除。
+      if (!before) {
+        try {
+          const snaps = (await fsp.readdir(dir)).filter(function (f) {
+            return /^snap-/.test(f) && !f.endsWith('.partial');
+          }).sort();
+          let over = snaps.length - SNAPSHOT_KEEP;
+          for (const name of snaps) {
+            if (over-- <= 0) break;
+            await fsp.rm(path.join(dir, name), { recursive: true, force: true });
+          }
+        } catch (e) { /* 清理失败不影响本次快照 */ }
+      }
 
       lastSnapshotAt = Date.now();
       try { leadsAtSnapshot = leadCount(); } catch (e) { leadsAtSnapshot = -1; }
