@@ -141,6 +141,7 @@ node _tools/package-static.mjs   # → dist/：27 页 + assets + robots/sitemap/
 │   ├── admin-products.js      # 后台商品库域：products 视图 / 同步状态 / 触发同步 / 回滚 / 覆盖保存（apply 受闸门限制）
 │   ├── recommend.js            # POST /api/recommend AI 匹配（本地规则引擎 + 后台自定义规则）
 │   ├── ai-provider.js          # AI provider 链：主库 AI → LLM → 本地规则（超时 / 熔断 / 响应映射）
+│   ├── pc-pages.js             # 三语 PC 目录与业务页的显式路由
 │   ├── pc-assets.js            # PC 公共资源的版本引用
 │   ├── pc-home.js              # 三语首页可回切的产品中心入口
 │   ├── pc-gateway.js           # /pc-api/v1/ 受控市场路由，缺少独立登记时关闭
@@ -1230,3 +1231,5 @@ git reset --hard <提交号>    # 整站回到某快照（危险：未提交改�
 网关登记内另设 pages 对象。只有网关有效、请求 Host 匹配且 pages.catalog 严格为 true 时，Node 首页才将顶部入口切到本语言的产品中心。公开页面开关计入 HTML 变体及 ETag。默认值为关闭，异常或静态包继续沿用原入口。不要在已开启动态页的实例上运行语言生成器。
 
 pages.services 对 rent、buy、skills、develop、parts、support 逐项使用布尔值，未开通项保留原咨询。仅合格入口产生 pc:entry 站内事件，详情只有 flow，不把地区映射成旧版统计字段。服务地经 G01、G04 和 G02 复核，当前标签只保留区域、市场和服务地公开标识。语言与服务地互相独立。重新打开页面会再次核实。
+
+PC 产品目录仅匹配三语 /products/ 和小写公开 UUID 的详情路径。布局取对应首页的导航和页脚，业务区用独立的 pc-pages.css 与 pc-ui.js。只有本区复核的上下文能发起目录和供应查询。业务结果不进入公共 HTML 或缓存。/#pc-contact 打开原咨询表单，不带入客户选择。图片及视频仅显示 /media/pc/ 下摘要标识的获批媒体。

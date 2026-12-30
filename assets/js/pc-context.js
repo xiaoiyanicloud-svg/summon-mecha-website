@@ -56,6 +56,8 @@
     const parent = controller.signal;
     const stop = () => abort.abort();
     parent.addEventListener('abort', stop, { once: true });
+    if (opts.signal?.aborted) stop();
+    opts.signal?.addEventListener('abort', stop, { once: true });
     const timer = setTimeout(stop, 12000);
     try {
       const response = await fetch('/pc-api/v1/' + (market ? market + '/' : '') + path + '?' + params, {
@@ -75,6 +77,7 @@
     } finally {
       clearTimeout(timer);
       parent.removeEventListener('abort', stop);
+      opts.signal?.removeEventListener('abort', stop);
     }
   };
   const request = (path, query, opts) => current ? api(current.market, path, query, opts) : Promise.reject(error('ASK_LOCATION'));

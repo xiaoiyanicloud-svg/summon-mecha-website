@@ -2369,6 +2369,12 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     });
   });
   document.addEventListener('langchange', updatePrompt);
+  // 动态业务页的普通联系入口。仅打开表单，不复制咨询数据、不发送请求。
+  function openPcContact() {
+    if (location.hash === '#pc-contact') openModal('client');
+  }
+  window.addEventListener('hashchange', openPcContact);
+  safe(openPcContact);
   safe(applyMarket);
   if (/^https?:$/.test(location.protocol)) {
     fetch('/api/content/catalog').then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
