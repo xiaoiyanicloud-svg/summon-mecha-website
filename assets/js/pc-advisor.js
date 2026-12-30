@@ -104,6 +104,20 @@
       ? t('请先确认实际服务地。', 'Please confirm the service area.', 'サービス地域を確認してください。')
       : t('我已整理你的需求。交付条件和费用需按当地供给另行核实。', 'Your requirements are summarized. Local availability and charges need verification.',
         'ご希望を整理しました。提供条件や費用は現地での確認が必要です。'));
+    for (const source of data.knowledge || []) {
+      const item = el('article', { class: 'pc-bubble' });
+      item.append(el('strong', {}, source.domain === 'technical'
+        ? t('获批技术资料', 'Approved specifications', '承認済み技術資料') : t('当地办理说明', 'Local guidance', '現地の手続き')));
+      if (source.guide) item.append(el('p', {}, source.guide));
+      if (source.title) item.append(el('p', {}, source.title));
+      for (const [k, v] of Object.entries(source.technical || {})) {
+        if (k === 'measurements') {
+          for (const [unit, amount] of Object.entries(v)) item.append(el('p', {}, unit.replaceAll('_', ' ') + ' · ' + amount));
+        } else item.append(el('p', {}, word(k) + ' · ' + v));
+      }
+      item.append(el('small', {}, 'v' + source.knowledge_version + ' · ' + new Date(source.valid_until).toLocaleString(locale())));
+      feed.append(item);
+    }
     questions.replaceChildren(...data.next_questions.map(question));
     facts.replaceChildren(el('h3', {}, t('已确认的需求', 'Confirmed needs', '確認済み')));
     const list = el('dl');
