@@ -108,6 +108,21 @@
       for (const d of order.deposits) pane.append(el('p', {}, t('另付押金', 'Separate deposit', '別途保証金'), ' ', money(d.amount),
         ' · ', d.returned ? t('退还已核实', 'Return confirmed', '返金確認済み') : paid[d.confirmed ? 'confirmed' : 'unconfirmed']));
       pane.append(el('strong', {}, money(order.totals.grand_total)), link('/account/orders/', types.orders));
+      if (order.cancel_request === 'pending_review') pane.append(notice(t('取消正在复核，库存尚未释放。', 'Cancellation is under review. Stock remains reserved.', '取消申請を確認中です。在庫は確保されています。')));
+      if (order.allowed_actions.includes('cancel')) {
+        const cancel = el('form', { class: 'pc-form' },
+          field(t('取消原因', 'Reason for cancellation', '取消理由'), 'reason', 'textarea', { required: true, maxlength: 500 }),
+          field(t('确认申请取消整单', 'Request cancellation of the entire order', '注文全体の取消を申請'), 'agree', 'checkbox', { required: true }),
+          submit(t('申请取消', 'Request cancellation', '取消を申請')));
+        pane.append(command(cancel, async (v, key) => {
+          const ack = await send('orders/' + order.ref + '/cancel', { version: order.version, reason: v.reason.trim() }, key);
+          if (!cancel.isConnected) return;
+          cancel.replaceWith(notice(ack.inventory_released
+            ? t('订单已取消，库存已释放。', 'Order cancelled and stock released.', '注文を取り消し、在庫を戻しました。')
+            : t('已受理，待核对到账情况。', 'Request received. Payment review is pending.', '申請を受け付けました。入金を確認中です。'),
+          link('/account/orders/' + order.ref + '/', t('查看最新状态', 'Refresh status', '状態を更新'))));
+        }));
+      }
     } else if (root.dataset.page === 'assets' && Object.hasOwn(types, kind) && kind !== 'orders') {
       pane.append(el('h2', {}, types[kind]));
       if (kind === 'addresses') {
