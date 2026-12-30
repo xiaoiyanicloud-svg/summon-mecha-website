@@ -105,12 +105,13 @@ function createStatic(root) {
      内存占用：7 个 HTML × 3 语言 × (原文件 + 约 1/4 的 gzip) ≈ 2MB 以内，可接受。 */
   const htmlCache = new Map();   // file -> { mtimeMs, size, i18nSig, byLang: { zh: {...} } }
 
-  function buildHtmlVariant(file, st, geoLang, docPage, docLang, i18nSig) {
+  function buildHtmlVariant(file, st, geoLang, docPage, docLang, i18nSig, pc) {
     const content = fs.readFileSync(file, 'utf8');
     let injected = content.replace(/<html([^>]*)>/i, '<html$1 data-geo="' + geoLang + '">');
     /* 文档页：按目标语言改写标题、og 与 twitter 标签、html lang。
        爬虫与社交预览不执行 JS，不在这里改，英文链接的卡片永远是中文。 */
     if (docPage && docLang) injected = dochead.localize(injected, docPage, docLang).html;
+    if (pc) injected = require('./pc-home').transform(injected, pc);
     const raw = Buffer.from(injected, 'utf8');
     let gz = null;
     try {
@@ -126,9 +127,9 @@ function createStatic(root) {
     };
   }
 
-  function htmlVariant(file, st, geoLang, docPage, docLang) {
+  function htmlVariant(file, st, geoLang, docPage, docLang, pc) {
     const key = geoLang + (docLang || '');
-    const i18nSig = dochead.signature();
+    const i18nSig = dochead.signature() + (pc ? '-' + pc.key : '');
     let entry = htmlCache.get(file);
     if (!entry || entry.mtimeMs !== st.mtimeMs || entry.size !== st.size || entry.i18nSig !== i18nSig) {
       entry = { mtimeMs: st.mtimeMs, size: st.size, i18nSig: i18nSig, byLang: Object.create(null) };
@@ -141,7 +142,7 @@ function createStatic(root) {
     }
     let v = entry.byLang[key];
     if (!v) {
-      v = buildHtmlVariant(file, st, geoLang, docPage, docLang, i18nSig);
+      v = buildHtmlVariant(file, st, geoLang, docPage, docLang, i18nSig, pc);
       entry.byLang[key] = v;
     }
     return v;
@@ -192,7 +193,10 @@ function createStatic(root) {
 
       /* 缓存里建变体可能抛（文件被删 / 编码异常），兜住，别让一个页面拖垮进程 */
       let v;
-      try { v = htmlVariant(file, st, geoLang, docPage, docLang); }
+      try {
+        const pc = /^\/(?:en\/|ja\/)?index\.html$/.test(p) ? require('./pc-home').settings(req) : null;
+        v = htmlVariant(file, st, geoLang, docPage, docLang, pc);
+      }
       catch (e) {
         console.error('[html]', p, e.code || e.message);
         return send(res, 500, { error: 'internal error' });

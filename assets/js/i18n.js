@@ -121,6 +121,7 @@
       'nav.home': '首页',
       'nav.solutions': '解决方案',
       'nav.robots': '机器人机型',
+      'nav.products': '产品中心',
       'nav.trust': '交付保障',
       'nav.regions': '服务地区',
       'nav.partners': '合作伙伴',
@@ -703,6 +704,7 @@
       'nav.home': 'Home',
       'nav.solutions': 'Solutions',
       'nav.robots': 'Robots',
+      'nav.products': 'Products',
       'nav.trust': 'Delivery & Pricing',
       'nav.regions': 'Service Regions',
       'nav.partners': 'Partners',
@@ -1284,6 +1286,7 @@
       'nav.home': 'ホーム',
       'nav.solutions': 'ソリューション',
       'nav.robots': 'ロボット機種',
+      'nav.products': '製品一覧',
       'nav.trust': '導入・料金',
       'nav.regions': 'サービス地域',
       'nav.partners': 'パートナー',
@@ -1879,6 +1882,8 @@
 
     try { localStorage.setItem(STORE_KEY, current); } catch (e) { /* noop */ }
 
+    var products = document.querySelector('#navMenu [data-i18n="nav.products"]');
+    if (products) products.href = (current === 'zh' ? '' : '/' + current) + '/products/';
     document.dispatchEvent(new CustomEvent('langchange', { detail: { lang: current } }));
   }
 

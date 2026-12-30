@@ -56,7 +56,7 @@ function readMap() {
     return target;
   });
   if (new Set(targets.map(t => t.host)).size !== targets.length) throw new Error('duplicate PC host');
-  return { origin, routes, targets };
+  return { origin, routes, targets, pages: data.pages };
 }
 
 function reject(res, status, code) {
@@ -178,4 +178,4 @@ async function route(req, res) {
   }
 }
 
-module.exports = { route };
+module.exports = { route, readMap };

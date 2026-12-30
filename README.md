@@ -141,6 +141,7 @@ node _tools/package-static.mjs   # → dist/：27 页 + assets + robots/sitemap/
 │   ├── admin-products.js      # 后台商品库域：products 视图 / 同步状态 / 触发同步 / 回滚 / 覆盖保存（apply 受闸门限制）
 │   ├── recommend.js            # POST /api/recommend AI 匹配（本地规则引擎 + 后台自定义规则）
 │   ├── ai-provider.js          # AI provider 链：主库 AI → LLM → 本地规则（超时 / 熔断 / 响应映射）
+│   ├── pc-home.js              # 三语首页可回切的产品中心入口
 │   ├── pc-gateway.js           # /pc-api/v1/ 受控市场路由，缺少独立登记时关闭
 │   ├── media-proxy.js          # 主库图片代理 /media/main/*（host+前缀白名单 / 类型与大小限制 / 缓存 / 防 SSRF）
 │   ├── observability.js        # 运维计数：AI 回退率/延迟分位、商品库库龄/隔离/孤儿、图片代理计数
@@ -1222,3 +1223,7 @@ git reset --hard <提交号>    # 整站回到某快照（危险：未提交改�
 
 ### 提交规范
 每完成一个功能批次提交一次，message 用「任务号: 一句话」，例如 `F2-F3: 卡片角标与报价按钮`。
+
+### PC 页面开关
+
+网关登记内另设 pages 对象。只有网关有效、请求 Host 匹配且 pages.catalog 严格为 true 时，Node 首页才将顶部入口切到本语言的产品中心。公开页面开关计入 HTML 变体及 ETag。默认值为关闭，异常或静态包继续沿用原入口。不要在已开启动态页的实例上运行语言生成器。

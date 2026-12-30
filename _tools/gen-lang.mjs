@@ -83,6 +83,11 @@ async function renderLang(lang) {
 function postProcess(html, lang) {
   if (!html || html.length < 20000) throw new Error(lang + ': rendered HTML too small, abort');
 
+  // 禁止把运行时经营入口烘焙进默认静态包。
+  if (html.includes('data-i18n="nav.products"') || html.includes('data-pc-active=')) {
+    throw new Error('请在关闭 PC 经营入口的隔离副本生成语言页');
+  }
+
   /* 1. 语言锁 + lang 属性（浏览器渲染时 apply() 已写 lang="en"，双保险再强制一次） */
   html = html.replace(/<html([^>]*)>/i, (m, attrs) => {
     let a = attrs
