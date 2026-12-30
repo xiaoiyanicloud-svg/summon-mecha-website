@@ -1248,3 +1248,7 @@ pages.account 独立控制账户页。登录方式以当前区域返回的 accou
 `pages.inquiries` 独立开放三语 /inquiries/new/、本人 /account/inquiries/ 和凭本浏览器原受理会话核对的 /account/inquiries/{ref}/。首页需同时启用 catalog。已选服务地时按 G02 受理项和同意版本直达本区 IN01，保留原键核对。区域不可用时不转投。原独立项目、未选区咨询沿既有协议，旧接口拒收区域字段。上线前需按市场核准唯一写入方及保留期限。
 
 网关仅在 IN08 上传路径放行限定长度的 multipart，保留 Origin、CSRF 与本市场会话。私有附件由核心区域独立扫描，下载再次核对受理主体、用途和状态。静态目录不承载经营文件。
+
+### 区域小召
+
+开启 pages.advisor 后，动态 PC 页加载 pc-advisor.js 和 pc-advisor.css，首页另需 pages.catalog。仅将区域协议发至 /pc-api/v1/{market}/advisor。区域端异常不回投旧 /api/advisor/turn 或 /api/recommend。切区中断请求、关闭对话并清除重试上下文。对话只在同一浏览主体和服务地下恢复。本市场区域核心未开时不给经营回答。区域统计单独按许可开关和浏览器隐私信号决定，不使用统计回执表示客户已提交。

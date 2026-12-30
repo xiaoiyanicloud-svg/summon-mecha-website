@@ -1,0 +1,43 @@
+.pc-advisor {
+  --advisor-line: color-mix(in srgb, var(--ink) 13%, transparent);
+  margin:auto; width:min(1120px,95vw); max-height:90dvh; padding:clamp(18px,3vw,36px);
+  border:0; border-radius:24px; background:var(--panel,#fff); color:var(--ink);
+  font:inherit; line-height:1.6; overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere
+}
+.pc-advisor::backdrop {background:#09183780; backdrop-filter:blur(6px)}
+.pc-advisor header,.pc-dialog-tools,.pc-advisor form {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.pc-advisor header {position:static; background:transparent; color:inherit; padding:0 0 14px}
+.pc-advisor header h2 {margin:0; font-size:clamp(20px,2vw,26px)}
+.pc-advisor header small {flex:1; min-width:8em}
+.pc-advisor :is(button,select,input,textarea,a) {
+  font:inherit; color:inherit; padding:.55em .85em; border:1px solid var(--advisor-line); border-radius:12px;
+  background:transparent; max-width:100%; white-space:normal
+}
+.pc-advisor :is(button,a) {display:inline-block;cursor:pointer;color:var(--blue-ink);margin-block:4px}
+.pc-advisor :is(button[type=submit],a) {background:var(--blue);color:white}
+.pc-advisor :is(button,a):hover {box-shadow:0 3px 16px #0063ff26}
+.pc-advisor :disabled {opacity:.6;cursor:default}
+.pc-advisor :focus-visible {outline:2px solid var(--blue); outline-offset:3px}
+.pc-advisor label {flex:1;min-width:min(100%,200px);display:grid;gap:5px}
+.pc-dialog-tools {padding-bottom:12px;border-bottom:1px solid var(--advisor-line)}
+.pc-chat-layout {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:20px;margin:16px 0}
+.pc-chat-layout>* {min-width:0}
+.pc-chat-layout aside {padding:18px;border-radius:16px;background:var(--bg-soft);max-height:56dvh;overflow:auto}
+.pc-chat-layout :is(h3,h4) {margin:12px 0 6px;font-weight:600}
+.pc-chat-layout aside dl {display:grid;grid-template-columns:1fr 1.4fr;gap:6px}
+.pc-chat-layout aside dd {margin:0}
+.pc-chat {max-height:32dvh;overflow:auto;display:grid;gap:8px}
+.pc-advisor .pc-bubble {margin:0;border-radius:12px;max-width:92%;padding:14px;background:var(--bg-soft);white-space:pre-wrap}
+.pc-advisor .pc-user {justify-self:end;background:#e6efff;color:#113764}
+.pc-followup form {margin:14px 0}
+.pc-compose {padding-top:12px}
+.pc-compose textarea {min-width:min(200px,100%);flex:1;resize:vertical}
+.pc-review-tab {display:none!important}
+@media (max-width:720px) {
+  .pc-chat-layout {display:block}
+  .pc-advisor :is(input,select,textarea) {font-size:16px}
+  .pc-review-tab {display:inline-block!important}
+  .pc-advisor:not(.show-review) .pc-chat-layout>aside,.pc-advisor.show-review .pc-chat-layout>section {display:none}
+  .pc-advisor {padding:16px;max-height:94dvh}
+  .pc-chat-layout aside {max-height:none}
+}

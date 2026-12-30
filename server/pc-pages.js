@@ -106,6 +106,10 @@ function render(lang, route, settings, view, t) {
   const { header, footer } = layout(lang, route, settings);
   const styles = ['base', 'site', 'responsive', 'pc-context', 'pc-pages'];
   const scripts = ['pc-context', 'pc-ui', ...view.scripts];
+  if (settings.features.includes('advisor')) {
+    styles.push('pc-advisor');
+    scripts.push('pc-advisor');
+  }
   const base = prefix(lang);
   const contact = t('联系我们', 'Contact us', 'お問い合わせ');
   const title = esc(view.title);

@@ -1050,7 +1050,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   function drawConsultDrafts() {
     if (!/^https?:$/.test(location.protocol)) return;
     var panel = $('#smConsultDrafts');
-    if (!consultDrafts.length) { if (panel) panel.remove(); return; }
+    if (regionalAdvisorEnabled() || !consultDrafts.length) { if (panel) panel.remove(); return; }
     if (!panel) {
       panel = document.createElement('div');
       panel.id = 'smConsultDrafts';
@@ -1177,6 +1177,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   }
 
   function sendNextTurn(session) {
+    if (regionalAdvisorEnabled()) { clearAdvisor(true); return; }
     var seq = ++advisorReqSeq;
     var prev = session.data;
     var item = session.queue[0];
@@ -1236,6 +1237,19 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     })['catch'](function () { finish(null); });
   }
 
+  function regionalAdvisorEnabled() {
+    return document.documentElement.hasAttribute('data-pc-advisor');
+  }
+  document.addEventListener('pc:reset', function (e) {
+    if (!regionalAdvisorEnabled()) return;
+    if (e.detail === 'change' || e.detail === 'leave') {
+      clearAdvisor(true);
+      input.value = '';
+      answers.clear();
+      selection = null;
+      updatePrompt();
+    }
+  });
   function runSummon(text) {
     var raw = (text || '').trim();
     var title = selection ? (selection.name || t('directory.' + selection.flow)) : '';
@@ -1243,6 +1257,19 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     if (!need) {
       input.focus();
       input.setAttribute('aria-invalid', 'true');
+      return;
+    }
+    if (regionalAdvisorEnabled()) {
+      var chosen = selection?.flow;
+      var pc = window.Pc;
+      if (!pc || !window.PcAdvisor) { live.textContent = t('summon.failed'); return; }
+      var at = pc.epoch;
+      Promise.resolve(pc.ready).then(function () {
+        if (at !== pc.epoch) return;
+        if (!pc.context) { pc.choose(); return; }
+        clearAdvisor(true);
+        window.PcAdvisor.start({ utterance: need, selected: chosen });
+      }).catch(function () { live.textContent = pc.unavailable(); });
       return;
     }
     if (busy && lastNeed === need) return;
@@ -1286,7 +1313,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
 
   /* Ctrl / ⌘ + Enter 提交（单行 <input> 的 Enter 已由表单原生处理） */
   input.addEventListener('keydown', function (e) {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    if (!e.isComposing && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       form.dispatchEvent(new Event('submit', { cancelable: true }));
     }
@@ -2027,7 +2054,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
   }
 
   function sendMetric(event, id, flow, region, entry, card) {
-    if (!id || !canTrackConsultation()) return;
+    if (regionalAdvisorEnabled() || !id || !canTrackConsultation()) return;
     var key = id + ':' + event + (card ? ':' + region + ':' + card : '');
     if (metricsSent.has(key)) return;
     metricsSent.add(key);

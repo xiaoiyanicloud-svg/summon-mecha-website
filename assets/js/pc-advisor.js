@@ -1,0 +1,258 @@
+(function () {
+  'use strict';
+  const { t, el, validRef, request, stage, recall, prefix, locale } = Pc;
+  const labels = {
+    rent: ['租赁','Rent','レンタル'],
+    buy: ['购买','Purchase','購入'],
+    skills: ['技能升级','Skills','スキル'],
+    develop: ['定制开发','Development','開発'],
+    parts: ['配件与套件','Parts','部品'],
+    support: ['部署与运维','Support','運用保守'],
+    events: ['活动','Events','イベント'],
+    enterprise: ['企业','Enterprise','法人'],
+    education: ['教育','Education','教育'],
+    cleaning: ['清洁','Cleaning','清掃'],
+    retail: ['零售','Retail','小売'],
+    warehouse: ['仓储','Warehouse','倉庫'],
+    hospitality: ['酒店','Hospitality','宿泊'],
+    restaurant: ['餐饮','Restaurant','飲食'],
+    automation: ['自动化','Automation','自動化'],
+    healthcare: ['医疗','Healthcare','医療'],
+    other: ['其他','Other','その他'],
+    quantity: ['数量','Quantity','数量'],
+    model: ['机型','Model','機種'],
+    firmware: ['固件','Firmware','ファームウェア'],
+    durationDays: ['天数','Days','日数'],
+    city: ['服务地','Area','地域'],
+    ownership: ['设备来源','Equipment','機材'],
+    taskGoal: ['任务','Task','目標'],
+    rawDate: ['日期','Date','日程'],
+    budget: ['预算','Budget','予算'],
+    hostCue: ['主持配合','Host cue','司会連携'],
+    sdkAccess: ['开发权限','SDK access','SDK権限'],
+    hardwareTest: ['真机条件','Hardware test','実機条件'],
+    exclusions: ['排除项','Excluded','除外項目'],
+    serviceOnly: ['服务','Services','サービス'],
+    costEstimate: ['预计费用','Estimated cost','概算費用'],
+    rateEstimate: ['费率','Rates','料金'],
+    coverage: ['覆盖范围','Coverage','提供範囲'],
+    schedule: ['档期','Availability','空き日程'],
+    candidateOptions: ['候选项','Options','候補'],
+    rentalOptions: ['租赁选项','Rentals','レンタル候補'],
+    skillVerification: ['技能适配','Skill compatibility','スキル互換性'],
+    owned: ['自有','Owned','所有'],
+    unknown: ['待确认','Unknown','未確認'],
+    dancing: ['舞蹈','Dancing','ダンス'],
+    travel: ['差旅','Travel','出張'],
+  };
+  const word = key => Object.hasOwn(labels, key) ? t(...labels[key]) : String(key);
+  const value = v => Array.isArray(v) ? v.map(word).join(' · ') : typeof v === 'object' ? v.original : word(v);
+  const page = document.querySelector('main.pc');
+  const entry = !page ? 'home' : page.dataset.page === 'detail' ? 'product' : page.dataset.page === 'service' ? 'service' : 'other';
+  const button = (name, action, css = '') => el('button', { type: 'button', onclick: action, class: css }, name);
+  const heading = () => t('小召 · 需求咨询', 'Xiaozhao · Consultation', '小召 · ご相談');
+  const saveName = 'advisor.session';
+  let dialog, flow, feed, facts, questions, message, input, form, tab, current, busy, epoch, attempt;
+  function track(event, card) {
+    if (!current || !Pc.context?.advisor?.metrics || navigator.doNotTrack === '1' || window.doNotTrack === '1'
+        || navigator.globalPrivacyControl === true) return;
+    const id = crypto.randomUUID();
+    const body = { event_ref: id, event, session_ref: current.session_ref, flow: current.flow,
+      entry, occurred_at: new Date().toISOString() };
+    if (card) body.card_ref = card;
+    request('advisor/events', {}, { method: 'POST', body, key: id }).catch(() => {});
+  }
+  function close() {
+    ++serial;
+    if (dialog) { dialog.close(); dialog.remove(); }
+    dialog = current = attempt = null;
+    busy = false;
+  }
+  let serial = 0;
+  document.addEventListener('pc:reset', close);
+  document.addEventListener('pc:logout', close);
+
+  const active = id => id === serial && epoch === Pc.epoch && dialog?.open;
+  function question(q) {
+    const block = el('form', { class: 'pc-ask' });
+    const control = q.options?.length ? el('select', { required: true }, new Option('—', ''),
+      ...q.options.map((option, i) => new Option(option.label, String(i))))
+      : el('input', { type: q.type, required: true, maxlength: 2000, min: q.type === 'number' ? 1 : null });
+    if (q.type === 'location') {
+      block.append(el('p', {}, q.label), button(t('重新选择服务地', 'Choose area', '地域を選択'), () => { close(); Pc.choose(); }));
+      return block;
+    }
+    block.append(el('label', {}, q.label, control), el('button', { type: 'submit' }, t('确认', 'Confirm', '確認')));
+    block.onsubmit = event => {
+      event.preventDefault();
+      const answer = q.options?.length ? q.options[Number(control.value)].value
+        : q.type === 'number' ? Number(control.value) : control.value;
+      send({ answer: { field: q.id, value: answer } });
+    };
+    if (q.skippable) block.append(button(t('跳过', 'Skip', 'スキップ'), () => send({ answer: { field: q.id, value: '__skip__' } })));
+    return block;
+  }
+  function display(data) {
+    current = data;
+    stage(saveName, data.session_ref, Pc.context.advisor.expires_minutes * 60000);
+    flow.value = data.flow;
+    flow.disabled = true;
+    const say = text => feed.append(el('p', { class: 'pc-bubble' }, text));
+    feed.replaceChildren();
+    for (const row of data.history) feed.append(el('p', { class: 'pc-bubble pc-user' }, row.utterance || word(row.answered)));
+    say(data.reason_codes.includes('ASK_LOCATION')
+      ? t('请先确认实际服务地。', 'Please confirm the service area.', 'サービス地域を確認してください。')
+      : t('我已整理你的需求。交付条件和费用需按当地供给另行核实。', 'Your requirements are summarized. Local availability and charges need verification.',
+        'ご希望を整理しました。提供条件や費用は現地での確認が必要です。'));
+    questions.replaceChildren(...data.next_questions.map(question));
+    facts.replaceChildren(el('h3', {}, t('已确认的需求', 'Confirmed needs', '確認済み')));
+    const list = el('dl');
+    for (const [key, val] of Object.entries(data.confirmed)) list.append(el('dt', {}, word(key)), el('dd', {}, value(val)));
+    facts.append(list);
+    for (const [title, rows] of [[t('建议', 'Proposed', '提案'), data.proposed], [t('存在冲突', 'Conflicts', '相違点'), data.conflicts]]) {
+      if (!rows.length) continue;
+      facts.append(el('h4', {}, title));
+      for (const row of rows) {
+        const v = row.proposed ?? row.value;
+        const label = row.confirmed == null ? value(v) : value(row.confirmed) + ' → ' + value(v);
+        const choice = el('div', {}, el('p', {}, word(row.field) + ' · ' + label));
+        if (row.field !== 'city') choice.append(
+          button(t('采用', 'Accept', '採用'), () => send({ answer: { field: row.field, value: v?.original || v } })),
+          button(t('不采用', 'Decline', '採用しない'), () => send({ answer: { field: row.field, value: row.confirmed ?? '__reject__' } })));
+        facts.append(choice);
+      }
+    }
+    for (const [title, keys] of [[t('已失效', 'Invalidated', '無効'), data.invalidated],
+      [t('跳过', 'Skipped', 'スキップ済み'), data.skipped], [t('待补充', 'Missing information', '追加情報'), data.missing]]) {
+      if (keys.length) facts.append(el('h4', {}, title), el('p', {}, keys.map(word).join(' · ')));
+    }
+    facts.append(el('h4', {}, t('咨询草稿', 'Draft inquiry', '相談の下書き')),
+      el('p', {}, data.draft.original), el('p', {}, t('未提交，需本人核对。', 'Not submitted. Please review.', '未送信です。ご確認ください。')));
+    facts.append(el('a', { href: prefix() + '/#pc-contact', onclick: () => { track('handoff'); close(); } },
+      t('联系顾问', 'Contact a specialist', '担当者に相談')));
+    feed.scrollTop = feed.scrollHeight;
+  }
+  async function run(job) {
+    if (busy || !active(serial)) return;
+    const id = serial;
+    busy = true;
+    attempt = job;
+    const controls = Array.from(dialog.querySelectorAll('form :is(input,select,textarea,button),aside button')).filter(e => !e.disabled);
+    controls.forEach(e => { e.disabled = true; });
+    message.textContent = t('正在核对…', 'Checking…', '確認中…');
+    try {
+      const data = job.read
+        ? await request('advisor/sessions/' + job.read, { area_ref: Pc.context.area.area_ref })
+        : await request('advisor/turn', {}, { method: 'POST', body: job, key: job.turn_ref });
+      if (!active(id)) return;
+      if (!validRef(data.session_ref) || data.area_ref !== Pc.context.area.area_ref || !Array.isArray(data.next_questions)) throw new Error();
+      attempt = null;
+      if (!job.read && job.utterance === input.value.trim()) input.value = '';
+      display(data);
+      message.textContent = '';
+      if (!job.read && !data.replayed && data.version === 1) track('start');
+      if (!job.read && !data.replayed && data.stage === 'review') track('review');
+    } catch (e) {
+      if (!active(id)) return;
+      const recover = e.status === 409 && current && e.code !== 'SESSION_LIMIT';
+      const ended = [401, 403, 404, 410].includes(e.status) || e.code === 'SESSION_LIMIT';
+      if (ended) {
+        stage(saveName, null);
+        current = attempt = null;
+        feed.replaceChildren(); facts.replaceChildren(); questions.replaceChildren();
+      }
+      if (e.status === 422) attempt = null;
+      message.replaceChildren(ended
+        ? t('会话已失效，请重新开始。', 'Session unavailable. Start again.', 'セッションが無効です。最初からお試しください。')
+        : recover ? t('有更新，请核对最新记录。', 'Please review the latest version.', '最新の記録を確認してください。')
+        : e.status === 422 ? t('请核对输入。', 'Check your input.', '入力を確認してください。')
+        : t('暂时无法核对，请稍后重试。', 'Unable to verify. Retry later.', '確認できません。再試行してください。'));
+      if (attempt) message.append(button(recover ? t('重新读取', 'Reload', '再読込') : t('同次重试', 'Retry', '再試行'),
+        () => run(recover ? { read: current.session_ref } : attempt)));
+    } finally {
+      if (active(id)) {
+        controls.forEach(e => { e.disabled = false; });
+        flow.disabled = !!current;
+        busy = false;
+      }
+    }
+  }
+  function send(fields) {
+    if (busy || !active(serial)) return;
+    if (attempt) {
+      message.firstChild.textContent = t('请先重试上一次请求或重新开始。', 'Retry the pending request or restart.', '再送信するか最初からお試しください。');
+      return;
+    }
+    const turn = { turn_ref: crypto.randomUUID(), locale: locale(), flow: flow.value, area_ref: Pc.context.area.area_ref, ...fields };
+    if (current) Object.assign(turn, { session_ref: current.session_ref, version: current.version });
+    run(turn);
+  }
+  function start({ utterance = '', selected, resume = false } = {}) {
+    const ctx = Pc.context;
+    if (!ctx) return Pc.choose();
+    close();
+    epoch = Pc.epoch;
+    const available = ctx.advisor?.flows || [];
+    dialog = el('dialog', { class: 'pc-advisor', 'aria-labelledby': 'pc-advisor-heading' });
+    const header = el('header', {}, el('h2', { id: 'pc-advisor-heading' }, heading()), el('small', {}, Pc.label(ctx.area)),
+      button(t('关闭', 'Close', '閉じる'), close));
+    dialog.append(header);
+    document.body.append(dialog);
+    dialog.oncancel = event => { event.preventDefault(); close(); };
+    dialog.showModal();
+    if (!available.length) {
+      dialog.append(el('p', {}, t('本地咨询暂未开放。', 'Consultation is unavailable here.', 'この地域では現在ご相談できません。')));
+      return;
+    }
+    flow = el('select', { 'aria-label': t('业务', 'Service', 'サービス') },
+      new Option(t('请选择服务', 'Choose a service', 'サービスを選択'), ''), ...available.map(k => new Option(word(k), k)));
+    flow.required = true;
+    if (available.includes(selected)) flow.value = selected;
+    else if (!selected && available.includes('other')) flow.value = 'other';
+    feed = el('div', { class: 'pc-chat', role: 'log' });
+    questions = el('section', { class: 'pc-followup' });
+    facts = el('aside', {}, t('确认需求后可以查看摘要。', 'Review your summary here.', '確認済みの内容はこちらに表示されます。'));
+    message = el('p', { role: 'status' });
+    input = el('textarea', { required: true, maxlength: 2000, rows: 3,
+      'aria-label': t('描述需求', 'Describe your needs', 'ご相談内容'), placeholder: t('描述需求或补充细节', 'Describe your needs or add details', 'ご要望や追加情報') });
+    input.value = utterance;
+    form = el('form', { class: 'pc-compose' }, input, el('button', { type: 'submit' }, t('发送', 'Send', '送信')));
+    input.onkeydown = e => {
+      if (!e.isComposing && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.requestSubmit(); }
+    };
+    form.onsubmit = e => {
+      e.preventDefault();
+      if (!flow.value) { flow.focus(); return; }
+      if (input.value.trim()) send({ utterance: input.value.trim() });
+    };
+    tab = button(t('查看需求', 'Summary', '概要'), () => {
+      const back = dialog.classList.toggle('show-review');
+      tab.textContent = back ? t('返回对话', 'Back to chat', '会話へ戻る') : t('查看需求', 'Summary', '概要');
+    }, 'pc-review-tab');
+    const tools = el('div', { class: 'pc-dialog-tools' }, flow, tab, button(t('重新开始', 'Restart', '最初から'), () => {
+      if (busy || !confirm(t('清除本页对话和未发送的内容？', 'Clear this chat and unsent input?', '会話と未送信の内容を消去しますか？'))) return;
+      stage(saveName, null);
+      start({ selected: flow.value });
+    }));
+    const last = recall(saveName);
+    if (validRef(last) && !resume) tools.append(button(t('继续上次对话', 'Resume chat', '会話を再開'), () => start({ resume: true })));
+    dialog.append(tools, el('div', { class: 'pc-chat-layout' }, el('section', {}, feed, questions, form), facts), message);
+    if (resume && validRef(last)) run({ read: last });
+    else if (utterance && flow.value && utterance.length <= 2000) send({ utterance });
+    else if (!flow.value) flow.focus();
+    else input.focus();
+  }
+  function attach(ctx) {
+    document.querySelector('[data-advisor-launch]')?.remove();
+    const container = page?.querySelector('.pc-top .pc-tools') || document.querySelector('#summonForm')?.parentElement;
+    if (!container || !ctx?.advisor?.flows?.length) return;
+    const launch = button(t('询问小召', 'Ask Xiaozhao', '小召に相談'), () => start({
+      selected: entry === 'service' ? page.dataset.ref : undefined, resume: validRef(recall(saveName))
+    }), 'pc-area-button');
+    launch.dataset.advisorLaunch = '1';
+    if (page) container.append(launch);
+    else document.querySelector('#summonForm').after(launch);
+  }
+  Pc.subscribe(attach);
+  window.PcAdvisor = { start, close };
+})();

@@ -39,6 +39,9 @@ async function runTurn(body, opt) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     const e = new Error('BAD_JSON'); e.status = 400; throw e;
   }
+  if (['session_ref', 'turn_ref', 'area_ref', 'model_consent'].some(k => Object.hasOwn(body, k))) {
+    const e = new Error('BAD_JSON'); e.status = 400; throw e;
+  }
   validateTurn(body);
   if ((body.v !== undefined && body.v !== 1) ||
       (body.lang !== undefined && !['zh', 'en', 'ja'].includes(body.lang)) ||

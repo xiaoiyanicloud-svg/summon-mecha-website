@@ -315,6 +315,7 @@ const provider = aiProvider.create({
 
 /* 公开咨询不能用请求字段切换上游。带模型的诊断结果不复用到公开缓存。 */
 module.exports = async function handleRecommend(body) {
+  if (body && ['session_ref', 'turn_ref', 'area_ref', 'model_consent'].some(k => Object.hasOwn(body, k))) throw new Error('BAD_JSON');
   const r = await recommend(body, provider.resolveLocal, 'public');
   // 旧接口没有可核验的任务、适用条件或设备证据。冷缓存、热缓存均只投影受控字段。
   return {
