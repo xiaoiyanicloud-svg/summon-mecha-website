@@ -169,7 +169,7 @@
     bar.append(group);
   });
   Object.assign(window.PcUI, { has, submit, field, values, errorText, command, send, login, requireCustomer, navigation });
-  function collection(path, filters, row, empty) {
+  function collection(path, filters, row, empty, header) {
     const target = el('section', { class: 'pc-records' });
     const list = el('div', { class: 'pc-stack' });
     const info = el('div', { role: 'status' });
@@ -185,6 +185,10 @@
       try {
         const result = await Pc.request(path, { ...filters, cursor: next });
         if (id !== seq || at !== Pc.epoch) return;
+        if (!next && header) {
+          const content = header(result);
+          if (content) list.append(content);
+        }
         for (const item of result.items) list.append(row(item, () => load()));
         cursor = result.next_cursor;
         more.hidden = !cursor;

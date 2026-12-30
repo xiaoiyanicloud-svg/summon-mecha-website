@@ -5,6 +5,78 @@
   const { root, body, btn, link, notice, contact, field, submit, command, collection, bind, requireCustomer, evidence } = PcUI;
   const kinds = { client: t('普通咨询', 'General inquiry', '一般相談'), partner: t('合作意向', 'Partnership', '提携の相談'),
     project: t('项目咨询', 'Project inquiry', 'プロジェクト相談') };
+  function nextStep(out, ctx, item) {
+    const url = 'inquiries/' + item.ref;
+    if (item.links?.length) {
+      for (const record of item.links) {
+        const dest = record.target_kind === 'scene_request' && PcUI.has('projects')
+          ? link('/account/requests/' + record.target_ref + '/', record.target_ref) : record.target_ref;
+        out.append(notice(t('已关联', 'Linked', '連携済み'), dest, record.linked_at));
+      }
+      return;
+    }
+    if (item.area_ref && item.area_ref !== ctx.area.area_ref) {
+      out.append(notice(t('请切换至原受理服务地。', 'Please select the original service area.', '元の受付地域を選択してください。'), Pc.regionButton()));
+      return;
+    }
+    const claiming = !item.claimed;
+    const enabled = ctx.inquiries;
+    if (claiming && !enabled?.claim || !claiming && !enabled?.convert) return;
+    const form = el('form', { class: 'pc-form pc-panel', autocomplete: 'off' });
+    if (claiming && ctx.session_state !== 'authenticated') {
+      if (!PcUI.has('account') || !ctx.account?.methods?.includes('email_password')) return;
+      form.append(field(t('登录后只核对本次受理，十分钟内有效', 'Review only this receipt after sign-in, valid for ten minutes',
+        'ログイン後にこの受付のみを確認します。10分間有効です'), 'confirmation', 'checkbox', { required: true }),
+      submit(t('登录并核对', 'Sign in to review', 'ログインして確認')));
+      out.append(command(form, async (v, key) => {
+        await PcUI.send(url + '/claim-intent', { confirmation: !!v.confirmation, version: item.version }, key);
+        location.assign(PcUI.login('/account/inquiries/').href);
+      }));
+      return;
+    }
+    if (claiming && !item.ownership_proof) return;
+    if (!claiming && item.kind === 'partner') return PcUI.partnerForm?.(out, ctx, item);
+    if (!claiming && !item.requests?.length) {
+      out.append(notice(t('正式需求暂需人工核实。', 'Formal requests need a manual review here.', '正式な依頼には担当者の確認が必要です。'), contact()));
+      return;
+    }
+    const caption = claiming ? t('认领本次咨询', 'Claim this inquiry', 'この相談を引き継ぐ')
+      : t('提交正式需求', 'Submit formal request', '正式な依頼を送信');
+    form.append(el('strong', {}, caption + ' · ' + Pc.label(ctx.area)),
+      field(t('姓名', 'Name', 'お名前'), 'name', 'text', { required: true, maxlength: 100 }),
+      field(t('受理邮箱', 'Original email', '受付時のメールアドレス'), 'email', 'email', { required: true, maxlength: 254 }),
+      field(t('联系电话', 'Phone', '電話番号'), 'phone', 'tel', { required: true, maxlength: 25 }),
+      field(t('公司', 'Company', '会社名'), 'company', 'text', { maxlength: 160 }));
+    if (!claiming) {
+      form.append(field(t('正式需求所属业务', 'Service', 'サービス'), 'flow', 'select', { required: true,
+        options: Object.fromEntries(item.requests.map(r => [r.flow, PcUI.names[r.flow]])) }),
+      field(t('核对后提交的原始需求', 'Confirmed original request', '確認した依頼内容'), 'original_text', 'textarea',
+        { required: true, maxlength: 20000 }));
+    }
+    if (!claiming || item.kind === 'project') {
+      form.append(field(t('技术目标与边界', 'Technical goal and limits', '技術目標と範囲'), 'task_goal', 'textarea', { required: true, maxlength: 2000 }));
+    }
+    const rev = claiming ? enabled.consent_rev : item.requests[0].consent_version;
+    form.append(field((claiming ? t('我确认这是我的咨询，并同意绑定当前账号', 'I confirm this inquiry belongs to me and agree to link it',
+      '自分の相談であることを確認し、アカウント連携に同意します') : t('我确认正式需求并同意就此联系我',
+      'I confirm this request and agree to be contacted', '依頼内容を確認し、連絡に同意します')) + ' · ' + rev,
+    'confirmation', 'checkbox', { required: true }), submit(caption));
+    out.append(command(form, async (v, key) => {
+      const data = { version: item.version, area_ref: ctx.area.area_ref, consent_rev: rev, confirmation: !!v.confirmation,
+        facts: v.task_goal ? { task_goal: v.task_goal } : {}, contact: { name: v.name, phone: v.phone, company: v.company, email: v.email } };
+      if (claiming) data.ownership_proof = item.ownership_proof;
+      else {
+        const mapping = item.requests.find(r => r.flow === v.flow);
+        Object.assign(data, { flow: v.flow, scene_ref: mapping.scene_ref, scene_revision_ref: mapping.scene_revision_ref,
+          target_kind: 'scene_request', original_text: v.original_text });
+      }
+      const ack = await PcUI.send(url + (claiming ? '/claim' : '/convert'), data, key);
+      const confirmation = notice(claiming ? t('已绑定', 'Linked', '連携しました') : t('正式需求已受理', 'Request received', '依頼を受け付けました'),
+        ack.target_ref || ack.ref, link('/account/inquiries/' + item.ref + '/', t('查看受理详情', 'View receipt', '詳細を表示')));
+      form.replaceWith(confirmation);
+    }));
+  }
+  PcUI.inquiryNext = nextStep;
   function receipt(item, ctx, guest) {
     const out = el('article', { class: 'pc-panel' },
       el('strong', {}, kinds[item.kind], ' · ', item.status), el('p', {}, item.ref),
@@ -44,7 +116,10 @@
     if (validRef(latest)) note.append(link('/account/inquiries/' + latest + '/', t('最近一次回执', 'Latest receipt', '前回の受付票')));
     if (prepared) {
       note.append(el('strong', {}, prepared.title), el('p', {}, PcUI.names[prepared.flow]));
-      for (const [name, value] of Object.entries(prepared.facts)) if (value) note.append(el('p', {}, prepared.labels[name] || name, ' · ', String(value)));
+      for (const [name, value] of Object.entries(prepared.facts)) {
+        const entry = field(prepared.labels[name] || name, 'fact_' + name, 'text', { value, maxlength: 2000 });
+        form.append(entry);
+      }
     }
     form.append(kind, field(t('姓名', 'Name', 'お名前'), 'name', 'text', { required: true, maxlength: 100 }),
       field(t('邮箱', 'Email', 'メールアドレス'), 'email', 'email', { required: true, maxlength: 254 }),
@@ -73,7 +148,8 @@
           }
         }
         data.flow = prepared.flow;
-        data.project = { v: 1, revision: 1, original: data.message, facts: prepared.facts,
+        const facts = Object.fromEntries(Object.keys(prepared.facts).map(name => [name, v['fact_' + name]]));
+        data.project = { v: 1, revision: 1, original: data.message, facts,
           selected_ids: prepared.input ? [prepared.input.public_id] : [], customer_confirmed: true };
         data.submission_id = prepared.submission_id;
       }
@@ -99,7 +175,9 @@
       const item = await request('inquiries/' + root.dataset.ref);
       body.replaceChildren(receipt(item, ctx, !item.claimed));
     } else {
-      body.replaceChildren(collection('inquiries', {}, row => receipt(row, ctx, false)));
+      body.replaceChildren(collection('inquiries', {}, row => receipt(row, ctx, false), null, page =>
+        validRef(page.pending_ref) && notice(link('/account/inquiries/' + page.pending_ref + '/',
+          t('继续核对刚才的回执', 'Review the pending receipt', '引き継ぐ受付を確認')))));
     }
   });
 })();
