@@ -340,7 +340,51 @@ function mount(req, res, pathname) {
   return true;
 }
 
+async function publicAsset(req, res, digest, settings) {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const { snapshot } = require('./pc-public');
+  const { PUBLIC_HEADERS } = require('./security');
+  const { createHash } = require('node:crypto');
+  const deny = () => { res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end(); };
+  try {
+    const mime = snapshot(settings)?.assets.get(digest);
+    if (!mime || !/^[0-9a-f]{64}$/.test(digest)) return deny();
+    const parent = path.join(config.DATA_DIR, 'pc-media');
+    const src = path.join(parent, digest);
+    const dir = await fs.lstat(parent);
+    const st = await fs.lstat(src);
+    if (!dir.isDirectory() || !st.isFile() || st.size > 33554432 || st.size < 12) return deny();
+    const bytes = await fs.readFile(src);
+    const kind = bytes.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg'
+      : bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' ? 'image/png'
+        : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp'
+          : bytes.toString('ascii', 4, 8) === 'ftyp' ? 'video/mp4' : null;
+    const fresh = require('./pc-home').settings(req);
+    if (mime !== kind || createHash('sha256').update(bytes).digest('hex') !== digest || !fresh ||
+        snapshot(fresh)?.assets.get(digest) !== mime) return deny();
+    const headers = { ...PUBLIC_HEADERS, 'Cache-Control': 'private, no-store', 'Content-Type': kind,
+      'Content-Length': bytes.length, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff' };
+    let out = bytes;
+    if (req.headers.range) {
+      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
+      const start = range && Number(range[1]), end = Math.min((range?.[2] ? Number(range[2]) : bytes.length - 1), bytes.length - 1);
+      if (!range || start > end || start >= bytes.length) {
+        res.writeHead(416, { 'Content-Range': 'bytes */' + bytes.length }); res.end(); return;
+      }
+      out = bytes.subarray(start, end + 1);
+      headers['Content-Length'] = out.length;
+      headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + bytes.length;
+    }
+    res.writeHead(req.headers.range ? 206 : 200, headers);
+    res.end(req.method === 'HEAD' ? undefined : out);
+  } catch {
+    if (res.headersSent) res.destroy();
+    else deny();
+  }
+}
+
 module.exports = {
-  PREFIX, mount, handle, rewriteImageUrl, isPrivateAddress, ENABLED, stats, resetStats,
+  publicAsset, PREFIX, mount, handle, rewriteImageUrl, isPrivateAddress, ENABLED, stats, resetStats,
   _resetCache: function () { cache.clear(); cacheBytes = 0; },
 };

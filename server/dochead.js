@@ -167,4 +167,24 @@ function localize(html, page, lang) {
   return { html: out, changed: log.length };
 }
 
-module.exports = { localize, loadDict, signature };
+function pcMetadata(state, lang, route, title, view, index) {
+  const { escape, locales, base } = require('./pc-public');
+  if (!view.index) return '<meta name="robots" content="noindex,nofollow">';
+  const url = state.origin + base(lang) + route;
+  const schema = { '@context': 'https://schema.org', '@type': view.type, name: title, url, description: view.description };
+  if (view.specs?.length) schema.additionalProperty = view.specs.map(s => ({ '@type': 'PropertyValue', name: s.label, value: s.value }));
+  if (view.version) schema.additionalProperty = [...(schema.additionalProperty || []),
+    { '@type': 'PropertyValue', name: 'Version', value: String(view.version) }];
+  const json = JSON.stringify(schema).replace(/</g, '\\u003c');
+  return '<meta name="robots" content="' + (index ? 'index,follow' : 'noindex,follow') + '">'
+    + '<meta name="description" content="' + escape(view.description.slice(0, 240)) + '">'
+    + '<link rel="canonical" href="' + escape(url) + '">'
+    + [...locales, 'x-default'].map(code => '<link rel="alternate" hreflang="' + (code === 'zh' ? 'zh-CN' : code)
+      + '" href="' + escape(state.origin + base(code === 'x-default' ? 'zh' : code) + route) + '">').join('')
+    + '<meta property="og:title" content="' + escape(title) + '"><meta property="og:url" content="' + escape(url) + '">'
+    + '<meta property="og:description" content="' + escape(view.description.slice(0, 240)) + '">'
+    + '<meta property="og:type" content="website"><meta name="pc-revision" content="' + state.revision + '">'
+    + '<script type="application/ld+json">' + json + '</script>';
+}
+
+module.exports = { pcMetadata, localize, loadDict, signature };

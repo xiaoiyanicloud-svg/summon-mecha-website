@@ -32,4 +32,36 @@ function isPublicStatic(p) {
   return PUBLIC_ASSET_EXT.has(path.extname(rel).toLowerCase());
 }
 
-module.exports = { PUBLIC_HTML, PUBLIC_ROOT, PUBLIC_ASSET_EXT, isPublicStatic };
+function pcIndex(req, res, pathname) {
+  const media = /^\/media\/pc\/([a-f0-9]{64})$/.exec(pathname);
+  if (!media && !['/products-sitemap.xml', '/robots.txt', '/llms.txt', '/llms-full.txt'].includes(pathname)) return false;
+  if (!['GET', 'HEAD'].includes(req.method) || req.url.split('?')[0] !== pathname) return false;
+  const settings = require('./pc-home').settings(req);
+  if (!settings?.publication) return false;
+  if (media) {
+    require('./media-proxy').publicAsset(req, res, media[1], settings);
+    return true;
+  }
+  const { send } = require('./http');
+  try {
+    const pub = require('./pc-public');
+    const state = pub.snapshot(settings);
+    const map = state.origin + '/products-sitemap.xml';
+    const isMap = pathname === '/products-sitemap.xml';
+    let body;
+    if (isMap) body = pub.sitemap(state, settings);
+    else {
+      body = require('node:fs').readFileSync(path.join(__dirname, '..', pathname.slice(1)), 'utf8').trimEnd();
+      body += pathname === '/robots.txt' ? '\nSitemap: ' + map + '\n'
+        : '\n\n- [SUMMON MECHA technical catalog](' + state.origin + '/products/)\n- [Product sitemap](' + map + ')\n';
+    }
+    send(res, 200, req.method === 'HEAD' ? '' : body, { 'Cache-Control': 'no-store',
+      'Content-Type': isMap ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8' });
+  } catch {
+    if (pathname !== '/products-sitemap.xml') return false;
+    send(res, 503, { error: 'unavailable' }, { 'Cache-Control': 'no-store' });
+  }
+  return true;
+}
+
+module.exports = { pcIndex, PUBLIC_HTML, PUBLIC_ROOT, PUBLIC_ASSET_EXT, isPublicStatic };

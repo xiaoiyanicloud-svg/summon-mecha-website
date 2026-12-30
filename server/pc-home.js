@@ -12,7 +12,7 @@ function settings(req) {
     const js = asset('js/pc-context.js');
     const css = asset('css/pc-context.css');
     const key = ['catalog', ...enabled, js.slice(-12), css.slice(-12)].join('-');
-    return { key, enabled, js, css };
+    return { key, enabled, js, css, origin: config.origin.origin, publication: config.pages.publication };
   } catch (e) {
     return null;
   }

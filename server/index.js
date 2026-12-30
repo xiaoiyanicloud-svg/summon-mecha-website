@@ -198,6 +198,7 @@ function route(req, res) {
       });
   }
 
+  if (require('./public').pcIndex(req, res, pathname)) return;
   if (mediaProxy.mount(req, res, pathname) || require('./advisor').mount(req, res, pathname)) return;
 
   if (pathname.startsWith('/api/')) {

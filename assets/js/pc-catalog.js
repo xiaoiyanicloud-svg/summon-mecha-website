@@ -20,7 +20,7 @@
   };
   function card(item, remember, flow) {
     if (!validRef(item.public_id) || !item.title) return null;
-    const route = catalog + item.public_id + '/' + (flow ? '?flow=' + flow : '');
+    const route = catalog + item.public_id + '/?view=market' + (flow ? '&flow=' + flow : '');
     const anchor = link(route, item.title, 'pc-title');
     anchor.id = 'pc-product-' + item.public_id;
     if (remember) anchor.addEventListener('click', () => remember(anchor.id));

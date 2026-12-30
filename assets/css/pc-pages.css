@@ -100,3 +100,8 @@
   .pc-crumb { gap: 7px; }
   .pc-crumb > * + *::before { margin-right: 7px; }
 }
+
+#pc-public .pc-cards { margin: 22px 0; list-style: none; }
+#pc-public .pc-cards img, #pc-public .pc-cards video { width: 100%; max-height: 36vh; object-fit: contain; }
+#pc-public .pc-cards a { display: block; padding: 18px; border: 1px solid var(--hair); border-radius: 14px; }
+.pc-public-copy { margin-bottom: 26px; }

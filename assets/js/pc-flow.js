@@ -117,7 +117,7 @@
         const choices = item.variants.filter(v => v.flow === flow && v.mode === ctx.area.mode);
         if (!choices.length) variant.add(new Option(unknown, ''));
         choices.forEach(v => variant.add(new Option(v.label, v.offer_ref)));
-        spec.replaceChildren(el('p', {}, item.summary), link('/products/' + id + '/?flow=' + flow, t('查看规格', 'Specifications', '仕様を表示')),
+        spec.replaceChildren(el('p', {}, item.summary), link('/products/' + id + '/?view=market&flow=' + flow, t('查看规格', 'Specifications', '仕様を表示')),
           ...item.compatibility.map(s => el('p', {}, s)));
         check.disabled = false;
         changed();

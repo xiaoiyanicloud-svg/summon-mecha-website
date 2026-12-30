@@ -65,6 +65,7 @@
       heading.textContent = root.querySelector('[aria-current="page"]').textContent;
     });
     Pc.subscribe((ctx, reason) => {
+      document.getElementById('pc-public').hidden = !!ctx;
       if (!ctx) { body.replaceChildren(locationPrompt(reason)); return; }
       const at = Pc.epoch;
       body.replaceChildren(pending());
