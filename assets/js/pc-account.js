@@ -161,6 +161,15 @@
         for (const [field, label] of Object.entries(parts)) pane.append(el('p', {}, label, ' · ',
           money({ ...order.totals, amount_minor: order.totals[field] })));
       }
+      if (order.shipment) {
+        const { carrier, tracking_no, schedule } = order.shipment;
+        const start = new Date(schedule.start_at), end = new Date(schedule.end_at);
+        const block = el('section', { class: 'pc-panel' }, el('h3', {}, t('交付安排', 'Delivery', 'お届け予定')),
+          el('p', {}, start.toLocaleString(Pc.locale()), ' — ', end.toLocaleString(Pc.locale()), ' · ',
+            t('浏览器当地时间', 'Browser local time', 'ブラウザーの現地時間')));
+        if (tracking_no) block.append(el('p', {}, carrier, ' · ', tracking_no));
+        pane.append(block);
+      }
       if (order.delivery) pane.append(el('p', {}, [order.delivery.country, order.delivery.city, order.delivery.phone].filter(Boolean).join(' · ')));
       for (const line of order.lines) {
         pane.append(el('div', { class: 'pc-panel' }, line.title, ' × ', String(line.quantity), ' · ', money(line.total),
