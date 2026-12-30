@@ -68,6 +68,9 @@ function page(route, lang, settings, t) {
     const item = /^\/account\/inquiries\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/$/.exec(route);
     if (item) return { key: 'inquiry', ref: item[1], title: t('受理详情', 'Receipt', '受付詳細'), scripts: ['pc-inquiries'] };
   }
+  if (has('checkout') && has('account') && route === '/checkout/') {
+    return { key: 'checkout', title: t('核对订单', 'Review order', '注文の確認'), scripts: ['pc-checkout'] };
+  }
   if (!has('catalog')) return null;
   const descriptions = {
     rent: t('按现场日期核实机型、人员、运输与布撤场条件。查询不会锁定档期。',

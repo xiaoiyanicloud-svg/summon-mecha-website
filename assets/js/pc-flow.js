@@ -97,6 +97,10 @@
         if (v[name]) lines.push(...row(title, type === 'select' ? options[v[name]] : v[name]));
       }
       summary.replaceChildren(el('dl', { class: 'pc-spec' }, lines));
+      const variantInfo = selected?.variants?.find(row => row.offer_ref === v.variant);
+      if (flow === 'parts' && variantInfo?.fit) summary.append(el('p', {},
+        t('可核验的机型、硬件与接口', 'Verified model, hardware and interface', '確認対象の機種、ハードウェア、接続仕様'),
+        ' · ', [variantInfo.fit.model, variantInfo.fit.hardware, variantInfo.fit.interfaces].join(' · ')));
       PcUI.flowInput?.({ flow, ctx, v, extra, selected });
     }
     form.oninput = changed;
@@ -115,7 +119,9 @@
         selected = item;
         product.selectedOptions[0].textContent = item.title;
         const choices = item.variants.filter(v => v.flow === flow && v.mode === ctx.area.mode);
+        variant.required = choices.length > 1;
         if (!choices.length) variant.add(new Option(unknown, ''));
+        if (variant.required) variant.add(new Option(t('请选择规格', 'Select a variant', '仕様を選択'), ''));
         choices.forEach(v => variant.add(new Option(v.label, v.offer_ref)));
         spec.replaceChildren(el('p', {}, item.summary), link('/products/' + id + '/?view=market&flow=' + flow, t('查看规格', 'Specifications', '仕様を表示')),
           ...item.compatibility.map(s => el('p', {}, s)));
@@ -151,6 +157,8 @@
       for (const k of ['firmware', 'task_goal', 'device_ref']) if (v[k]) plan[k] = v[k];
       const input = { public_id: selected.public_id, plan };
       const choice = selected.variants.find(item => item.offer_ref === v.variant && item.flow === flow);
+      if (flow === 'parts' && choice?.fit &&
+          ['model', 'hardware', 'interfaces'].every(k => choice.fit[k] === v[k]?.trim())) plan.model_ref = choice.fit.model_ref;
       answer.replaceChildren(pending());
       try {
         if (choice) {

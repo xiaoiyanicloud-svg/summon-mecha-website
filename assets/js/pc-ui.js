@@ -85,6 +85,10 @@
   const values = form => Object.fromEntries(new FormData(form));
   function errorText(e) {
     const messages = {
+      RECONFIRM_REQUIRED: t('供应、价格或有效期已变化，请重新核价。', 'Terms or validity changed. Get a new preview.', '条件または期限が変わりました。再計算してください。'),
+      SPLIT_REQUIRED: t('此组合无法一起结算，请分开选择。', 'These items need separate orders.', 'この組み合わせは別々にご注文ください。'),
+      AREA_MISMATCH: t('地址与服务地不一致。', 'Address and service area do not match.', '住所と提供地域が異なります。'),
+      PAYMENT_UNAVAILABLE: t('暂时无法收款，请联系顾问。', 'Payment is unavailable. Please contact us.', '現在お支払いを利用できません。お問い合わせください。'),
       PROJECT_REVIEW_REQUIRED: t('需求、服务条件或参考资料有更新，请重新核对并同意。', 'Requirements, terms or sources changed. Review and confirm again.', 'ご要望、提供条件または資料が変わりました。もう一度ご確認ください。'),
       SUBMISSION_CONFLICT: t('该版本已有回执，请先查询。', 'Check the existing receipt for this revision.', 'この版の受付票をご確認ください。'),
       STATE_CONFLICT: t('记录已变更或验证已失效，请刷新后核对。', 'The record changed or verification expired. Refresh to check.', '情報が変更されたか確認期限が切れました。再読み込みしてください。'),
@@ -251,6 +255,40 @@
       else alert(t('浏览器无法暂存本次选择。', 'This browser cannot save your selection.', '選択内容を保存できません。'));
     }, 'pc-btn pc-primary');
   }
-  PcUI.flowAction = inquiryAction;
+  const cartKey = 'sm-pc-checkout-v1';
+  const cartScope = ctx => [ctx.region, ctx.market, ctx.area.area_ref, ctx.area.mode].join('.');
+  function selection(ctx) {
+    const stored = Pc.storage.read(cartKey);
+    if (stored?.until > Date.now() && stored.scope === cartScope(ctx) &&
+        stored.items?.length && ctx.checkout_flows?.includes(stored.flow)) return stored;
+    return null;
+  }
+  document.addEventListener('pc:logout', () => Pc.storage.write(cartKey, null));
+  document.addEventListener('pc:reset', e => { if (e.detail === 'change') Pc.storage.write(cartKey, null); });
+  PcUI.selection = selection;
+  PcUI.storeSelection = data => Pc.storage.write(cartKey, data);
+  PcUI.flowAction = payload => {
+    const { ctx, flow, v, input, selected, decision } = payload;
+    if (!has('checkout') || !has('account') || !ctx.checkout_flows?.includes(flow) ||
+        !decision.allowed_actions?.includes('preview') || !input.offer_ref) return inquiryAction(payload);
+    const variant = selected.variants.find(x => x.offer_ref === input.offer_ref);
+    if (!variant || (flow === 'parts' && !variant.fit)) return contact();
+    if (flow === 'parts' && v.kit?.trim()) return notice(t('文字套件请交顾问逐项核实。在线核价可清空此栏后逐件添加。',
+      'Contact us about custom kit lists, or clear the list and add verified parts one by one.',
+      'セット内容は担当者が確認します。オンラインでは欄を空にして部品を一つずつ追加してください。'), contact());
+    return btn(t('核对订单明细', 'Review order', '注文内容を確認'), () => {
+      if (Pc.context !== ctx) return;
+      const row = { offer_ref: input.offer_ref, variant_ref: input.variant_ref, quantity: input.plan.quantity,
+        title: selected.title, label: variant.label, public_id: input.public_id, plans: variant.plans || [] };
+      if (flow === 'parts') row.compatibility = variant.fit;
+      const before = selection(ctx);
+      const items = before?.flow === flow && flow !== 'rent'
+        ? before.items.filter(x => x.public_id !== row.public_id) : [];
+      const data = { flow, scope: cartScope(ctx), items: [...items, row], until: Date.now() + 1200000 };
+      if (flow === 'rent') Object.assign(data, { start_on: input.plan.start_on, duration_days: input.plan.duration_days });
+      if (PcUI.storeSelection(data)) location.assign(prefix() + '/checkout/');
+      else alert(t('无法暂存选择。', 'Unable to save your selection.', '選択を保存できません。'));
+    }, 'pc-btn pc-primary');
+  };
 
 })();
