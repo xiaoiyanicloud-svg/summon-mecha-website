@@ -133,7 +133,7 @@
     return form;
   }
   const send = (route, data, key, method = 'POST') => Pc.request(route, {}, { body: data, key, method });
-  const navigation = new Set(['/account/', '/account/assets/', '/account/orders/', '/checkout/', '/products/', '/inquiries/new/']);
+  const navigation = new Set(['/account/', '/account/assets/', '/account/orders/', '/account/tickets/', '/checkout/', '/products/', '/inquiries/new/']);
   function login(next) {
     const target = navigation.has(next) ? '?next=' + encodeURIComponent(next) : '';
     return link('/account/login/' + target, t('登录', 'Sign in', 'ログイン'), 'pc-btn pc-primary');

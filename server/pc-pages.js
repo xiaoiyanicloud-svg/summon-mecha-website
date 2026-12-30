@@ -84,6 +84,13 @@ function page(route, lang, settings, t) {
   if (has('checkout') && has('account') && route === '/checkout/') {
     return { key: 'checkout', title: t('核对订单', 'Review order', '注文の確認'), scripts: ['pc-checkout'] };
   }
+  if (has('account') && has('tickets')) {
+    const m = /^\/account\/tickets\/(?:(?:(device|project)\/)?([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/)?$/.exec(route);
+    if (m && (m[1] !== 'project' || has('projects'))) return {
+      key: m[1] ? 'ticket-' + m[1] : m[2] ? 'ticket' : 'tickets', ref: m[2], scripts: ['pc-tickets'],
+      title: m[1] ? t('申请现场服务', 'Request on-site service', '現地サービス依頼') : t('服务工单', 'Service tickets', '保守チケット')
+    };
+  }
   if (!has('catalog')) return null;
   const descriptions = {
     rent: t('按现场日期核实机型、人员、运输与布撤场条件。查询不会锁定档期。',

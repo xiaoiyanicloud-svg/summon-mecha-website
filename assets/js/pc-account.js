@@ -224,6 +224,8 @@
     if (item.kind === 'devices' && item.ownership === 'confirmed') {
       card.append(el('p', {}, t('已核实归属', 'Ownership confirmed', '所有権確認済み'), ' · ', item.region, ' · ', item.model,
         ' · ', item.firmware, ' · ', item.valid_to));
+      if (has('tickets')) card.append(link('/account/tickets/device/' + item.ref + '/',
+        t('申请设备运维', 'Request device service', '機器保守を依頼')));
       if (has('entitlements')) card.append(link('/account/assets/?kind=entitlements', types.entitlements));
     } else if (item.kind === 'devices' && item.ownership === 'review_required') {
       card.append(el('p', {}, t('需人工复核归属，新授权暂停。', 'Ownership review required. New grants paused.', '所有権を要確認。新規許可を停止中です。')));
@@ -243,6 +245,7 @@
       const href = key === 'orders' ? '/account/orders/' : '/account/assets/?kind=' + key;
       nav.append(link(href, name + ' · ' + me.asset_counts[key]));
     }
+    if (has('tickets')) nav.append(link('/account/tickets/', t('服务工单', 'Service tickets', '保守チケット')));
     if (has('projects')) nav.append(link('/account/requests/', t('需求与项目', 'Requests and projects', '依頼とプロジェクト')));
     if (has('inquiries')) nav.append(link('/account/inquiries/', t('我的询盘', 'Inquiries', 'お問い合わせ')));
     if (ctx.account.methods.includes('link')) nav.append(link('/account/link/', t('验证新邮箱', 'Verify new email', '新しいメールを認証')));

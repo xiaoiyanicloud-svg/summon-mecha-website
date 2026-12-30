@@ -83,6 +83,26 @@
       ...requirements[flow].map(control), extra, check);
     body.replaceChildren(el('div', { class: 'pc-split' }, form, el('aside', { class: 'pc-aside' },
       el('h2', {}, t('需求摘要', 'Summary', '選択内容')), summary, answer, contact())));
+    if (flow === 'support' && PcUI.has('account')) {
+      const routes = el('nav', { class: 'pc-tools' });
+      const follow = () => {
+        const route = form.elements.route.value;
+        routes.replaceChildren();
+        if (route === 'order' && PcUI.has('orders')) routes.append(link('/account/orders/',
+          t('从原订单发起售后', 'Get help with an order', '注文からサポートを依頼')));
+        if (route === 'device' && PcUI.has('tickets')) routes.append(link('/account/tickets/',
+          t('选择设备或跟进工单', 'Choose a device or track a ticket', '機器選択・保守状況')));
+        if (route === 'project' && PcUI.has('projects')) routes.append(link('/account/requests/',
+          t('查看已有项目', 'Existing projects', '既存プロジェクト')));
+        if (route === 'project' && PcUI.has('inquiries')) routes.append(link('/inquiries/new/',
+          t('提交新项目咨询', 'Ask about a new project', '新規案件を相談')));
+        if (route === 'presale') routes.append(contact());
+        check.hidden = routes.childElementCount > 0 && ['order', 'device'].includes(route);
+      };
+      form.elements.route.after(routes);
+      form.elements.route.addEventListener('change', follow);
+      follow();
+    }
     if (flow === 'skills' && PcUI.has('entitlements')) {
       form.elements.quantity.readOnly = true;
       if (ctx.session_state === 'authenticated') {
@@ -180,7 +200,7 @@
     }
     form.onsubmit = async e => {
       e.preventDefault();
-      if (!selected || check.disabled || product.value !== selected.public_id) return;
+      if (check.hidden || !selected || check.disabled || product.value !== selected.public_id) return;
       const id = ++revision;
       const v = values();
       const plan = { flow, quantity: Number(v.quantity), area_ref: ctx.area.area_ref, mode: ctx.area.mode };

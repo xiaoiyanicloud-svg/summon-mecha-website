@@ -141,6 +141,8 @@
   function project(ctx, row) {
     const nav = el('nav', { class: 'pc-account-nav' }, back(), link(path(row.request_ref), t('原始需求', 'Request', '依頼')),
       link(quotePath(row.quote_ref), t('正式报价', 'Quote', '見積')));
+    if (PcUI.has('tickets')) nav.append(link('/account/tickets/project/' + row.ref + '/',
+      t('项目现场服务', 'On-site project service', 'プロジェクト現地サービス')));
     for (const [index, ref] of row.order_refs.entries()) nav.append(link('/account/orders/' + ref + '/',
       t('订单', 'Order', '注文') + ' ' + (index + 1)));
     const main = el('section', { class: 'pc-stack' }, el('h2', {}, row.display_no),
