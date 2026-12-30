@@ -84,4 +84,89 @@
     if (e.key === 'Escape' && menu?.getAttribute('aria-expanded') === 'true') { menu.click(); menu.focus(); }
   });
   window.PcUI = { root, body, heading, available, names, link, contact, btn, pending, problem, notice, bind, money, price, media, service };
+  const flags = new Set(root.dataset.features.split(',').filter(Boolean));
+  const has = key => flags.has(key);
+  const submit = title => el('button', { type: 'submit', class: 'pc-btn pc-primary' }, title);
+  function field(label, name, type = 'text', attrs = {}) {
+    const props = { name, ...attrs };
+    let input;
+    if (type === 'textarea') input = el('textarea', props);
+    else if (type === 'select') {
+      const { options, ...base } = props;
+      input = el('select', base, Object.entries(options).map(([k, v]) => new Option(v, k)));
+    } else input = el('input', { type, ...props });
+    return type === 'checkbox' ? el('label', { class: 'pc-check' }, input, label) : el('label', {}, label, input);
+  }
+  const values = form => Object.fromEntries(new FormData(form));
+  function errorText(e) {
+    const messages = {
+      STATE_CONFLICT: t('记录已变更或验证已失效，请刷新后核对。', 'The record changed or verification expired. Refresh to check.', '情報が変更されたか確認期限が切れました。再読み込みしてください。'),
+      IDEMPOTENCY_CONFLICT: t('这项操作的内容有变化，请先核对原结果。', 'This request has changed. Check the original result first.', '内容が変更されました。先に元の結果をご確認ください。'),
+      AUTH_FAILED: t('登录未成功，请核对账号或联系人工核验。', 'Sign-in failed. Check your details or contact support.', 'ログインできません。入力内容をご確認いただくか、お問い合わせください。'),
+      AUTH_REQUIRED: t('请先登录', 'Sign in first', '先にログインしてください'),
+      SESSION_EXPIRED: t('会话已失效，请重新登录', 'Your session expired. Sign in again.', 'セッションが切れました。再度ログインしてください。'),
+      RATE_LIMITED: t('操作频繁，请稍后重试。', 'Too many attempts. Try again later.', 'しばらくしてから再試行してください。'),
+      VALIDATION_FAILED: t('请核对填写内容。', 'Check the information you entered.', '入力内容をご確認ください。'),
+      FEATURE_DISABLED: t('该服务暂未开放。', 'This service is not available yet.', 'このサービスはまだ利用できません。')
+    };
+    return messages[e.code] || t('未能确认结果，请先查询或按原内容重试。',
+      'No result confirmed. Check the status or retry without changes.', '結果を確認できません。状況を確認するか同じ内容で再試行してください。');
+  }
+  function command(form, run, feedback) {
+    let busy = false, key;
+    const info = feedback || el('div', { role: 'status' });
+    if (!feedback) form.append(info);
+    form.addEventListener('input', () => { if (!busy) key = null; });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy || !form.isConnected) return;
+      busy = true;
+      key ||= crypto.randomUUID();
+      const at = Pc.epoch;
+      const valuesNow = values(form);
+      const inputs = Array.from(form.elements).filter(control => !control.disabled);
+      inputs.forEach(control => { control.disabled = true; });
+      info.replaceChildren(pending());
+      try {
+        const message = await run(valuesNow, key, info);
+        if (at === Pc.epoch && message !== undefined) info.replaceChildren(message);
+        key = null;
+      } catch (e) {
+        if (at === Pc.epoch) info.replaceChildren(notice(errorText(e), e.status === 401 && has('account') &&
+          link('/account/login/', t('登录', 'Sign in', 'ログイン')), contact()));
+      } finally {
+        inputs.forEach(control => { control.disabled = false; });
+        busy = false;
+      }
+    });
+    return form;
+  }
+  const send = (route, data, key, method = 'POST') => Pc.request(route, {}, { body: data, key, method });
+  const navigation = new Set(['/account/', '/account/assets/', '/account/orders/', '/checkout/', '/products/', '/inquiries/new/']);
+  function login(next) {
+    const target = navigation.has(next) ? '?next=' + encodeURIComponent(next) : '';
+    return link('/account/login/' + target, t('登录', 'Sign in', 'ログイン'), 'pc-btn pc-primary');
+  }
+  function requireCustomer(ctx, next = '/account/') {
+    if (ctx.session_state === 'authenticated') return true;
+    body.replaceChildren(notice(errorText({ code: 'AUTH_REQUIRED' }), has('account') && login(next), contact()));
+    return false;
+  }
+  Pc.subscribe(ctx => {
+    const bar = root.querySelector('.pc-top .pc-tools');
+    bar.querySelector('.pc-identity')?.remove();
+    if (!ctx || !has('account')) return;
+    const group = el('span', { class: 'pc-tools pc-identity' });
+    if (ctx.session_state === 'authenticated') {
+      const form = el('form', {}, el('button', { type: 'submit', class: 'pc-link' }, t('退出', 'Sign out', 'ログアウト')));
+      command(form, async () => {
+        await send('auth/logout', {});
+        document.dispatchEvent(new CustomEvent('pc:logout'));
+        location.replace(prefix() + '/products/');
+      });
+      group.append(link('/account/', t('客户中心', 'My account', 'マイページ')), form);
+    } else if (ctx.account?.methods?.includes('email_password')) group.append(login());
+    bar.append(group);
+  });
+  Object.assign(window.PcUI, { has, submit, field, values, errorText, command, send, login, requireCustomer, navigation });
 })();

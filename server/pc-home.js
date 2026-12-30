@@ -4,21 +4,24 @@ const { asset } = require('./pc-assets');
 const flows = ['rent', 'buy', 'skills', 'develop', 'parts', 'support'];
 
 // 首页只消费公开开关。地区、Cookie 和经营数据都不能进入 HTML 共享缓存。
-function settings(req) {
+function settings(req, standalone = false) {
   try {
     const config = require('./pc-gateway').readMap();
-    if (!config || req.headers.host !== config.origin.host || config.pages?.catalog !== true) return null;
-    const enabled = flows.filter(flow => config.pages.services?.[flow] === true);
+    if (!config || req.headers.host !== config.origin.host || !config.pages || (!standalone && config.pages.catalog !== true)) return null;
+    const features = ['catalog', 'account', 'inquiries', 'advisor', 'checkout', 'orders', 'projects', 'entitlements', 'tickets']
+      .filter(name => config.pages[name] === true);
+    const enabled = flows.filter(flow => features.includes('catalog') && config.pages.services?.[flow] === true);
     const js = asset('js/pc-context.js');
     const css = asset('css/pc-context.css');
     const key = ['catalog', ...enabled, js.slice(-12), css.slice(-12)].join('-');
-    return { key, enabled, js, css, origin: config.origin.origin, publication: config.pages.publication };
+    return { key, features, enabled, js, css, origin: config.origin.origin, publication: config.pages.publication };
   } catch (e) {
     return null;
   }
 }
 
 function transform(html, options) {
+  if (!options.features.includes('catalog')) return html;
   const lang = /<html\b[^>]*\bdata-lang="(en|ja|zh)"/.exec(html)?.[1] || 'zh';
   const prefix = lang === 'zh' ? '' : '/' + lang;
   const title = { zh: '产品中心', en: 'Products', ja: '製品一覧' }[lang];

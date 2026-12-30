@@ -40,6 +40,17 @@ function layout(lang, route, settings) {
 }
 
 function page(route, lang, settings, t) {
+  const has = key => settings.features.includes(key);
+  if (has('account')) {
+    const auth = {
+      '/account/login/': ['email_password', t('登录', 'Sign in', 'ログイン')],
+      '/account/register/': ['register', t('注册', 'Register', '新規登録')],
+      '/account/recover/': ['reset', t('找回密码', 'Recover password', 'パスワード再設定')],
+      '/account/link/': ['link', t('验证新邮箱', 'Verify new email', '新しいメールを認証')]
+    }[route];
+    if (auth) return { key: 'identity', ref: auth[0], title: auth[1], scripts: ['pc-identity'] };
+  }
+  if (!has('catalog')) return null;
   const descriptions = {
     rent: t('按现场日期核实机型、人员、运输与布撤场条件。查询不会锁定档期。',
       'Check equipment, staffing, transport and setup for your dates. A check does not reserve a slot.',
@@ -85,9 +96,9 @@ function render(lang, route, settings, view, t) {
     + '<title>' + title + ' | SUMMON MECHA</title>' + view.meta
     + styles.map(s => '<link rel="stylesheet" href="' + asset('css/' + s + '.css') + '">').join('')
     + '</head><body class="pc-site">' + header + '<main id="main" class="pc" data-page="' + view.key
-    + '" data-ref="' + esc(view.ref || '') + '" data-flows="' + settings.enabled.join(',') + '">'
+    + '" data-ref="' + esc(view.ref || '') + '" data-features="' + settings.features.join(',') + '" data-flows="' + settings.enabled.join(',') + '">'
     + '<div class="pc-top"><nav class="pc-crumb"><a href="' + base + '/">' + t('首页', 'Home', 'ホーム') + '</a>'
-    + (view.key !== 'catalog' ? '<a href="' + base + '/products/">' + t('产品中心', 'Products', '製品一覧') + '</a>' : '')
+    + (settings.features.includes('catalog') && view.key !== 'catalog' ? '<a href="' + base + '/products/">' + t('产品中心', 'Products', '製品一覧') + '</a>' : '')
     + '<span aria-current="page">' + title + '</span></nav><div class="pc-tools">'
     + '<button type="button" class="pc-area-button" data-pc-location aria-haspopup="dialog">'
     + t('选择服务地', 'Choose an area', '地域を選択') + '</button></div></div>'
@@ -99,12 +110,12 @@ function render(lang, route, settings, view, t) {
 }
 
 function handle(req, res, pathname) {
-  const match = /^\/(?:(en|ja)\/)?((?:products|services)\/.*)$/.exec(pathname);
+  const match = /^\/(?:(en|ja)\/)?((?:products|services|account|inquiries|checkout)\/.*)$/.exec(pathname);
   if (!match || req.url.split('?')[0] !== pathname) return false;
   const lang = match[1] || 'zh';
   const route = '/' + match[2];
   const t = (...values) => values[langs.indexOf(lang)];
-  const settings = home.settings(req);
+  const settings = home.settings(req, true);
   const view = settings && page(route, lang, settings, t);
   if (!view) return false;
   const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store',

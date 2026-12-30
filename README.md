@@ -1240,3 +1240,5 @@ PC 产品目录仅匹配三语 /products/ 和小写公开 UUID 的详情路径�
 审核后将 M 的首次 web_publish 候选收集到只读 DATA_DIR/pc-public.json，顶层为 schema（1）、revision（正整数）、items（最多 15000 个公开条目或撤回记录）。拒绝重复路径、重放回执和多跳旧址。pages.publication 固定 revision 和原文件的 SHA-256 小写十六进制 sha256。pc-public-status.json 须带相同的 revision、sha256、最多五分钟有效的 UTC expires、紧急撤回的公开或机型 UUID 数组 withdrawn、媒体摘要数组 blocked_media。先撤回再换版，旧状态过期不得重用。
 
 pc-media/摘要 只接受本地只读文件，单件最多 32 MiB。拒绝外部 URL、符号链接、不匹配的授权、格式或摘要。/products-sitemap.xml 与原 sitemap.xml 分离，技术页每页最多 48 项。筛选条件、区域专用入口和私人页面不进入索引。回退先撤销 pages.publication 及相关业务开关。
+
+pages.account 独立控制账户页。登录方式以当前区域返回的 account.methods 为准。关闭目录时仍可保留登录、已受理单据、售后和历史服务入口。/account/ 及其子页面禁止公共缓存或收录，密码和验证凭据仅随本次同源请求发送。

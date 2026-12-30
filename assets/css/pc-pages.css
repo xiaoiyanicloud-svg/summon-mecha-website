@@ -105,3 +105,8 @@
 #pc-public .pc-cards img, #pc-public .pc-cards video { width: 100%; max-height: 36vh; object-fit: contain; }
 #pc-public .pc-cards a { display: block; padding: 18px; border: 1px solid var(--hair); border-radius: 14px; }
 .pc-public-copy { margin-bottom: 26px; }
+
+.pc .pc-check { display: flex; align-items: start; gap: 10px; }
+.pc-check input { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.pc-identity form { display: inline-flex; align-items: center; flex-wrap: wrap; }
+.pc-form .pc-btn { justify-self: start; }

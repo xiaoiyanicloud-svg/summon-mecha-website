@@ -217,7 +217,7 @@ function route(req, res) {
     res.setHeader('Allow', 'GET, HEAD');
     return send(res, 405, { error: 'method not allowed' });
   }
-  if (/^\/(?:(?:en|ja)\/)?(?:products|services)\//.test(pathname) && require('./pc-pages').handle(req, res, pathname)) return;
+  if (/^\/(?:(?:en|ja)\/)?(?:products|services|account|inquiries|checkout)\//.test(pathname) && require('./pc-pages').handle(req, res, pathname)) return;
   staticServer.serveStatic(req, res, pathname);
 }
 
