@@ -3,6 +3,10 @@
   const { el, t, money, request, validRef } = Pc;
   const { notice, contact, btn, field, command, send, submit, link, evidence, errorText } = PcUI;
   const words = {
+    deposit: t('另付押金', 'Separate deposit', '別途保証金'),
+    payment: t('订单应付', 'Order payment', '注文金額'),
+    unknown: t('银行结果待核对，请勿重复付款。', 'Checking the payment. Do not pay again.', '結果を確認中です。再度支払わないでください。'),
+    failed: t('未收款，请刷新订单。', 'Not collected. Refresh your order.', '未入金です。注文を更新してください。'),
     corporate: t('对公转账', 'Bank transfer', '法人振込'),
     awaiting_transfer: t('等待转账登记', 'Awaiting transfer notice', '振込情報の登録待ち'),
     reviewing: t('正在复核到账', 'Under review', '入金確認中'),
@@ -59,6 +63,11 @@
       target.replaceChildren(el('h3', {}, words[status] || status), el('strong', {}, money(result.amount)),
         el('div', { class: 'pc-tools' }, btn(again, refresh), link('/account/orders/' + order.ref + '/',
           t('刷新订单', 'Refresh order', '注文を更新'))));
+      if (result.part) target.prepend(el('p', {}, words[result.part]));
+      if (result.part === 'payment' && status === 'confirmed' && order.deposits.length) {
+        target.append(notice(t('货款已确认。请刷新订单核对另付押金。', 'Payment confirmed. Refresh the order to review the separate deposit.',
+          '入金を確認しました。注文を更新して別途保証金をご確認ください。')));
+      }
       const action = result.next_action;
       if (status === 'awaiting_transfer' && action?.type === 'transfer' && action.order_ref === order.ref) {
         const account = action.account;
@@ -80,6 +89,10 @@
     }
     if (validRef(ref)) refresh();
     else if (order.allowed_actions.includes('payment')) {
+      if (order.payment_part) {
+        const due = order.payment_part === 'deposit' ? order.totals.deposit_separate_minor : order.totals.order_due_minor;
+        target.append(el('p', {}, words[order.payment_part], ' · ', money({ ...order.totals, amount_minor: due })));
+      }
       for (const method of order.payment_methods || []) {
         const form = el('form', {}, submit(words[method] || method));
         target.append(command(form, async (_, key) => {
