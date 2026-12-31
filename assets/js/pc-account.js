@@ -299,8 +299,17 @@
       }
       if (order.invoice_preference === 'registered') pane.append(notice(t('已登记发票需求，开具情况待核实。',
         'Invoice request recorded. Issuance is pending verification.', '請求書の希望を登録しました。発行状況は確認中です。')));
-      for (const d of order.deposits) pane.append(el('p', {}, t('另付押金', 'Separate deposit', '別途保証金'), ' ', money(d.amount),
-        ' · ', d.returned ? t('退还已核实', 'Return confirmed', '返金確認済み') : paid[d.confirmed ? 'confirmed' : 'unconfirmed']));
+      for (const d of order.deposits) {
+        const settlement = d.settlement;
+        const state = settlement?.state === 'reconciling' ? t('押金核对中', 'Deposit under review', '保証金確認中')
+          : settlement?.state === 'settled' ? t('押金已结清', 'Deposit settled', '保証金精算済み')
+          : d.returned ? t('退还已核实', 'Return confirmed', '返金確認済み') : paid[d.confirmed ? 'confirmed' : 'unconfirmed'];
+        pane.append(el('p', {}, t('另付押金', 'Separate deposit', '別途保証金'), ' ', money(d.amount), ' · ', state));
+        if (settlement?.balance) pane.append(el('dl', { class: 'pc-spec' },
+          el('dt', {}, t('已扣押金', 'Deductions', '保証金からの控除額')), el('dd', {}, money(settlement.deducted)),
+          el('dt', {}, t('已退押金', 'Deposit refunded', '返金済み保証金')), el('dd', {}, money(settlement.refunded)),
+          el('dt', {}, t('押金余额', 'Deposit balance', '保証金残高')), el('dd', {}, money(settlement.balance))));
+      }
       pane.append(el('strong', {}, money(order.totals.grand_total)), link('/account/orders/', types.orders));
       pane.append(caseForms(ctx, order));
       if (has('checkout') || order.payment_attempt) pane.append(PcUI.orderPayments(ctx, order));
