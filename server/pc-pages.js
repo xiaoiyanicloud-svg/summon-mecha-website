@@ -128,7 +128,7 @@ function page(route, lang, settings, t) {
 function render(lang, route, settings, view, t) {
   const { header, footer } = layout(lang, route, settings);
   const styles = ['base', 'site', 'responsive', 'pc-context', 'pc-pages'];
-  const scripts = ['pc-context', 'pc-ui', ...view.scripts];
+  const scripts = ['pc-context', 'pc-ui', ...(view.referenceOnly?[]:view.scripts)];
   if (settings.features.includes('advisor')) {
     styles.push('pc-advisor');
     scripts.push('pc-advisor');
@@ -148,9 +148,9 @@ function render(lang, route, settings, view, t) {
     + '<button type="button" class="pc-area-button" data-pc-location aria-haspopup="dialog">'
     + t('选择服务地', 'Choose an area', '地域を選択') + '</button></div></div>'
     + '<h1 tabindex="-1">' + title + '</h1><section id="pc-public">' + view.content + '</section>'
-    + '<section id="pc-content"><p>' + t('选择服务地，了解当地可提供的产品与服务。',
+    + (view.referenceOnly?'': '<section id="pc-content"><p>' + t('选择服务地，了解当地可提供的产品与服务。',
       'Choose a service area to check local products and services.', '地域を選択すると現地の製品やサービスが表示されます。')
-    + ' <a href="' + base + '/#pc-contact">' + contact + '</a></p></section></main>' + footer
+    + ' <a href="' + base + '/#pc-contact">' + contact + '</a></p></section>') + '</main>' + footer
     + scripts.map(s => '<script src="' + asset('js/' + s + '.js') + '"></script>').join('') + '</body></html>';
 }
 
@@ -170,7 +170,7 @@ function handle(req, res, pathname) {
     const state = ['catalog', 'detail', 'service'].includes(view.key) ? pub.snapshot(settings) : null;
     const url = new URL(req.url, 'http://localhost');
     const pageNo = Number(url.searchParams.get('page') || '1');
-    const projection = pub.view(state, lang, route, view, t, url.searchParams.get('view') === 'market', pageNo);
+    const projection = pub.view(state, lang, route, view, t, url.searchParams.get('view') === 'market', pageNo, url.searchParams, settings.enabled);
     if (projection.redirect) {
       res.writeHead(301, { Location: projection.redirect, 'Cache-Control': 'no-store' });
       res.end();
@@ -185,7 +185,7 @@ function handle(req, res, pathname) {
     const index = projection.index && url.search === suffix;
     if (index) headers['X-Robots-Tag'] = 'index, follow';
     view.title = projection.title || view.title;
-    view.content = projection.html || '';
+    view.content = projection.html || ''; view.referenceOnly = projection.referenceOnly === true;
     view.meta = require('./dochead').pcMetadata(state, lang, route + suffix, view.title, projection, index);
     const html = render(lang, route, settings, view, t);
     send(res, 200, req.method === 'HEAD' ? '' : html, headers);

@@ -72,6 +72,14 @@ const text = new Map();
 for (const f of files) {
   try { text.set(f, fs.readFileSync(path.join(ROOT, f), 'utf8')); } catch (e) { /* 不存在：跳过 */ }
 }
+const pcPagesSrc = text.get('server/pc-pages.js') || '';
+const pcDynamicAssets = new Set();
+for (const m of pcPagesSrc.matchAll(/\b(?:styles|scripts)\s*[:=]\s*\[([^\]]*)\]/g)) {
+  const isCss = m[0].startsWith('styles');
+  for (const s of m[1].matchAll(/'([a-z0-9-]+)'/g)) {
+    pcDynamicAssets.add((isCss ? 'assets/css/' : 'assets/js/') + s[1] + (isCss ? '.css' : '.js'));
+  }
+}
 const existsInTree = (rel) => {
   try { fs.lstatSync(path.join(ROOT, rel)); return true; } catch (e) { return false; }
 };
@@ -82,8 +90,8 @@ for (const a of assets) {
   const rel = a.replace(/^assets\//, '');
   const base = path.basename(a);
   const needles = ['assets/' + rel, rel, base];
-  let used = false;
-  for (const [f, src] of text) {
+  let used = pcDynamicAssets.has(a);
+  if (!used) for (const [f, src] of text) {
     if (f === a) continue;
     if (needles.some((n) => src.includes(n))) { used = true; break; }
   }

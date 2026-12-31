@@ -1574,7 +1574,7 @@ html[data-lang="en"] .hero__title{ font-size:clamp(42px, 6.2vw, 100px); }
   content:""; z-index:-1;
   background:linear-gradient(180deg,rgba(8,18,33,.48),transparent 22%,rgba(6,17,34,.14) 38%,rgba(5,18,40,.91) 88%);
 }
-.partner-intro .eyebrow{ color:inherit; margin-bottom:auto; font-size:13px; }
+.partner-intro .eyebrow{ color:inherit; margin-bottom:auto; font-size:clamp(16px,1vw,18px); }
 .partner-intro .eyebrow__dot{ background:#7cbaff; }
 .partner-intro .h2{
   color:inherit; padding-top:clamp(148px,14vw,235px);

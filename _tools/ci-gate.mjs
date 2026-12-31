@@ -46,10 +46,11 @@ for (const gate of [
 }
 
 const advisorSuite = fs.readFileSync(path.join(ROOT, '_tools', 'advisor-suite.mjs'), 'utf8');
+const advisorGroups = advisorSuite.match(/const groups = \[[\s\S]*?\n\];/)?.[0] || '';
 for (const entry of ['advisor-gate.mjs', 'project-payload-gate.mjs', 'advisor-replay.mjs', 'advisor-knowledge-gate.mjs',
   'advisor-model-gate.mjs', 'advisor-metrics-gate.mjs', 'advisor-release-gate.mjs', '--operations-only', '--model-only', '--followup-only',
   '--metrics-only', '--conversion-only', '--entries-only']) {
-  check('小召专项单次执行 ' + entry, advisorSuite.split("'" + entry + "'").length === 2 && !test.includes(entry));
+  check('小召专项单次执行 ' + entry, advisorGroups.split("'" + entry + "'").length === 2 && !test.includes(entry));
 }
 
 if (failed) {

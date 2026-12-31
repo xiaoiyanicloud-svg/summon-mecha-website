@@ -28,7 +28,12 @@ function inside(root, file) {
 
 function copyTracked(source, site) {
   const list = execFileSync('git', ['ls-files', '-z'], { cwd: source, encoding: 'utf8', windowsHide: true, env: cleanEnv() })
-  const files = list.split('\0').filter(Boolean)
+  const referenceImages = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z',
+    '--', 'assets/img/pc-catalog/'], { cwd: source, encoding: 'utf8', windowsHide: true, env: cleanEnv() })
+    .split('\0').filter(Boolean)
+  assert.ok(referenceImages.every(name => /^assets\/img\/pc-catalog\/[a-z0-9-]+\.(?:avif|jpe?g|png|webp)$/.test(name)),
+    'QA_UNSAFE_REFERENCE_IMAGE')
+  const files = [...new Set([...list.split('\0').filter(Boolean), ...referenceImages])].sort()
   assert.ok(files.includes('server/index.js') && files.includes('index.html') && files.includes('package.json'))
   for (const name of files) {
     if (/^(?:server\/data|dist|node_modules|\.git)(\/|$)|(^|\/)\.env(?!\.example$)|\.(?:pem|key|p12|sqlite|sql|jsonl)$/i.test(name)) {

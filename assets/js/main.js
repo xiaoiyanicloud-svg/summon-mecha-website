@@ -2313,7 +2313,12 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
       }
       container.closest('section').hidden = !group.length;
       if (solutionData) {
-        container.innerHTML = group.map(function (c) { return c.node ? c.node.outerHTML : cardHTML(c); }).join('');
+        container.replaceChildren.apply(container, group.map(function (c) {
+          if (c.node) return c.node;
+          var tmp = document.createElement('div');
+          tmp.innerHTML = cardHTML(c);
+          return tmp.firstElementChild;
+        }));
         $$('.reveal', container).forEach(function (el) { el.classList.add('in'); });
       } else {
         container.replaceChildren.apply(container, group.map(function (c) { return c.node; }));
@@ -2380,7 +2385,7 @@ if(/[?&]safearea=1/.test(location.search)){document.documentElement.classList.ad
     if (selection) {
       $('strong', context).textContent = selection.name || t('directory.' + selection.flow);
     }
-    $('.directory button[data-flow]').forEach(function (button) {
+    $$('.directory button[data-flow]').forEach(function (button) {
       button.setAttribute('aria-pressed', String(!!selection && selection.flow === button.dataset.flow));
     });
   }

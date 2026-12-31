@@ -75,39 +75,10 @@ function route(req, res) {
 
   /* API（限频对公网部署建议再套一层网关/CDN 限流） */
   if (pathname === '/api/health' && req.method === 'GET') {
-    let leads = 0;
-    try { leads = store.leadCount(); } catch (e) { /* noop */ }
-    /* 归档只报「几份、多少字节」。走 1 秒缓存：每请求 readdir+stat 在 20 并发下
-       能把 p95 顶高几十毫秒，而归档只在轮换时变。 */
-    let archFiles = 0, archBytes = 0;
-    try {
-      const s = store.archiveSummary();
-      archFiles = s.files; archBytes = s.bytes;
-    } catch (e) { /* noop */ }
-    return send(res, 200, {
-      ok: true,
-      version: '2.0.0',
-      uptime: Math.round(process.uptime()),
-      leads: leads,
-      leadsBytes: (function () { try { return store.leadsBytes(); } catch (e) { return 0; } })(),
-      /* 轮换后热文件会从 N 行掉到 1 行，只报 leads 会让人以为数据没了 */
-      archives: archFiles,
-      archivedBytes: archBytes,
-      /* 残缺/截断行数：恒为 0 才正常，非 0 意味着丢过单（以前是静默的） */
-      tornLines: (function () { try { return store.tornLineCount(); } catch (e) { return 0; } })(),
-      /* 历史累计隔离的半截行数（重启不清零）：>0 说明至少崩过一次 */
-      quarantined: (function () { try { return store.quarantineCount(); } catch (e) { return 0; } })(),
-      /* off = 有人关了 fsync，掉电会丢最后几行；生产上看到 off 应当报警 */
-      fsync: (function () { try { return store.fsyncMode(); } catch (e) { return 'unknown'; } })(),
-      fatals: fatalCount,
-      trustProxy: TRUST_PROXY,
-      trustProxyHops: TRUST_PROXY ? TRUST_PROXY_HOPS : 0,
-      trustProxyHeader: TRUST_PROXY ? TRUST_PROXY_HEADER : 'none',
-      /* 认证细节只给已登录后台（/api/admin/auth）：公网 health 不暴露
-         当前用的是 env、file 还是未配置，避免给攻击者做指纹。 */
-      memory: Math.round(process.memoryUsage().rss / 1048576) + 'MB',
-      ts: new Date().toISOString(),
-    });
+    const { healthReport } = require('./observability');
+    return send(res, 200, healthReport(store, fatalCount, {
+      trustProxy: TRUST_PROXY, trustProxyHops: TRUST_PROXY_HOPS, trustProxyHeader: TRUST_PROXY_HEADER,
+    }));
   }
 
   /* 公开只读：扩展配置（管理后台维护，前端/合作方可消费）。

@@ -130,7 +130,7 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .head{ margin-bottom:24px; text-align:left; }
   .head--split{ gap:12px; }
   .head .h2 + .lead{ margin:12px 0 0; }
-  .eyebrow{ margin-bottom:12px; font-size:12px; letter-spacing:.1em; color:var(--ink-600); }
+  .eyebrow{ margin-bottom:12px; font-size:15px; letter-spacing:.055em; color:var(--ink-700); }
   .h2,.band__lead{ font-size:clamp(25px,7.2vw,36px); line-height:1.22; }
   .lead{ font-size:15px; line-height:1.7; text-wrap:pretty; }
   .band{ padding-block:var(--sec-y); }
@@ -437,7 +437,7 @@ section[id], .carousel{ scroll-margin-top:100px; }
   .hero__trust{ order:5; text-align:center; }
   #summonLive{ order:6; }
 
-  .hero__copy .eyebrow{ margin-bottom:10px; font-size:10.5px; }
+  .hero__copy .eyebrow{ margin-bottom:10px; font-size:14px; }
   .hero__title, html[data-lang] .hero__title{
     width:auto;
     max-width:100%;
@@ -557,7 +557,7 @@ section[id], .carousel{ scroll-margin-top:100px; }
   }
   html:not([data-lang="zh"]) .hero__inner::before{ grid-row-start:2; }
   .hero__copy .eyebrow{
-    grid-row:1; font:500 12px/1.5 var(--sans); letter-spacing:.07em;
+    grid-row:1; font:650 14px/1.5 var(--sans); letter-spacing:.055em;
     color:var(--blue-ink); margin-bottom:16px; text-wrap:balance;
   }
   .hero__title,.hero__sub{ grid-column:1; }
