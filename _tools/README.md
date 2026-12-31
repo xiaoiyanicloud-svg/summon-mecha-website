@@ -123,6 +123,7 @@
 | `global-pc-lab.mjs` | 在官网根目录执行 `node _tools/global-pc-lab.mjs`。仅复制 Git 跟踪的源码，另建独占数据目录、输出、浏览器目录和本地模拟上游，检查错误目录与重复锁，结束后回收本批临时目录 |
 | `global-pc-baseline.mjs` | 在官网根目录执行 `node _tools/global-pc-baseline.mjs 官网根 核心后端/qa/global-pc 独立证据目录`，使用同一批浏览器依赖与临时服务，记录静态列表、三语旧入口、咨询重试、小召及官网后台。环境变量见核心 MOBILE.md |
 | `global-pc-entry.mjs` | 从核心 QA 的 gateway.mjs 调用。在独立官网副本验证新前缀、双区转发、会话、跨区拒绝、故障与关闭，旧端只允许本地模拟上游 |
+| `pc-product-detail.mjs` | 在官网根目录执行 `node _tools/pc-product-detail.mjs 核心仓库根目录 仓库外空目录`，使用合成商品和本地模拟接口，检查三语商品详情、默认展示地区、服务地选择、超量拒绝和游客结算预览。输出截图和 `detail.json`，不提交订单或付款 |
 | `global-pc-load.mjs` | `node _tools/global-pc-load.mjs 官网根 核心后端/qa/global-pc 独立证据目录`，仅在全新副本采集旧页面和本地小召分布，重启同批测试服务并复查咨询和会话 |
 | `global-pc-guard.cjs` | 专用子进程在加载旧服务前校验目录、账号、端口、上游与变量白名单。限定回环监听和模拟上游，保留旧实例锁，正常退出后验证释放 |
 
