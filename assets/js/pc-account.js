@@ -8,6 +8,7 @@
     favorites: t('商品收藏', 'Saved products', 'お気に入り製品'), devices: t('设备登记', 'Registered devices', '登録機器'),
     entitlements: t('技能权益', 'Skill entitlements', 'スキル利用権'), after_sales: t('售后', 'After-sales', 'アフターサービス')
   };
+  const defaultLabel = t('默认地址', 'Default address', '既定の住所');
   function editor(ctx, item, done) {
     const area = ctx.area;
     const form = el('form', { class: 'pc-form pc-panel' });
@@ -17,11 +18,14 @@
     form.append(el('strong', {}, label(area)), entry('recipient', t('收件人', 'Recipient', '受取人')),
       entry('phone', t('联系电话', 'Phone', '電話番号')), entry('line', t('详细地址', 'Street address', '番地・建物')),
       entry('postcode', t('邮编', 'Postal code', '郵便番号'), false),
+      item?.default ? el('strong', {}, defaultLabel)
+        : field(t('设为默认地址', 'Use as default address', '既定の住所に設定'), 'default', 'checkbox', { value: 'yes' }),
       submit(t('保存到地址簿', 'Save address', '住所を保存')));
     if (item) form.append(btn(t('取消', 'Cancel', 'キャンセル'), () => form.remove(), 'pc-link'));
     return command(form, async (v, key) => {
       const data = { ...v, area_ref: area.area_ref, country: area.country, subdivision: area.subdivision || '', city: area.city };
       if (item) data.version = item.version;
+      if (data.default === 'yes') data.default = true;
       await send('me/addresses' + (item ? '/' + item.ref : ''), data, key, item ? 'PUT' : 'POST');
       done();
     });
@@ -338,6 +342,7 @@
         const refresh = () => holder.replaceChildren(collection('me/addresses', {}, item => {
           const card = el('article', { class: 'pc-panel' }, el('strong', {}, item.recipient + ' · ' + (item.phone || '')),
             el('p', {}, [item.country, item.subdivision, item.city, item.line, item.postcode].filter(Boolean).join(' ')));
+          if (item.default) card.append(el('strong', {}, defaultLabel));
           if (me.actions.includes('address')) card.append(btn(t('编辑', 'Edit', '編集'), () => {
             card.querySelector('form')?.remove();
             card.append(editor(ctx, item, refresh));
