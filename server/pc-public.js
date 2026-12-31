@@ -89,8 +89,10 @@ function snapshot(settings) {
 }
 
 function urls(state, enabled) {
+  // 仅供参考的资料可在目录中浏览，详情页声明 noindex，不向站点地图提交这些链接。
+  const indexable = Array.from(state.items.values()).filter(item => item.browse?.reference_only !== true);
   return ['/products/', ...Array.from({ length: Math.max(0, Math.ceil(state.items.size / 48) - 1) }, (_, i) => '/products/?page=' + (i + 2)),
-    ...enabled.map(f => '/services/' + f + '/'), ...Array.from(state.items.keys(), product)];
+    ...enabled.map(f => '/services/' + f + '/'), ...indexable.map(item => product(item.ref))];
 }
 
 function sitemap(state, settings) {
