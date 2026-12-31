@@ -187,7 +187,17 @@ function view(state, lang, route, page, t, local, pageNo, params = new URLSearch
       return local ? {} : { status: 404 };
     }
     const v = item.translations[lang];
-    const specs = v.specs.map(s => '<dt>' + escape(s.label) + '</dt><dd>' + escape(s.value) + '</dd>').join('');
+    // 详情只用这一条获准发布的资料。列表中的推断分类和默认业务不能作为商品事实。
+    const browse = item.browse;
+    const brand = lang === 'zh' ? browse?.brand : browse?.brand_en || browse?.brand;
+    const properties = [
+      [t('品牌', 'Brand', 'ブランド'), brand],
+      [t('产品分类', 'Category', '製品カテゴリ'), browse && t(...typeTitle[browse.category])],
+      [t('相关业务', 'Services', '関連サービス'), browse?.flows.map(f => t(...flowTitle[f])).join(' · ')]
+    ].filter(([label, value]) => value && !v.specs.some(field => field.label === label && field.value === value));
+    const row = ([label, value]) => '<dt>' + escape(label) + '</dt><dd>' + escape(value) + '</dd>';
+    const about = v.description.trim() === v.title.trim() ? '' : '<p class="pc-description">' + escape(v.description) + '</p>';
+    const specs = v.specs.map(s => row([s.label, s.value])).join('');
     const media = v.media.filter(m => state.assets.has(m.sha256)&&!isIncorrectArt(item,m)).map(m => {
       const src = '/media/pc/' + m.sha256;
       return m.type === 'image' ? '<img loading="lazy" src="' + src + '" width="' + m.width + '" height="' + m.height
@@ -197,10 +207,20 @@ function view(state, lang, route, page, t, local, pageNo, params = new URLSearch
     const source=item.browse?.source_url;
     const sourceLink=referenceOnly && typeof source==='string' && /^https:\/\/[a-z0-9.-]+\//i.test(source) ? '<p><a href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">'+t('查看厂商资料','Manufacturer information','メーカー資料')+' ↗</a></p>' : '';
     const referenceNote=previewOnly?t('仅作前沿技术展示，暂不提供租赁、购买或报价。','Technology showcase only; rental, purchase and quotation unavailable.','技術展示のみ。レンタル・購入・見積は不可。'):referenceOnly?t('真实厂商机型，仅作全球选型参考；本平台当地供给、价格及交付需另外核实。','Manufacturer model for reference only; local supply, prices and delivery require separate verification.','メーカー機種の参考資料。現地供給・価格・納期は個別確認。'):intro;
-    const body = '<article class="pc-more"><p>' + escape(v.description) + '</p><dl class="pc-spec">' + specs + '</dl>'
-      + v.compatibility.map(s => '<p>' + escape(s) + '</p>').join('')
-      + '<p>' + t('资料版本', 'Technical version', '資料バージョン') + ' ' + item.version + '</p>'
-      + '<div class="pc-cards">' + (media || (referenceArt(item,lang,t,state)?'<div class="pc-picture pc-reference-detail">'+referenceArt(item,lang,t,state)+'</div>':'')) + '</div><p>' + referenceNote + '</p>'+sourceLink+'</article>';
+    const pictures = media || referenceArt(item, lang, t, state);
+    const body = '<article class="pc-detail pc-product-view' + (pictures ? '' : ' pc-text-only') + '">'
+      + (pictures ? '<div class="pc-gallery pc-public-gallery">' + pictures + '</div>' : '')
+      + '<div class="pc-product-info"><h2>' + t('产品详情', 'Product details', '製品詳細') + '</h2>' + about
+      + (properties.length ? '<dl class="pc-spec pc-properties">' + properties.map(row).join('') + '</dl>' : '')
+      + '<h3>' + t('技术参数', 'Specifications', '技術仕様') + '</h3>'
+      + (specs ? '<dl class="pc-spec">' + specs + '</dl>' : '<p class="pc-sub">'
+        + t('技术参数暂未发布，可联系团队索取。', 'Specifications have not been published. Contact us for details.', '仕様は未公開です。詳細はお問い合わせください。') + '</p>')
+      + (v.compatibility.length ? '<h3>' + t('兼容信息', 'Compatibility', '互換性') + '</h3>'
+        + v.compatibility.map(s => '<p>' + escape(s) + '</p>').join('') : '')
+      + '<small>' + t('资料版本', 'Technical version', '資料バージョン') + ' ' + item.version + '</small>'
+      + '<p class="pc-availability-note">' + escape(referenceNote) + '</p>'
+      + '<div class="pc-tools">' + sourceLink + '<a class="pc-link" href="' + base(lang) + '/#pc-contact">'
+      + t('咨询产品资料', 'Ask about this product', '製品について問い合わせる') + '</a></div></div></article>';
     return { title: v.title, description: v.description, html: body, index: !referenceOnly, type: referenceOnly?'WebPage':'Product',
       specs: v.specs, version: item.version, referenceOnly };
   }

@@ -83,15 +83,35 @@
   const request = (path, query, opts) => current ? api(current.market, path, query, opts) : Promise.reject(error('ASK_LOCATION'));
   const globalText = () => t('全球浏览', 'Global view', '地域未指定');
   const browseKey='sm-pc-browse-preference-v1';
-  const browseCountries={CN:['中国','China','中国'],US:['美国','United States','米国'],JP:['日本','Japan','日本'],OTHER:['其他地区','Other areas','その他']};
   let browsePref=storage.read(browseKey);
-  function browseLabel(){ const p=browsePref; return p && (countryCodes.includes(p.country)||p.country==='OTHER') ? [countryTitle(p.country),p.city||t('全部城市','All cities','全都市'),modeName(p.mode)||t('全部方式','All methods','全方法')].join(' · ') : t('全球','Global','全世界'); }
+  // 首次从无语言前缀的首页进入时保持国际展示，直到访客明确切换语言。
+  // 此偏好只影响浏览和选项排序，不能生成市场、服务地或交易身份。
+  const entryKey = 'sm-pc-entry-view-v1';
+  const home = ['/', '/index.html'].includes(location.pathname);
+  let internationalEntry = storage.read(entryKey);
+  if (locale() !== 'zh' || new URLSearchParams(location.search).get('lang') === 'zh') internationalEntry = false;
+  else if (internationalEntry === null) internationalEntry = home;
+  storage.write(entryKey, internationalEntry);
+  function displayRegion() {
+    if (current) return current.region;
+    if (browsePref?.country != null) return browsePref.country === 'CN' ? 'CN' : 'INTL';
+    return locale() === 'zh' && !internationalEntry ? 'CN' : 'INTL';
+  }
+  function browseLabel() {
+    const p = browsePref;
+    if (p?.country === '') return t('全球','Global','全世界');
+    if (p && (countryCodes.includes(p.country) || p.country === 'OTHER')) {
+      return [countryTitle(p.country), p.city || t('全部城市','All cities','全都市'), modeName(p.mode) || t('全部方式','All methods','全方法')].join(' · ');
+    }
+    return displayRegion() === 'CN' ? t('国内版','China','中国版') : t('国际版','International','国際版');
+  }
   const unavailable = () => t('暂时无法核实服务地区，请稍后重试或联系我们。', 'We can’t confirm service here yet. Try again or contact us.', '現在サービス地域を確認できません。再試行またはお問い合わせください。');
   const modeName = name => ({
     onsite: t('现场', 'On site', '現地'), shipping: t('配送', 'Shipping', '配送'), remote: t('远程', 'Remote', 'リモート')
   })[name];
   const label = area => [area.country, area.subdivision, area.label, modeName(area.mode)].filter(Boolean).join(' · ');
   function update(detail) {
+    root.dataset.pcDisplayRegion = displayRegion();
     for (const link of document.querySelectorAll('a[data-pc-flow]')) link.href = prefix() + '/services/' + link.dataset.pcFlow + '/';
     for (const button of document.querySelectorAll('[data-pc-location]')) {
       button.textContent = current ? current.area.label : browseLabel();
@@ -138,10 +158,10 @@
     'aria-haspopup': 'dialog' }, current ? current.area.label : browseLabel());
   // Browsing preference is independent of a verified transactional service-area context.
   const countryCodes='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
-  const countryTitle=code=>{if(code==='OTHER')return t(...browseCountries.OTHER);try{return new Intl.DisplayNames([locale()==='zh'?'zh-CN':locale()],{type:'region'}).of(code)||code;}catch{return code;}};
+  const countryTitle=code=>{if(code==='OTHER')return t('其他地区','Other areas','その他');try{return new Intl.DisplayNames([locale()==='zh'?'zh-CN':locale()],{type:'region'}).of(code)||code;}catch{return code;}};
   function chooseBrowse(){
     if(document.querySelector('dialog.pc-area'))return;
-    const selected=browsePref||{},primary=['CN','US','JP','GB','DE','FR','CA','AU','SG','KR','AE'];
+    const selected=browsePref||{country:displayRegion()==='CN'?'CN':''},primary=['CN','US','JP','GB','DE','FR','CA','AU','SG','KR','AE'];
     const ordered=[...primary,...countryCodes.filter(c=>!primary.includes(c)).sort((a,b)=>countryTitle(a).localeCompare(countryTitle(b),locale()))];
     const country=el('select', {'aria-label':t('国家或地区','Country or region','国・地域')},new Option(t('全球','Global','全世界'),''),...ordered.map(c=>new Option(countryTitle(c),c)));
     const city=el('input',{type:'search',maxlength:80,autocomplete:'off',placeholder:t('全部城市（可选输入）','All cities (optional)','すべての都市（任意）')});
@@ -154,22 +174,25 @@
       el('label',{},t('城市或地区','City or area','都市・地域'),city),el('label',{},t('服务方式','Service method','提供方法'),mode),
       el('button',{type:'submit'},t('确认地区','Apply area','地域を適用')));
     const resetButton=el('button',{type:'button'},t('恢复全球','Reset to global','全世界に戻す'));
-    dialog.append(el('h2',{id:'pc-browse-title'},t('选择浏览地区','Choose browsing area','閲覧地域を選択')),form,
+    dialog.append(el('h2',{id:'pc-browse-title'},t('选择浏览地区','Choose browsing area','閲覧地域を選択')));
+    if (!markets.length) dialog.append(el('p', { role: 'status' },
+      t('目前尚无已核实的服务地区。','No verified service areas are published.','確認済みの地域は未公開です。')));
+    dialog.append(form,
       el('p',{class:'pc-sub'},t('默认全部城市及全部服务方式。仅为浏览偏好，实际供给、价格与服务区域须另行核实。','All cities and service methods by default. Browsing preference only; actual supply, price and service coverage require confirmation.','既定はすべての都市・提供方法。閲覧設定のみで、供給・価格・提供地域は要確認。')),
       el('footer',{},resetButton,el('button',{type:'button',onclick:()=>dialog.close()},t('取消','Cancel','キャンセル'))));
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     function apply(next){
       if(current && !confirm(t('清除具体服务地和未提交业务草稿，切换浏览地区？','Clear exact service area and unsent drafts to change browsing area?','具体的な提供地域と未送信の下書きを解除しますか？')))return;
       const cause=current?'change':'browse-preference';
-      browsePref=next;storage.write(browseKey,next);remembered=null;storage.write(areaKey,null);invalidate(cause);update(cause);dialog.close();
+      browsePref=next || {country:''};storage.write(browseKey,browsePref);remembered=null;storage.write(areaKey,null);invalidate(cause);update(cause);dialog.close();
     }
     form.onsubmit=e=>{e.preventDefault();apply(country.value?{country:country.value,city:city.value.trim().slice(0,80),mode:mode.value}:null);};
     resetButton.onclick=()=>apply(null);
     document.body.append(dialog);dialog.showModal();
   }
   async function choose() {
-    if(document.querySelector('main.pc[data-page=catalog]'))return chooseBrowse();
     if (document.querySelector('dialog.pc-area')) return;
+    const catalog = document.querySelector('main.pc[data-page=catalog]');
     const dialog = el('dialog', { class: 'pc-area', 'aria-labelledby': 'pc-area-title' });
     const message = el('p', { role: 'status' });
     const market = el('select', { required: true });
@@ -184,8 +207,15 @@
       el('label', {}, t('服务方式', 'Service method', '提供方法'), mode),
       el('button', { type: 'submit' }, t('搜索', 'Search', '検索')));
     const clear = el('button', { type: 'button' }, globalText());
+    function openBrowse() {
+      dialog.close();
+      dialog.remove();
+      chooseBrowse();
+    }
+    const browse = el('button', { type: 'button', onclick: openBrowse },
+      t('仅选择浏览地区', 'Browsing preference only', '閲覧地域のみ選択'));
     dialog.append(el('h2', { id: 'pc-area-title' }, t('选择服务地', 'Choose a service area', 'サービス地域を選択')),
-      form, message, choices, more, el('footer', {}, clear,
+      form, message, choices, more, el('footer', {}, clear, catalog ? browse : null,
         el('button', { type: 'button', onclick: () => dialog.close() }, t('取消', 'Cancel', 'キャンセル'))));
     document.body.append(dialog);
     let seq = 0, cursor;
@@ -197,6 +227,8 @@
         'Changing areas clears prices, dates, booking previews and unsent business drafts. Continue?',
         '地域を変えると価格、日付、予約プレビュー、未送信の下書きが消えます。続行しますか？'))) return;
       seq++;
+      browsePref = next ? null : {country:''};
+      storage.write(browseKey, browsePref);
       remembered = null;
       storage.write(areaKey, null);
       choices.replaceChildren();
@@ -204,7 +236,7 @@
       try { await reset(next, 'change'); dialog.close(); }
       catch { message.textContent = unavailable(); }
     }
-    clear.onclick = () => {browsePref=null;storage.write(browseKey,null);commit(null);};
+    clear.onclick = () => commit(null);
     async function load(append) {
       const id = ++seq;
       if (!append) { cursor = null; choices.replaceChildren(); }
@@ -230,21 +262,19 @@
     more.onclick = () => load(true);
     try {
       const fresh = (await api(null, 'markets')).items;
+      if (!dialog.open) return;
       if (!Array.isArray(fresh)) throw error('ASK_LOCATION');
       if (!fresh.length) {
-        markets=[];
-        message.textContent=t('目前尚无已核实的服务地区。可选择浏览偏好，继续查看全球公开资料，不代表当地库存、价格或可交付。','No verified service areas are published. Choose a browsing preference; global references remain available and do not establish local stock, price or delivery.','確認済みの地域は未公開です。閲覧地域を選び、公開資料を続けて閲覧できます。現地供給を保証しません。');
-        market.replaceChildren(new Option(t('请选择国家或地区','Choose a country or region','国・地域を選択'),''),...Object.entries(browseCountries).map(([code,n])=>new Option(t(...n),code)));
-        market.value=browsePref?.country||'';search.value=browsePref?.city||'';search.placeholder=t('输入城市（可选）','Enter a city (optional)','都市名（任意）');
-        mode.closest('label').hidden=true;choices.hidden=true;more.hidden=true;market.onchange=()=>{};search.oninput=()=>{};
-        form.querySelector('button[type=submit]').textContent=t('确认浏览地区','Confirm browsing area','閲覧地域を確定');
-        form.onsubmit=e=>{e.preventDefault();if(!browseCountries[market.value])return;browsePref={country:market.value,city:search.value.trim().slice(0,80)};storage.write(browseKey,browsePref);remembered=null;storage.write(areaKey,null);invalidate('browse-preference');update('browse-preference');dialog.close();};
-        clear.onclick=()=>{browsePref=null;storage.write(browseKey,null);remembered=null;storage.write(areaKey,null);invalidate('browse-preference');update('browse-preference');dialog.close();};
-        return;
+        markets = [];
+        return openBrowse();
       }
       markets = fresh;
       market.add(new Option(t('请选择', 'Choose', '選択してください'), ''));
-      for (const row of markets) market.add(new Option(row.label + ' · ' + row.country, row.code));
+      const priority = row => browsePref?.country ? row.country === browsePref.country :
+        (row.country === 'CN') === (displayRegion() === 'CN');
+      for (const row of [...markets].sort((a, b) => Number(priority(b)) - Number(priority(a)))) {
+        market.add(new Option(row.label + ' · ' + row.country, row.code));
+      }
       market.value = current?.market || '';
       if (market.value) load(false);
     } catch { message.textContent = unavailable(); }
@@ -262,8 +292,12 @@
       legacy.after(regionButton());
     }
     document.addEventListener('click', e => {
+      if (e.target.closest('[data-lang-set]')) {
+        internationalEntry = false;
+        storage.write(entryKey, false);
+      }
       if (e.target.closest('[data-pc-location]')) choose();
-    });
+    }, true);
     document.addEventListener('langchange', () => reset(remembered, 'language').catch(() => {}));
     window.addEventListener('pagehide', () => invalidate('leave'));
     window.addEventListener('pageshow', e => { if (e.persisted) reset(storage.read(areaKey), 'back').catch(() => {}); });

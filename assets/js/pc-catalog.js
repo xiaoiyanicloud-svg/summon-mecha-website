@@ -2,7 +2,7 @@
   'use strict';
 
   const { el, t, request, validRef } = Pc;
-  const { root, body, heading, names, link, btn, pending, problem, notice, bind, price, media, service, contact } = PcUI;
+  const { root, body, heading, available, names, link, btn, pending, problem, notice, bind, price, media, service, contact } = PcUI;
   const listTitle = t('产品中心', 'Products', '製品一覧');
   const filterTitle = t('筛选', 'Filters', '絞り込み');
   const all = t('全部', 'All', 'すべて');
@@ -210,15 +210,16 @@
     const data = await request('products/' + ref, { area_ref: ctx.area.area_ref });
     if (at !== Pc.epoch || data.public_id !== ref) return;
     heading.textContent = data.title;
-    const picture = el('div', { class: 'pc-picture' }, media(data.media[0]));
+    const pictures = data.media || [];
+    const picture = el('div', { class: 'pc-picture' }, media(pictures[0]));
     const gallery = el('div', { class: 'pc-gallery' }, picture);
-    if (data.media.length > 1) gallery.append(el('div', { class: 'pc-tools' }, data.media.map((m, i) =>
+    if (pictures.length > 1) gallery.append(el('div', { class: 'pc-tools' }, pictures.map((m, i) =>
       btn(m.alt || String(i + 1), () => picture.replaceChildren(media(m))))));
     const destination = el('div');
     const variants = el('div');
     let serial = 0;
     const quantity = el('input', { type: 'number', min: 1, max: 100000, step: 1, value: '1', required: true });
-    const business = data.flows.filter(f => names[f]);
+    const business = (data.flows || []).filter(f => Object.hasOwn(names, f));
     const desired = new URLSearchParams(location.search).get('flow');
     const flow = select(Object.fromEntries(business.map(f => [f, names[f]])),
       business.includes(desired) ? desired : business[0], chooseFlow);
@@ -232,14 +233,14 @@
     }
     quantity.addEventListener('input', invalidate);
     function chooseFlow() {
-      const options = data.variants.filter(x => x.flow === flow.value && x.mode === ctx.area.mode);
+      const options = (data.variants || []).filter(x => x.flow === flow.value && x.mode === ctx.area.mode);
       sku = select(Object.fromEntries(options.map(x => [x.offer_ref, x.label])), options[0]?.offer_ref, invalidate);
       variants.replaceChildren(...(options.length ? [el('label', {}, t('规格', 'Variant', '仕様'), sku)] : []));
       invalidate();
     }
     async function check() {
       const id = ++serial;
-      const choice = data.variants.find(x => x.offer_ref === sku?.value && x.flow === flow.value);
+      const choice = (data.variants || []).find(x => x.offer_ref === sku?.value && x.flow === flow.value);
       const plan = { area_ref: ctx.area.area_ref, quantity: quantity.valueAsNumber, flow: flow.value, mode: ctx.area.mode };
       const input = { public_id: ref, plan };
       if (!plan.flow || !quantity.validity.valid || at !== Pc.epoch) return;
@@ -253,12 +254,18 @@
           input.variant_ref = choice.variant_ref;
         }
         const decision = await request('availability', {}, { method: 'POST', body: input });
-        if (id === serial && at === Pc.epoch) destination.replaceChildren(result(decision, plan.flow, ref));
+        if (id !== serial || at !== Pc.epoch) return;
+        // 仅普通购买复用现有结算入口。租期、适配和许可仍由对应业务页采集校验。
+        const direct = plan.flow === 'buy' && decision.decision === 'CHECKOUT' && choice &&
+          available.includes('buy') && PcUI.has('checkout') && PcUI.has('account') &&
+          ctx.checkout_flows?.includes('buy') && decision.allowed_actions?.includes('preview');
+        const next = direct ? () => PcUI.flowAction({ ctx, flow: plan.flow, v: {}, input, selected: data, decision }) : null;
+        destination.replaceChildren(result(decision, plan.flow, ref, next));
       } catch (e) {
         if (id === serial && at === Pc.epoch) destination.replaceChildren(problem(e, check));
       }
     }
-    const summary = el('div', { class: 'pc-form' }, el('strong', {}, data.brand?.label, ' · ', data.summary),
+    const summary = el('div', { class: 'pc-form pc-supply' }, el('h3', {}, t('当地供应', 'Local availability', '現地の提供状況')),
       el('p', {}, Pc.label(ctx.area)), el('label', {}, t('业务类型', 'Service', 'サービス'), flow), variants,
       el('label', {}, t('数量', 'Quantity', '数量'), quantity), btn(t('核实供应', 'Check availability', '提供状況を確認'), check),
       destination, contact());
@@ -274,12 +281,26 @@
       }
     }
     const related = el('section');
-    const specs = el('dl', { class: 'pc-spec' }, (data.specs || []).flatMap(row => [el('dt', {}, row.label), el('dd', {}, row.value)]));
-    const more = el('section', { class: 'pc-more' },
-      el('h2', {}, t('技术资料', 'Technical details', '技術情報')), el('p', {}, data.description), specs,
-      (data.compatibility || []).map(value => el('p', {}, value)));
-    body.replaceChildren(el('div', { class: 'pc-detail' }, gallery, summary), more, related);
-    chooseFlow();
+    // 先展示获准的本地技术资料。供应判定或报价失败时也保留商品原文。
+    const description = [data.description, data.summary].find(s => s?.trim() && s.trim() !== data.title.trim());
+    const specs = data.specs || [];
+    const properties = [
+      { label: t('品牌', 'Brand', 'ブランド'), value: data.brand?.label },
+      { label: t('相关业务', 'Services', '関連サービス'), value: business.map(f => names[f]).join(' · ') }
+    ].filter(row => row.value && !specs.some(s => s.label === row.label && s.value === row.value));
+    const fields = rows => el('dl', { class: 'pc-spec' }, rows.flatMap(row => [el('dt', {}, row.label), el('dd', {}, row.value)]));
+    const info = el('section', { class: 'pc-product-info' },
+      el('h2', {}, t('产品详情', 'Product details', '製品詳細')),
+      description && el('p', { class: 'pc-description' }, description),
+      properties.length ? fields(properties) : null,
+      el('h3', {}, t('技术参数', 'Specifications', '技術仕様')),
+      specs.length ? fields(specs) : el('p', { class: 'pc-sub' },
+        t('技术参数暂未发布，可联系团队索取。', 'Specifications have not been published. Contact us for details.', '仕様は未公開です。詳細はお問い合わせください。')),
+      data.compatibility?.length ? el('h3', {}, t('兼容信息', 'Compatibility', '互換性')) : null,
+      (data.compatibility || []).map(value => el('p', {}, value)),
+      business.length ? summary : contact());
+    body.replaceChildren(el('div', { class: 'pc-detail pc-product-view' }, gallery, info), related);
+    if (business.length) chooseFlow();
     request('products/' + ref + '/related', { limit: 4 }).then(data => {
       if (at !== Pc.epoch || !data.items.length) return;
       related.append(el('h2', {}, t('相关产品', 'Related products', '関連製品')),
